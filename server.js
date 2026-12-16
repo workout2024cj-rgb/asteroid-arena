@@ -34,14 +34,18 @@ const ORE = {
 };
 const UPGRADES = ['cargo', 'mining', 'engines', 'shields', 'hull', 'dmg', 'sys'];
 const UPGRADE_COST = [150, 300, 550, 900, 1400];
-const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion'];
+const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'bolt', 'sniper', 'drones'];
 const WEAPONS = {
   pulse:    { price: 0,   cd: 0.22, dmg: 8,   speed: 950,  range: 750 },
   laser:    { price: 400, dps: 30, range: 300 },
   scatter:  { price: 450, cd: 0.7,  dmg: 5.5, speed: 800,  range: 380, pellets: 6, spread: 0.35 },
   missiles: { price: 600, cd: 1.6,  dmg: 11,  speed: 520,  range: 1300, count: 3, turn: 3.2 },
   ion:      { price: 800, cd: 2.2,  dmg: 10,  speed: 1100, range: 900, disable: 2 },
+  bolt:     { price: 350, cd: 0.11, dmg: 4.5, speed: 1500, range: 800 },             // Rapid Laser
+  sniper:   { price: 750, charge: 0.9, cd: 1.6, dmg: 48, range: 1200 },             // Sniper Beam
+  drones:   { price: 700, cd: 0.55, dmg: 4,   speed: 1100, range: 450, focusRange: 650, orbit: 46 },
 };
+const MISSILE_LOCK_RANGE = 1000;
 const TURRET = { dmg: 30, speed: 520, cdSolo: 1.2, cdTeam: 0.6, warnS: 3 };
 const EVENT_TYPES = ['ore2x', 'shower', 'giant', 'rush', 'freighter', 'blackhole', 'golden'];
 const LOCATION_EVENTS = new Set(['ore2x', 'shower', 'giant', 'freighter', 'blackhole']);
@@ -49,7 +53,7 @@ const FFA_COLORS = ['#4fc3ff', '#ff6b6b', '#ffd166', '#06d6a0', '#c77dff', '#ff9
 const TEAM_COLORS = ['#4fc3ff', '#ff6b6b'];
 const TEAM_NAMES = ['Blue Team', 'Red Team'];
 const BOT_NAMES = ['Nova', 'Rook', 'Vega', 'Orion', 'Juno', 'Kestrel', 'Rigel', 'Talon', 'Lyra', 'Cobalt', 'Halley', 'Ember'];
-const PROJ_KINDS = ['p', 's', 'm', 'i', 't'];
+const PROJ_KINDS = ['p', 's', 'm', 'i', 't', 'b', 'd'];
 
 // ===== Shared physics: keep IDENTICAL to the copy in index.html =====
 const BOOST_T = 0.5, BOOST_CD = 4, SHIP_R = 14;
@@ -260,7 +264,8 @@ function leave(ws) {
 function resetForMatch(p) {
   p.upg = { cargo: 0, mining: 0, engines: 0, shields: 0, hull: 0, dmg: 0, sys: 0 };
   p.cash = 0; p.score = 0; p.kills = 0; p.deaths = 0; p.mined = 0; p.stolen = 0;
-  p.weapon = 'pulse';
+  p.weapon = 'pulse'; p.slots = ['pulse', null]; p.active = 0;
+  p.charge = 0; p.lockId = 0; p.droneCd = [];
   p.cargo = { units: 0, value: 0, ti: 0 };
   p.maxShield = 0; p.maxHull = 0;
   applyStats(p, true);
@@ -503,49 +508,35 @@ function respawn(l, p) {
   spawnAtBase(l, p);
   p.alive = true; p.hull = p.maxHull; p.shield = p.maxShield;
   p.prot = SPAWN_PROT_S * (p.griefProt ? 2 : 1); p.griefProt = false;
-  p.killerId = 0; p.dis = 0; p.boostT = 0; p.queue = []; p.shieldDelay = 0;
+  p.killerId = 0; p.dis = 0; p.boostT = 0; p.queue = []; p.shieldDelay = 0; p.charge = 0; p.lockId = 0;
   p.lastHitBy = 0;
 }
 function enemyOf(team, p) { return p.alive && p.team !== team; }
 function addProj(l, o) { o.id = l.nextId++; l.proj.push(o); }
 
-function fireWeapons(l, p) {
-  p.fireCd -= DT; p.beamLen = 0;
-  const inp = p.lastInput;
-  if (Math.hypot(inp.ax, inp.ay) < 0.7) return;
-  if (p.prot > 0) p.prot = 0;
-  const w = WEAPONS[p.weapon], a = p.aim, dx = Math.cos(a), dy = Math.sin(a);
-  if (p.weapon === 'laser') { laserTick(l, p, dx, dy, w); return; }
-  if (p.fireCd > 0) return;
-  p.fireCd = w.cd * p.cdMul;
-  const sx = p.x + dx * 20, sy = p.y + dy * 20, spd = w.speed * p.pspdMul, life = w.range / w.speed;
-  const base = { owner: p.id, team: p.team, x: sx, y: sy, dmg: w.dmg * p.dmgMul };
-  if (p.weapon === 'pulse') {
-    addProj(l, { ...base, kind: 'p', vx: dx * spd + p.vx * 0.3, vy: dy * spd + p.vy * 0.3, life, r: 4 });
-  } else if (p.weapon === 'scatter') {
-    for (let i = 0; i < w.pellets; i++) {
-      const ang = a + (i / (w.pellets - 1) - 0.5) * 2 * w.spread + rand(-0.04, 0.04);
-      const s = spd * rand(0.9, 1.05);
-      addProj(l, { ...base, kind: 's', vx: Math.cos(ang) * s + p.vx * 0.3, vy: Math.sin(ang) * s + p.vy * 0.3, life, r: 3 });
-    }
-  } else if (p.weapon === 'missiles') {
-    let target = null, best = 900;
-    for (const q of l.players.values()) {
-      if (!enemyOf(p.team, q) || q.prot > 0) continue;
-      const d = dist(p, q);
-      if (d < best && Math.abs(angDiff(a, Math.atan2(q.y - p.y, q.x - p.x))) < 0.9) { best = d; target = q.id; }
-    }
-    if (!target && l.freighter && dist(p, l.freighter) < 900) target = -1;
-    for (let i = 0; i < w.count; i++) {
-      const ang = a + (i - 1) * 0.25;
-      addProj(l, { ...base, kind: 'm', vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life, r: 5, target, turn: w.turn });
-    }
-  } else if (p.weapon === 'ion') {
-    addProj(l, { ...base, kind: 'i', vx: dx * spd, vy: dy * spd, life, r: 7, ion: w.disable });
-  }
+const droneCount = p => 2 + (p.upg.sys >= 2 ? 1 : 0) + (p.upg.sys >= 4 ? 1 : 0);
+function dronePos(l, p, i, n) {
+  const a = l.t * 2.2 + i * Math.PI * 2 / n;
+  return { x: p.x + Math.cos(a) * WEAPONS.drones.orbit, y: p.y + Math.sin(a) * WEAPONS.drones.orbit };
 }
-function laserTick(l, p, dx, dy, w) {
-  let best = w.range, hit = null;
+// The enemy closest to where this ship is aiming (used by missile lock and drone focus)
+function aimTarget(l, p, maxD) {
+  const dx = Math.cos(p.aim), dy = Math.sin(p.aim);
+  let best = 0, bs = Infinity;
+  const consider = (id, x, y) => {
+    const rx = x - p.x, ry = y - p.y, fwd = rx * dx + ry * dy;
+    if (fwd < 0 || fwd > maxD) return;
+    const perp = Math.abs(rx * dy - ry * dx);
+    if (perp > 120 + fwd * 0.35) return;
+    const sc = perp + fwd * 0.08;
+    if (sc < bs) { bs = sc; best = id; }
+  };
+  for (const q of l.players.values()) if (enemyOf(p.team, q) && q.prot <= 0) consider(q.id, q.x, q.y);
+  if (l.freighter) consider(-1, l.freighter.x, l.freighter.y);
+  return best;
+}
+function castRay(l, p, dx, dy, range) {
+  let best = range, hit = null;
   for (const wl of l.world.walls) { const t = rayWall(p.x, p.y, dx, dy, best, wl, 2); if (t < best) { best = t; hit = null; } }
   for (const a of l.world.asteroids.values()) {
     if (a.dead || Math.abs(a.x - p.x) > best + a.r || Math.abs(a.y - p.y) > best + a.r) continue;
@@ -561,6 +552,88 @@ function laserTick(l, p, dx, dy, w) {
     const t = rayCircle(p.x, p.y, dx, dy, best, l.freighter.x, l.freighter.y, 42);
     if (t < best) { best = t; hit = 'f'; }
   }
+  return { dist: best, hit };
+}
+function dronesTick(l, p, firing) {
+  const w = WEAPONS.drones, n = droneCount(p);
+  let target = null;
+  if (firing && p.lockId) target = p.lockId === -1 ? l.freighter : l.players.get(p.lockId);
+  if (target && target.alive === false) target = null;
+  if (!target && (p.prot <= 0 || firing)) {
+    let bd = w.range;
+    for (const q of l.players.values()) {
+      if (!enemyOf(p.team, q) || q.prot > 0) continue;
+      const d = dist(p, q);
+      if (d < bd) { bd = d; target = q; }
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    if (p.droneCd[i] === undefined) p.droneCd[i] = rand(0, w.cd);
+    p.droneCd[i] -= DT;
+    if (!target || p.droneCd[i] > 0) continue;
+    const pos = dronePos(l, p, i, n);
+    if (Math.hypot(target.x - pos.x, target.y - pos.y) > w.focusRange) continue;
+    const spd = w.speed * p.pspdMul, tt = Math.hypot(target.x - pos.x, target.y - pos.y) / spd;
+    const a = Math.atan2(target.y + (target.vy || 0) * tt - pos.y, target.x + (target.vx || 0) * tt - pos.x);
+    addProj(l, { kind: 'd', owner: p.id, team: p.team, x: pos.x, y: pos.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+      life: w.focusRange / w.speed + 0.1, dmg: w.dmg * p.dmgMul, r: 3 });
+    p.droneCd[i] = w.cd * p.cdMul * rand(0.9, 1.1);
+  }
+}
+function fireWeapons(l, p) {
+  p.fireCd -= DT; p.beamLen = 0;
+  const inp = p.lastInput, am = Math.hypot(inp.ax, inp.ay);
+  if (p.weapon === 'missiles' || p.weapon === 'drones') {
+    p.lockId = am > 0.25 ? aimTarget(l, p, p.weapon === 'missiles' ? MISSILE_LOCK_RANGE : WEAPONS.drones.focusRange) : 0;
+  } else p.lockId = 0;
+  const firing = am >= 0.7;
+  if (p.weapon === 'drones') { if (firing && p.prot > 0) p.prot = 0; dronesTick(l, p, firing); return; }
+  if (p.weapon === 'sniper' && !firing) p.charge = Math.max(0, p.charge - DT * 2);
+  if (!firing) return;
+  if (p.prot > 0) p.prot = 0;
+  const w = WEAPONS[p.weapon], a = p.aim, dx = Math.cos(a), dy = Math.sin(a);
+  if (p.weapon === 'laser') { laserTick(l, p, dx, dy, w); return; }
+  if (p.weapon === 'sniper') {
+    if (p.fireCd > 0) return;
+    p.charge += DT / w.charge;
+    if (p.charge < 1) return;
+    p.charge = 0; p.fireCd = w.cd * p.cdMul;
+    const r = castRay(l, p, dx, dy, w.range);
+    if (r.hit === 'f') damageFreighter(l, w.dmg * p.dmgMul, p);
+    else if (r.hit) damage(l, r.hit, w.dmg * p.dmgMul, p);
+    const ex = p.x + dx * r.dist, ey = p.y + dy * r.dist;
+    l.fx.push(['sn', Math.round(p.x), Math.round(p.y), Math.round(ex), Math.round(ey), p.id]);
+    if (r.hit) l.fx.push(['h', Math.round(ex), Math.round(ey), 6]);
+    return;
+  }
+  if (p.fireCd > 0) return;
+  p.fireCd = w.cd * p.cdMul;
+  const sx = p.x + dx * 20, sy = p.y + dy * 20, spd = w.speed * p.pspdMul, life = w.range / w.speed;
+  const base = { owner: p.id, team: p.team, x: sx, y: sy, dmg: w.dmg * p.dmgMul };
+  if (p.weapon === 'pulse') {
+    addProj(l, { ...base, kind: 'p', vx: dx * spd + p.vx * 0.3, vy: dy * spd + p.vy * 0.3, life, r: 4 });
+  } else if (p.weapon === 'bolt') {
+    const ang = a + rand(-0.025, 0.025);
+    addProj(l, { ...base, kind: 'b', vx: Math.cos(ang) * spd + p.vx * 0.2, vy: Math.sin(ang) * spd + p.vy * 0.2, life, r: 3 });
+  } else if (p.weapon === 'scatter') {
+    for (let i = 0; i < w.pellets; i++) {
+      const ang = a + (i / (w.pellets - 1) - 0.5) * 2 * w.spread + rand(-0.04, 0.04);
+      const s = spd * rand(0.9, 1.05);
+      addProj(l, { ...base, kind: 's', vx: Math.cos(ang) * s + p.vx * 0.3, vy: Math.sin(ang) * s + p.vy * 0.3, life, r: 3 });
+    }
+  } else if (p.weapon === 'missiles') {
+    const target = p.lockId || 0; // locked: the enemy closest to where you aim
+    for (let i = 0; i < w.count; i++) {
+      const ang = a + (i - 1) * 0.25;
+      addProj(l, { ...base, kind: 'm', vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life, r: 5, target, turn: w.turn });
+    }
+  } else if (p.weapon === 'ion') {
+    addProj(l, { ...base, kind: 'i', vx: dx * spd, vy: dy * spd, life, r: 7, ion: w.disable });
+  }
+}
+function laserTick(l, p, dx, dy, w) {
+  const r = castRay(l, p, dx, dy, w.range);
+  const best = r.dist, hit = r.hit;
   p.beamLen = Math.max(20, best);
   const amt = w.dps * p.dmgMul * DT;
   if (hit === 'f') damageFreighter(l, amt, p);
@@ -728,8 +801,8 @@ const BOT_SKILL = [
 function botWishlist(diff) {
   const core = ['cargo', 'mining', 'engines', 'shields', 'cargo', 'dmg', 'mining', 'hull', 'sys', 'shields', 'cargo', 'engines', 'dmg', 'mining', 'hull', 'sys'];
   const list = core.slice();
-  if (diff === 2) list.splice(2, 0, 'w:missiles');
-  if (diff === 1) list.splice(4, 0, 'w:scatter');
+  if (diff === 2) { list.splice(2, 0, 'w:' + pick(['missiles', 'sniper', 'drones'])); list.splice(9, 0, 'w:' + pick(['bolt', 'laser', 'scatter'])); }
+  if (diff === 1) list.splice(4, 0, 'w:' + pick(['scatter', 'bolt', 'drones']));
   return list;
 }
 function bestAsteroid(l, p, near) {
@@ -831,7 +904,7 @@ function botThink(l, p) {
     else {
       const d = dist(p, tg);
       if (d > sk.chase * 1.3) ai.think = 0;
-      const want = { laser: 200, scatter: 200, pulse: 360, missiles: 450, ion: 480 }[p.weapon];
+      const want = { laser: 200, scatter: 200, pulse: 360, missiles: 450, ion: 480, bolt: 380, sniper: 700, drones: 170 }[p.weapon];
       const dx = (tg.x - p.x) / (d || 1), dy = (tg.y - p.y) / (d || 1);
       ai.strafeT -= DT;
       if (ai.strafeT <= 0) { ai.strafeT = rand(1.5, 3); ai.strafe = Math.random() < 0.5 ? -1 : 1; }
@@ -882,7 +955,7 @@ function botShop(l, p) {
   const next = p.ai.wish[0];
   if (!next) return;
   const ok = next.startsWith('w:') ? buyWeapon(p, next.slice(2)) : buyUpgrade(p, next);
-  if (ok || (next.startsWith('w:') ? p.weapon === next.slice(2) : p.upg[next] >= 5)) p.ai.wish.shift();
+  if (ok || (next.startsWith('w:') ? p.slots.includes(next.slice(2)) : p.upg[next] >= 5)) p.ai.wish.shift();
 }
 
 // ---------- Shop ----------
@@ -895,12 +968,20 @@ function buyUpgrade(p, k) {
   applyStats(p, false);
   return true;
 }
+// A new weapon fills the empty second slot, otherwise it replaces the weapon in your hands
 function buyWeapon(p, w) {
-  if (!WEAPONS[w] || !p.dock || !p.alive || p.weapon === w) return false;
+  if (!WEAPONS[w] || !p.dock || !p.alive || p.slots.includes(w)) return false;
   if (p.cash < WEAPONS[w].price) return false;
   p.cash -= WEAPONS[w].price;
-  p.weapon = w; p.fireCd = 0;
+  const slot = p.slots[1] === null ? 1 : p.active;
+  p.slots[slot] = w; p.active = slot; p.weapon = w;
+  p.fireCd = 0; p.charge = 0;
   return true;
+}
+function swapWeapon(p) {
+  if (!p.alive || !p.slots[1]) return;
+  p.active = 1 - p.active; p.weapon = p.slots[p.active];
+  p.charge = 0; p.fireCd = Math.max(p.fireCd, 0.2);
 }
 
 // ---------- Main match tick ----------
@@ -1053,7 +1134,7 @@ function sendSnapshots(l) {
     if (l.world.nebulae.some(n => Math.hypot(n.x - p.x, n.y - p.y) < n.r)) flags |= 16;
     return [p.id, r1(p.x), r1(p.y), r1(p.vx), r1(p.vy), r2(p.angle), r2(p.aim), flags, Math.round(p.beamLen),
       p.mineTarget || 0, Math.round(100 * Math.max(0, p.hull) / p.maxHull), Math.round(100 * p.shield / p.maxShield),
-      Math.round(10 * p.cargo.units / p.cap)];
+      Math.round(10 * p.cargo.units / p.cap), WEAPON_IDS.indexOf(p.weapon), Math.round(p.charge * 10), droneCount(p)];
   }));
   const ad = [];
   for (const id of l.astChanged) { const a = l.world.asteroids.get(id); ad.push(a ? astArr(a) : [id]); }
@@ -1092,7 +1173,7 @@ function sendSnapshots(l) {
       h: Math.ceil(Math.max(0, p.hull)), mh: Math.round(p.maxHull), s: Math.ceil(p.shield), ms: Math.round(p.maxShield),
       acc: r1(p.acc), spd: r1(p.spd), bt: r2(p.boostT), bc: r2(p.boostCd), dis: r2(p.dis), pr: r1(p.prot),
       al: p.alive ? 1 : 0, rs: p.alive ? 0 : Math.max(0, Math.ceil(p.respawnAt - l.t)), k: p.killerId, dk: p.dock ? 1 : 0,
-      w: WEAPON_IDS.indexOf(p.weapon), u: UPGRADES.map(k => p.upg[k]), mr: Math.round(p.mineRange), tm: p.team,
+      w: WEAPON_IDS.indexOf(p.weapon), sl: p.slots.map(x => x ? WEAPON_IDS.indexOf(x) : -1), act: p.active, lk: p.lockId, u: UPGRADES.map(k => p.upg[k]), mr: Math.round(p.mineRange), tm: p.team,
     };
     send(p.ws, `{"t":"s","a":${p.lastSeq},"me":${JSON.stringify(me)},"pj":${JSON.stringify(pj)},"lt":${JSON.stringify(lt)},${common}}`);
   }
@@ -1208,6 +1289,9 @@ function handle(ws, m) {
       if (!l || l.state !== 'playing') return;
       if (m.u) buyUpgrade(p, String(m.u));
       else if (m.w) buyWeapon(p, String(m.w));
+      break;
+    case 'sw':
+      if (l && l.state === 'playing') swapWeapon(p);
       break;
     case 'p':
       send(ws, { t: 'P', c: m.c });
