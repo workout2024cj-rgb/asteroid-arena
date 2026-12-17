@@ -26,25 +26,32 @@ const SIM_SPEED = Number(process.env.SIM_SPEED) || 1; // testing only: runs the 
 
 const ORE_TYPES = ['iron', 'copper', 'ice', 'gold', 'plasma', 'void'];
 const ORE = {
-  iron:   { value: 2,  mine: 1.2, min: 40, max: 70, count: 30, zone: [1250, 1950] },
-  copper: { value: 4,  mine: 1.0, min: 35, max: 60, count: 22, zone: [950, 1450] },
-  ice:    { value: 6,  mine: 1.0, min: 30, max: 50, count: 18, zone: [900, 1450] },
-  gold:   { value: 10, mine: 0.8, min: 25, max: 40, count: 14, zone: [400, 950] },
-  plasma: { value: 18, mine: 0.8, min: 20, max: 35, count: 10, zone: [400, 950], burn: 3 },
-  void:   { value: 40, mine: 0.5, min: 12, max: 20, count: 4,  zone: [80, 380] },
+  iron:   { value: 2,  mine: 1.2, min: 40, max: 70, count: 34, zone: [1250, 1950] },
+  copper: { value: 4,  mine: 1.0, min: 35, max: 60, count: 26, zone: [800, 1450] },
+  ice:    { value: 6,  mine: 1.0, min: 30, max: 50, count: 20, zone: [650, 1250] },
+  // Rare ore lives only in the core (inside the debris ring), where solar flares hit every 20s
+  gold:   { value: 10, mine: 0.8, min: 25, max: 40, count: 8,  zone: [150, 420] },
+  plasma: { value: 18, mine: 0.7, min: 20, max: 35, count: 5,  zone: [120, 400], burn: 3 },
+  void:   { value: 40, mine: 0.45, min: 12, max: 20, count: 3, zone: [40, 250] },
 };
+const CORE_R = 420;              // the rich core
+const FLARE_EVERY = 20, FLARE_WARN = 3, FLARE_DMG = 30;
+const KILL_LOSS_TOP = 0.15, KILL_LOSS_LAST = 0.03; // share of points a killed player loses, by rank
+const CATCHUP_MAX = 0.5;        // last place earns +50% per delivery
+const FINAL_SECONDS = 180;      // final phase: deliveries score double + big core events
 const UPGRADES = ['cargo', 'mining', 'engines', 'shields', 'hull', 'dmg', 'sys'];
 const UPGRADE_COST = [150, 300, 550, 900, 1400];
-const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'bolt', 'sniper', 'drones'];
+const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'sniper', 'drones', 'gravity', 'chain'];
 const WEAPONS = {
-  pulse:    { price: 0,   cd: 0.2,  dmg: 13,  speed: 1150, range: 780 },
-  laser:    { price: 400, dps: 65, range: 320 },
-  scatter:  { price: 450, cd: 0.65, dmg: 9,   speed: 850,  range: 400, pellets: 6, spread: 0.32 },
-  missiles: { price: 600, cd: 1.4,  dmg: 18,  speed: 600,  range: 1300, count: 3, turn: 3.6 },
-  ion:      { price: 800, cd: 2.0,  dmg: 22,  speed: 1200, range: 900, disable: 2 },
-  bolt:     { price: 350, cd: 0.1,  dmg: 7,   speed: 1600, range: 820 },             // Rapid Laser
-  sniper:   { price: 750, charge: 0.8, cd: 1.4, dmg: 80, range: 1200 },             // Sniper Beam
-  drones:   { price: 700, cd: 0.5,  dmg: 7,   speed: 1200, range: 480, focusRange: 650, orbit: 46 },
+  pulse:    { price: 0,    cd: 0.2,  dmg: 13,  speed: 1150, range: 780 },
+  scatter:  { price: 1200, cd: 0.65, dmg: 8,   speed: 850,  range: 400, pellets: 6, spread: 0.32 },
+  laser:    { price: 1400, dps: 55, range: 320 },
+  missiles: { price: 1800, cd: 1.5,  dmg: 15,  speed: 600,  range: 1300, count: 3, turn: 3.4 },
+  drones:   { price: 2000, cd: 0.5,  dmg: 7,   speed: 1200, range: 480, focusRange: 650, orbit: 46 },
+  chain:    { price: 2200, cd: 0.85, dmg: 15,  range: 420, jump: 230, jumps: 3, falloff: 0.7 },   // Chain Lightning
+  gravity:  { price: 2400, cd: 2.6,  dmg: 34,  speed: 380,  range: 530, pull: 230, blast: 150 },  // Gravity Well
+  sniper:   { price: 2600, charge: 0.85, cd: 1.5, dmg: 60, range: 1200 },                       // Sniper Beam
+  ion:      { price: 2800, cd: 2.4,  dmg: 12,  speed: 1200, range: 900, drain: 40, disable: 0.8 },
 };
 const MISSILE_LOCK_RANGE = 1000;
 const TURRET = { dmg: 30, speed: 520, cdSolo: 1.2, cdTeam: 0.6, warnS: 3 };
@@ -54,7 +61,7 @@ const FFA_COLORS = ['#4fc3ff', '#ff6b6b', '#ffd166', '#06d6a0', '#c77dff', '#ff9
 const TEAM_COLORS = ['#4fc3ff', '#ff6b6b'];
 const TEAM_NAMES = ['Blue Team', 'Red Team'];
 const BOT_NAMES = ['Nova', 'Rook', 'Vega', 'Orion', 'Juno', 'Kestrel', 'Rigel', 'Talon', 'Lyra', 'Cobalt', 'Halley', 'Ember'];
-const PROJ_KINDS = ['p', 's', 'm', 'i', 't', 'b', 'd'];
+const PROJ_KINDS = ['p', 's', 'm', 'i', 't', 'g', 'd'];
 
 // ===== Shared physics: keep IDENTICAL to the copy in index.html =====
 const BOOST_T = 0.5, BOOST_CD = 4, SHIP_R = 14;
@@ -278,7 +285,8 @@ function leave(ws) {
 function resetForMatch(p) {
   p.upg = { cargo: 0, mining: 0, engines: 0, shields: 0, hull: 0, dmg: 0, sys: 0 };
   p.cash = 0; p.score = 0; p.kills = 0; p.deaths = 0; p.mined = 0; p.stolen = 0;
-  p.weapon = 'pulse'; p.slots = ['pulse', null]; p.active = 0;
+  p.weapon = 'pulse'; p.slots = ['pulse', null]; p.active = 0; p.owned = new Set(['pulse']);
+  p.streak = 0; p.catchup = 1;
   p.charge = 0; p.lockId = 0; p.droneCd = [];
   p.cargo = { units: 0, value: 0, ti: 0 };
   p.maxShield = 0; p.maxHull = 0;
@@ -318,8 +326,14 @@ function makeWorld(l) {
   l.world = w;
   const ga = Math.random() * Math.PI * 2;
   w.gates = [{ x: Math.cos(ga) * 650, y: Math.sin(ga) * 650 }, { x: -Math.cos(ga) * 650, y: -Math.sin(ga) * 650 }];
-  for (let i = 0, tries = 0; i < 6 && tries < 200; tries++) {
-    const a = Math.random() * Math.PI * 2, r = rand(550, 1400);
+  // Broken debris ring around the core: 6 walls with gaps = chokepoints
+  const ro = Math.random() * Math.PI;
+  for (let i = 0; i < 6; i++) {
+    const a = ro + i * Math.PI / 3, cx = Math.cos(a) * 480, cy = Math.sin(a) * 480, o = a + Math.PI / 2;
+    w.walls.push({ x1: cx - Math.cos(o) * 100, y1: cy - Math.sin(o) * 100, x2: cx + Math.cos(o) * 100, y2: cy + Math.sin(o) * 100, r: 12 });
+  }
+  for (let i = 0, tries = 0; i < 4 && tries < 200; tries++) {
+    const a = Math.random() * Math.PI * 2, r = rand(800, 1450);
     const cx = Math.cos(a) * r, cy = Math.sin(a) * r;
     if (w.walls.some(o => Math.hypot((o.x1 + o.x2) / 2 - cx, (o.y1 + o.y2) / 2 - cy) < 450)) continue;
     if (w.gates.some(g => Math.hypot(g.x - cx, g.y - cy) < 300)) continue;
@@ -449,7 +463,8 @@ function startMatch(l) {
   l.state = 'playing';
   l.t = 0; l.tick = 0; l.nextId = 1;
   l.proj = []; l.loot = []; l.events = []; l.fx = []; l.astChanged = new Set();
-  l.nextEventAt = 60; l.lastEvent = null; l.goldenStarted = false; l.freighter = null;
+  l.nextEventAt = 60; l.lastEvent = null; l.goldenStarted = false; l.finalGiant = false; l.freighter = null;
+  l.flareT = FLARE_EVERY;
   l.results = null;
   recolor(l);
   for (const p of l.players.values()) resetForMatch(p);
@@ -475,7 +490,7 @@ function sendWorld(l, p) {
 // ---------- Combat ----------
 function damage(l, v, amt, att, opts = {}) {
   if (!v.alive || v.prot > 0) return;
-  if (opts.ion) { v.shield = 0; v.dis = Math.max(v.dis, opts.ion); }
+  if (opts.ion) { v.shield = Math.max(0, v.shield - opts.ion.drain); v.dis = Math.max(v.dis, opts.ion.dis); }
   let rest = amt;
   if (!opts.hullOnly && v.shield > 0) { const s = Math.min(v.shield, rest); v.shield -= s; rest -= s; }
   if (rest > 0) v.hull -= rest;
@@ -483,7 +498,10 @@ function damage(l, v, amt, att, opts = {}) {
     v.shieldDelay = SHIELD_DELAY_S;
     if (v.shield <= 0 && v.mineTarget) v.mineTarget = 0;
   }
-  if (att && att.id !== v.id) { v.lastHitBy = att.id; v.lastHitAt = l.t; }
+  if (att && att.id !== v.id) {
+    v.lastHitBy = att.id; v.lastHitAt = l.t;
+    if (att.ws) l.fx.push(['hm', att.id, Math.round(v.x), Math.round(v.y), r1(amt), rest > 0 ? 1 : 0]);
+  }
   if (v.hull <= 0) killPlayer(l, v, att);
 }
 function dropLoot(l, x, y, units, value, ti, claimTeam, fromTeam, pieces) {
@@ -502,18 +520,29 @@ function killPlayer(l, v, k) {
   if (!v.alive) return;
   if ((!k || k === v) && v.lastHitBy && l.t - v.lastHitAt < 4) k = l.players.get(v.lastHitBy) || null;
   if (k === v) k = null;
-  v.alive = false; v.hull = 0; v.shield = 0;
+  v.alive = false; v.hull = 0; v.shield = 0; v.streak = 0;
   v.respawnAt = l.t + RESPAWN_S; v.deaths++;
   v.mineTarget = 0; v.beamLen = 0; v.dock = false;
   v.killerId = k ? k.id : 0;
   dropLoot(l, v.x, v.y, v.cargo.units, v.cargo.value, v.cargo.ti, k ? k.team : null, v.team);
   v.cargo = { units: 0, value: 0, ti: 0 };
-  l.fx.push(['x', Math.round(v.x), Math.round(v.y), 3, -1]);
+  l.fx.push(['x', Math.round(v.x), Math.round(v.y), 3, -1, v.id]);
   l.fx.push(['k', k ? k.id : 0, v.id]);
   if (k) {
     k.kills++;
-    k.cash += KILL_BOUNTY;
-    l.fx.push(['d', Math.round(v.x), Math.round(v.y), 0, k.id, KILL_BOUNTY]);
+    k.streak++;
+    // Points move from victim to killer. The higher the victim ranks, the more they lose.
+    const ranked = [...l.players.values()].sort((a, b) => b.score - a.score);
+    const rank = ranked.indexOf(v), n = ranked.length;
+    const leader = rank === 0 && v.score > 0;
+    const frac = n > 1 ? KILL_LOSS_TOP - (KILL_LOSS_TOP - KILL_LOSS_LAST) * rank / (n - 1) : KILL_LOSS_TOP;
+    const killerLeads = ranked[0] === k && k.score > 0; // the leader steals half as much, to stop snowballing
+    const stolen = Math.round(v.score * frac * (killerLeads ? 0.5 : 1));
+    v.score -= stolen; k.score += stolen;
+    const cash = leader ? Math.min(800, Math.round(250 + v.score * 0.04)) : KILL_BOUNTY;
+    k.cash += cash;
+    l.fx.push(['kb', k.id, v.id, cash, stolen, leader ? 1 : 0, k.streak]);
+    if (leader) l.fx.push(['m', `${k.name} took down the leader ${v.name}!`]);
     const log = (v.grief.get(k.id) || []).filter(t => l.t - t < 120);
     log.push(l.t);
     if (log.length >= 3) { v.griefProt = true; v.grief.set(k.id, []); } else v.grief.set(k.id, log);
@@ -619,7 +648,7 @@ function fireWeapons(l, p) {
     else if (r.hit) damage(l, r.hit, w.dmg * p.dmgMul, p);
     const ex = p.x + dx * r.dist, ey = p.y + dy * r.dist;
     l.fx.push(['sn', Math.round(p.x), Math.round(p.y), Math.round(ex), Math.round(ey), p.id]);
-    if (r.hit) l.fx.push(['h', Math.round(ex), Math.round(ey), 6]);
+    if (r.hit) l.fx.push(['h', Math.round(ex), Math.round(ey), 7]);
     return;
   }
   if (p.fireCd > 0) return;
@@ -628,9 +657,10 @@ function fireWeapons(l, p) {
   const base = { owner: p.id, team: p.team, x: sx, y: sy, dmg: w.dmg * p.dmgMul };
   if (p.weapon === 'pulse') {
     addProj(l, { ...base, kind: 'p', vx: dx * spd + p.vx * 0.3, vy: dy * spd + p.vy * 0.3, life, r: 4 });
-  } else if (p.weapon === 'bolt') {
-    const ang = a + rand(-0.025, 0.025);
-    addProj(l, { ...base, kind: 'b', vx: Math.cos(ang) * spd + p.vx * 0.2, vy: Math.sin(ang) * spd + p.vy * 0.2, life, r: 3 });
+  } else if (p.weapon === 'gravity') {
+    addProj(l, { ...base, kind: 'g', vx: dx * spd + p.vx * 0.3, vy: dy * spd + p.vy * 0.3, life, r: 10, pull: w.pull, blast: w.blast });
+  } else if (p.weapon === 'chain') {
+    chainLightning(l, p, sx, sy, dx, dy, w);
   } else if (p.weapon === 'scatter') {
     for (let i = 0; i < w.pellets; i++) {
       const ang = a + (i / (w.pellets - 1) - 0.5) * 2 * w.spread + rand(-0.04, 0.04);
@@ -644,8 +674,46 @@ function fireWeapons(l, p) {
       addProj(l, { ...base, kind: 'm', vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life, r: 5, target, turn: w.turn });
     }
   } else if (p.weapon === 'ion') {
-    addProj(l, { ...base, kind: 'i', vx: dx * spd, vy: dy * spd, life, r: 7, ion: w.disable });
+    addProj(l, { ...base, kind: 'i', vx: dx * spd, vy: dy * spd, life, r: 7, ion: { drain: w.drain, dis: w.disable } });
   }
+}
+// Chain Lightning: zaps the enemy closest to your aim, then arcs to nearby enemies
+function chainLightning(l, p, sx, sy, dx, dy, w) {
+  const pts = [Math.round(sx), Math.round(sy)];
+  const first = aimTarget(l, p, w.range);
+  if (!first) {
+    pts.push(Math.round(p.x + dx * w.range * 0.6), Math.round(p.y + dy * w.range * 0.6));
+    l.fx.push(['ch', p.id, ...pts]);
+    return;
+  }
+  let cur = first === -1 ? l.freighter : l.players.get(first);
+  const hit = new Set();
+  let dmg = w.dmg * p.dmgMul;
+  for (let j = 0; j <= w.jumps && cur; j++) {
+    pts.push(Math.round(cur.x), Math.round(cur.y));
+    hit.add(cur);
+    if (cur === l.freighter) damageFreighter(l, dmg, p); else damage(l, cur, dmg, p);
+    dmg *= w.falloff;
+    let next = null, bd = w.jump;
+    for (const q of l.players.values()) {
+      if (!enemyOf(p.team, q) || q.prot > 0 || hit.has(q)) continue;
+      const d = Math.hypot(q.x - cur.x, q.y - cur.y);
+      if (d < bd) { bd = d; next = q; }
+    }
+    cur = next;
+  }
+  l.fx.push(['ch', p.id, ...pts]);
+}
+// Gravity Well detonation: damage falls off from the center
+function gravityBlast(l, b) {
+  const att = l.players.get(b.owner) || null;
+  for (const q of l.players.values()) {
+    if (!enemyOf(b.team, q) || q.prot > 0) continue;
+    const d = Math.hypot(q.x - b.x, q.y - b.y);
+    if (d < b.blast) damage(l, q, b.dmg * (1 - 0.5 * d / b.blast), att);
+  }
+  if (l.freighter && Math.hypot(l.freighter.x - b.x, l.freighter.y - b.y) < b.blast + 40) damageFreighter(l, b.dmg, att);
+  l.fx.push(['gx', Math.round(b.x), Math.round(b.y), b.owner]);
 }
 function laserTick(l, p, dx, dy, w) {
   const r = castRay(l, p, dx, dy, w.range);
@@ -668,6 +736,17 @@ function updateProjectiles(l) {
         b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp;
       }
     }
+    if (b.kind === 'g') {
+      for (const q of l.players.values()) {
+        if (!enemyOf(b.team, q) || q.prot > 0) continue;
+        const ox = b.x - q.x, oy = b.y - q.y, d = Math.hypot(ox, oy);
+        if (d < b.pull && d > 1) { const a = 950 * (1 - d / b.pull); q.vx += ox / d * a * DT; q.vy += oy / d * a * DT; }
+      }
+      for (const c of l.loot) {
+        const ox = b.x - c.x, oy = b.y - c.y, d = Math.hypot(ox, oy);
+        if (d < b.pull && d > 1) { c.vx += ox / d * 300 * DT; c.vy += oy / d * 300 * DT; }
+      }
+    }
     const sp = Math.hypot(b.vx, b.vy), len = sp * DT, dx = b.vx / sp, dy = b.vy / sp;
     let best = len, hit = null;
     for (const wl of l.world.walls) { const t = rayWall(b.x, b.y, dx, dy, best, wl, b.r); if (t < best) { best = t; hit = 'wall'; } }
@@ -686,6 +765,7 @@ function updateProjectiles(l) {
       const t = rayCircle(b.x, b.y, dx, dy, best, l.freighter.x, l.freighter.y, 42 + b.r);
       if (t < best) { best = t; hit = 'f'; }
     }
+    if (hit && b.kind === 'g') { b.x += dx * best; b.y += dy * best; gravityBlast(l, b); continue; }
     if (hit) {
       const hx = b.x + dx * best, hy = b.y + dy * best;
       const att = l.players.get(b.owner) || null;
@@ -696,6 +776,7 @@ function updateProjectiles(l) {
     }
     b.x += b.vx * DT; b.y += b.vy * DT;
     b.life -= DT;
+    if (b.kind === 'g' && b.life <= 0) { gravityBlast(l, b); continue; }
     if (b.life > 0 && Math.hypot(b.x, b.y) < MAP_R + 100) keep.push(b);
   }
   l.proj = keep;
@@ -719,6 +800,7 @@ function damageFreighter(l, amt, att) {
 
 // ---------- Events ----------
 function eventSpot(l, minR, maxR) {
+  minR = Math.max(minR, CORE_R + 150);
   for (let i = 0; i < 40; i++) {
     const a = Math.random() * Math.PI * 2, r = rand(minR, maxR);
     const x = Math.cos(a) * r, y = Math.sin(a) * r;
@@ -727,7 +809,7 @@ function eventSpot(l, minR, maxR) {
   const a = Math.random() * Math.PI * 2, r = rand(minR, maxR);
   return { x: Math.cos(a) * r, y: Math.sin(a) * r };
 }
-function addEvent(l, type) {
+function addEvent(l, type, spot) {
   const e = { id: l.nextId++, type, state: 'warn', x: 0, y: 0, r: 0, startsAt: l.t, endsAt: 0, ast: [] };
   const loc = LOCATION_EVENTS.has(type);
   if (loc) e.startsAt = l.t + 10;
@@ -742,6 +824,7 @@ function addEvent(l, type) {
     e.ex = Math.cos(b) * 1600; e.ey = Math.sin(b) * 1600;
     e.r = 60;
   }
+  if (spot) { e.x = spot.x; e.y = spot.y; if (spot.r) e.r = spot.r; e.big = !!spot.big; }
   l.events.push(e);
   l.lastEvent = type;
   if (!loc) activateEvent(l, e);
@@ -752,7 +835,8 @@ function activateEvent(l, e) {
   const dur = { ore2x: 75, shower: 150, giant: 180, rush: 60, freighter: 140, blackhole: 70, golden: 9999 }[e.type];
   e.endsAt = l.t + dur;
   if (e.type === 'shower') {
-    const types = ['gold', 'gold', 'gold', 'plasma', 'plasma', 'plasma', 'void'];
+    const types = e.big ? ['gold', 'gold', 'gold', 'gold', 'plasma', 'plasma', 'plasma', 'void', 'void', 'void']
+      : ['gold', 'gold', 'gold', 'plasma', 'plasma', 'plasma', 'void'];
     for (const t of types) e.ast.push(spawnAsteroid(l, t, { x: e.x, y: e.y, spread: e.r - 60, event: e.id }).id);
   }
   if (e.type === 'giant') {
@@ -783,10 +867,15 @@ function endEvent(l, e) {
 function activeEvent(l, type) { return l.events.find(e => e.type === type && e.state === 'active'); }
 function updateEvents(l) {
   const left = MATCH_SECONDS - l.t;
-  if (!l.goldenStarted && left <= 120) {
+  if (!l.goldenStarted && left <= FINAL_SECONDS) {
     l.goldenStarted = true;
     addEvent(l, 'golden');
-  } else if (l.t >= l.nextEventAt && left > 140) {
+    // a huge rare shower lands in the core
+    addEvent(l, 'shower', { x: 0, y: 0, r: 330, big: true });
+  } else if (!l.finalGiant && left <= 90) {
+    l.finalGiant = true;
+    addEvent(l, 'giant', { x: 0, y: 0 });
+  } else if (l.t >= l.nextEventAt && left > FINAL_SECONDS + 30) {
     const busy = l.events.some(e => LOCATION_EVENTS.has(e.type) && e.state !== 'done');
     let options = EVENT_TYPES.filter(t => t !== 'golden' && t !== l.lastEvent);
     if (busy) options = options.filter(t => !LOCATION_EVENTS.has(t));
@@ -817,8 +906,8 @@ const BOT_SKILL = [
 function botWishlist(diff) {
   const core = ['cargo', 'mining', 'engines', 'shields', 'cargo', 'dmg', 'mining', 'hull', 'sys', 'shields', 'cargo', 'engines', 'dmg', 'mining', 'hull', 'sys'];
   const list = core.slice();
-  if (diff === 2) { list.splice(2, 0, 'w:' + pick(['missiles', 'sniper', 'drones'])); list.splice(9, 0, 'w:' + pick(['bolt', 'laser', 'scatter'])); }
-  if (diff === 1) list.splice(4, 0, 'w:' + pick(['scatter', 'bolt', 'drones']));
+  if (diff === 2) { list.splice(3, 0, 'w:' + pick(['missiles', 'drones', 'chain', 'gravity'])); list.splice(10, 0, 'w:' + pick(['laser', 'scatter', 'sniper'])); }
+  if (diff === 1) list.splice(5, 0, 'w:' + pick(['scatter', 'drones', 'chain']));
   return list;
 }
 function bestAsteroid(l, p, near) {
@@ -920,7 +1009,7 @@ function botThink(l, p) {
     else {
       const d = dist(p, tg);
       if (d > sk.chase * 1.3) ai.think = 0;
-      const want = { laser: 200, scatter: 200, pulse: 360, missiles: 450, ion: 480, bolt: 380, sniper: 700, drones: 170 }[p.weapon];
+      const want = { laser: 200, scatter: 200, pulse: 360, missiles: 450, ion: 480, sniper: 700, drones: 170, chain: 280, gravity: 380 }[p.weapon];
       const dx = (tg.x - p.x) / (d || 1), dy = (tg.y - p.y) / (d || 1);
       ai.strafeT -= DT;
       if (ai.strafeT <= 0) { ai.strafeT = rand(1.5, 3); ai.strafe = Math.random() < 0.5 ? -1 : 1; }
@@ -946,6 +1035,8 @@ function botThink(l, p) {
       if (d > range * 1.05) { inp.ax *= 0.5; inp.ay *= 0.5; }
     }
   }
+  const dc = Math.hypot(p.x, p.y);
+  if (l.flareT < FLARE_WARN + 0.5 && dc < CORE_R + 40 && dc > 1) { inp.mx = p.x / dc; inp.my = p.y / dc; if (p.diff > 0 && p.boostCd <= 0) inp.b = 1; }
   const bh = activeEvent(l, 'blackhole');
   if (bh) {
     const d = Math.hypot(p.x - bh.x, p.y - bh.y);
@@ -971,7 +1062,7 @@ function botShop(l, p) {
   const next = p.ai.wish[0];
   if (!next) return;
   const ok = next.startsWith('w:') ? buyWeapon(p, next.slice(2)) : buyUpgrade(p, next);
-  if (ok || (next.startsWith('w:') ? p.slots.includes(next.slice(2)) : p.upg[next] >= 5)) p.ai.wish.shift();
+  if (ok || (next.startsWith('w:') ? p.owned.has(next.slice(2)) : p.upg[next] >= 5)) p.ai.wish.shift();
 }
 
 // ---------- Shop ----------
@@ -984,15 +1075,23 @@ function buyUpgrade(p, k) {
   applyStats(p, false);
   return true;
 }
-// A new weapon fills the empty second slot, otherwise it replaces the weapon in your hands
+// Weapons you buy are yours to keep. Two are equipped; a new or re-equipped weapon fills the
+// empty second slot, otherwise it replaces the one in your hands (which stays owned).
+function equipWeapon(p, w) {
+  if (!p.owned.has(w) || !p.alive) return false;
+  const other = 1 - p.active;
+  if (p.slots[p.active] === w) return true;
+  if (p.slots[other] === w) { p.active = other; }
+  else { const slot = p.slots[1] === null ? 1 : p.active; p.slots[slot] = w; p.active = slot; }
+  p.weapon = p.slots[p.active]; p.fireCd = Math.max(p.fireCd, 0.2); p.charge = 0;
+  return true;
+}
 function buyWeapon(p, w) {
-  if (!WEAPONS[w] || !p.dock || !p.alive || p.slots.includes(w)) return false;
+  if (!WEAPONS[w] || !p.dock || !p.alive || p.owned.has(w)) return false;
   if (p.cash < WEAPONS[w].price) return false;
   p.cash -= WEAPONS[w].price;
-  const slot = p.slots[1] === null ? 1 : p.active;
-  p.slots[slot] = w; p.active = slot; p.weapon = w;
-  p.fireCd = 0; p.charge = 0;
-  return true;
+  p.owned.add(w);
+  return equipWeapon(p, w);
 }
 function swapWeapon(p) {
   if (!p.alive || !p.slots[1]) return;
@@ -1062,6 +1161,24 @@ function tickMatch(l) {
     if (a.amount <= 0.01) depleteAsteroid(l, a);
   }
 
+  // catch-up: players (or the team) behind earn more per delivery
+  if (l.tick % 20 === 1) {
+    if (l.mode === 'team') {
+      const ts = [0, 0];
+      for (const p of l.players.values()) ts[p.teamIdx] += p.score;
+      for (const p of l.players.values()) p.catchup = ts[p.teamIdx] < ts[1 - p.teamIdx] - 100 ? 1 + CATCHUP_MAX / 2 : 1;
+    } else {
+      const ranked = [...l.players.values()].sort((a, b) => b.score - a.score), n = ranked.length;
+      ranked.forEach((p, i) => { p.catchup = n > 1 && ranked[0].score > 0 ? 1 + CATCHUP_MAX * i / (n - 1) : 1; });
+    }
+  }
+  // core solar flares
+  l.flareT -= DT;
+  if (l.flareT <= 0) {
+    l.flareT = FLARE_EVERY;
+    for (const p of l.players.values()) if (p.alive && Math.hypot(p.x, p.y) < CORE_R) damage(l, p, FLARE_DMG, null);
+    l.fx.push(['fl']);
+  }
   // bases: docking, deposits, repairs, turrets
   const golden = activeEvent(l, 'golden'), rush = activeEvent(l, 'rush');
   for (const p of l.players.values()) p.dock = false;
@@ -1076,7 +1193,7 @@ function tickMatch(l) {
           p.dock = true;
           if (p.cargo.units > 0.5) {
             const v = p.cargo.value;
-            const pts = v * (golden ? 2 : 1) * (rush ? 1.5 : 1), cash = v * (rush ? 1.5 : 1);
+            const pts = v * (golden ? 2 : 1) * (rush ? 1.5 : 1) * p.catchup, cash = v * (rush ? 1.5 : 1) * p.catchup;
             p.score += pts; p.cash += cash;
             l.fx.push(['d', Math.round(p.x), Math.round(p.y), Math.round(pts), p.id]);
             p.cargo = { units: 0, value: 0, ti: 0 };
@@ -1165,9 +1282,9 @@ function sendSnapshots(l) {
     const lb = [...l.players.values()].map(p => [p.id, Math.round(p.score), p.kills, p.deaths]);
     const ev = l.events.map(e => [e.id, EVENT_TYPES.indexOf(e.type), Math.round(e.x), Math.round(e.y), e.r,
       Math.max(0, Math.ceil((e.state === 'warn' ? e.startsAt : e.endsAt) - l.t)), e.state === 'warn' ? 1 : 0]);
-    g = `,"g":${JSON.stringify({ tl: Math.max(0, Math.ceil(MATCH_SECONDS - l.t)), lb, ev, ts: l.mode === 'team' ? ts.map(Math.round) : 0 })}`;
+    g = `,"g":${JSON.stringify({ tl: Math.max(0, Math.ceil(MATCH_SECONDS - l.t)), lb, ev, ts: l.mode === 'team' ? ts.map(Math.round) : 0, fin: FINAL_SECONDS })}`;
   }
-  const common = `"sh":${ships},"ad":${JSON.stringify(ad)},"bs":${bases},"fr":${fr},"fx":${JSON.stringify(l.fx)}${g}`;
+  const common = `"cf":${r1(l.flareT)},"sh":${ships},"ad":${JSON.stringify(ad)},"bs":${bases},"fr":${fr},"fx":${JSON.stringify(l.fx)}${g}`;
   l.fx = [];
   for (const p of l.players.values()) {
     if (!p.ws) continue;
@@ -1189,6 +1306,7 @@ function sendSnapshots(l) {
       h: Math.ceil(Math.max(0, p.hull)), mh: Math.round(p.maxHull), s: Math.ceil(p.shield), ms: Math.round(p.maxShield),
       acc: r1(p.acc), spd: r1(p.spd), bt: r2(p.boostT), bc: r2(p.boostCd), dis: r2(p.dis), pr: r1(p.prot),
       al: p.alive ? 1 : 0, rs: p.alive ? 0 : Math.max(0, Math.ceil(p.respawnAt - l.t)), k: p.killerId, dk: p.dock ? 1 : 0,
+      own: [...p.owned].map(x => WEAPON_IDS.indexOf(x)), cm: r2(p.catchup), stk: p.streak,
       w: WEAPON_IDS.indexOf(p.weapon), sl: p.slots.map(x => x ? WEAPON_IDS.indexOf(x) : -1), act: p.active, lk: p.lockId, u: UPGRADES.map(k => p.upg[k]), mr: Math.round(p.mineRange), tm: p.team,
     };
     send(p.ws, `{"t":"s","a":${p.lastSeq},"me":${JSON.stringify(me)},"pj":${JSON.stringify(pj)},"lt":${JSON.stringify(lt)},${common}}`);
@@ -1235,6 +1353,10 @@ function handle(ws, m) {
       const lobby = { code, players: new Map(), hostId: null, state: 'lobby', mode: 'ffa', emptySince: null, bases: new Map() };
       lobbies.set(code, lobby);
       addHuman(ws, lobby, m.name);
+      if (m.practice) { // practice: three easy bots, start right away
+        for (let i = 0; i < 3; i++) addBot(lobby, 0);
+        startMatch(lobby);
+      }
       break;
     }
     case 'join': {
@@ -1308,6 +1430,9 @@ function handle(ws, m) {
       break;
     case 'sw':
       if (l && l.state === 'playing') swapWeapon(p);
+      break;
+    case 'eq':
+      if (l && l.state === 'playing' && p.dock) equipWeapon(p, String(m.w));
       break;
     case 'p':
       send(ws, { t: 'P', c: m.c });

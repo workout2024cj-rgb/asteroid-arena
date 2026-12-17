@@ -165,6 +165,24 @@
   #endTitle { font-size: 22px; font-weight: 800; text-align: center; letter-spacing: .06em; }
   .award { display: flex; justify-content: space-between; font-size: 13px; padding: 5px 0; border-bottom: 1px solid var(--line); }
   .award b { color: var(--gold); }
+  #banner {
+    position: absolute; top: 22%; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; z-index: 4;
+  }
+  #banner.pop { animation: pop .25s ease-out; }
+  @keyframes pop { 0% { transform: translateX(-50%) scale(1.6); opacity: 0; } 100% { transform: translateX(-50%) scale(1); opacity: 1; } }
+  #banner .b0 { font-size: 15px; font-weight: 900; letter-spacing: .2em; color: var(--gold); text-shadow: 0 0 12px rgba(255,209,102,.7); }
+  #banner .b1 { font-size: 26px; font-weight: 900; letter-spacing: .12em; color: #ff5d5d; text-shadow: 0 0 16px rgba(255,80,80,.8), 0 2px 0 #000; }
+  #banner .b2 { font-size: 14px; font-weight: 700; color: var(--text); text-shadow: 0 1px 3px #000; margin-top: 2px; }
+  #howto .card { width: min(680px, 100%); }
+  .howGrid { display: grid; grid-template-columns: 1fr; gap: 4px 18px; margin-top: 8px; }
+  @media (min-width: 600px) { .howGrid { grid-template-columns: 1fr 1fr; } }
+  .howGrid h3 { font-size: 12px; letter-spacing: .14em; color: var(--accent); margin-top: 8px; }
+  .howGrid p { font-size: 13px; line-height: 1.4; color: var(--text); }
+  .howGrid b { color: var(--gold); }
+  body.pc.playing canvas { cursor: none; }
+  .key { display: inline-block; font-size: 9px; font-weight: 800; letter-spacing: .06em; opacity: .75; margin-top: 2px; }
+  kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px solid rgba(255,255,255,.35); border-bottom-width: 2px;
+    border-radius: 5px; font: 700 11px system-ui, sans-serif; color: var(--text); text-align: center; margin: 0 1px; }
   #rotate { display: none; }
   @media (orientation: portrait) and (max-width: 900px) {
     body.playing #rotate {
@@ -180,15 +198,16 @@
 <div id="ui" class="hidden">
   <button id="lbBtn" aria-label="Leaderboard">&#9776;</button>
   <button id="fsBtn" aria-label="Full screen" class="hidden">&#x26F6;</button>
-  <button id="shopBtn" class="hidden">SHOP</button>
+  <button id="shopBtn" class="hidden">SHOP <span class="key pcOnly hidden">(B)</span></button>
   <div id="tut" class="hidden">
     <div class="step" id="tutStep">HOW TO PLAY · 1/3</div>
     <div class="txt" id="tutText"></div>
     <div class="split"><button class="ghost" id="tutSkip">Skip</button><button id="tutNext">Next</button></div>
   </div>
-  <button id="boostBtn">BOOST</button>
-  <button id="swapBtn" class="hidden">&#8646;<br><span id="swapName">-</span></button>
+  <button id="boostBtn">BOOST<br><span class="key pcOnly hidden">SPACE</span></button>
+  <button id="swapBtn" class="hidden">&#8646;<br><span id="swapName">-</span><br><span class="key pcOnly hidden">Q</span></button>
   <div id="toast"></div>
+  <div id="banner" class="hidden"><div class="b0" id="bannerTop"></div><div class="b1" id="bannerMain"></div><div class="b2" id="bannerSub"></div></div>
   <div id="death" class="hidden"><div class="t1" id="deathT1">DESTROYED</div><div class="t2" id="deathT2"></div></div>
   <div id="shop" class="hidden">
     <div class="head">
@@ -214,6 +233,7 @@
     <div class="sub">Mine. Haul. Steal. 15 minutes.</div>
     <input id="nameInput" maxlength="12" placeholder="Your name" autocomplete="off" spellcheck="false">
     <button id="createBtn" disabled>Create lobby</button>
+    <div class="split"><button class="ghost" id="menuHowBtn">How to play</button><button class="ghost" id="practiceBtn" disabled>Practice vs bots</button></div>
     <div class="or">OR JOIN WITH A CODE</div>
     <div class="row">
       <input id="codeInput" maxlength="6" inputmode="numeric" pattern="[0-9]*" placeholder="6-digit code" autocomplete="off">
@@ -221,6 +241,39 @@
     </div>
     <div class="status" id="menuStatus">Connecting…</div>
     <div class="iosTip hidden" id="iosTip">On iPhone, play full screen: tap <b>Share</b> &#x2B06;&#xFE0E; in Safari, choose <b>Add to Home Screen</b>, then open Asteroid Arena from your home screen.</div>
+  </div>
+</div>
+
+<div id="howto" class="screen hidden">
+  <div class="card">
+    <h1 style="font-size:18px">HOW TO PLAY</h1>
+    <div class="howGrid">
+      <div>
+        <h3>GOAL</h3>
+        <p>Bank the most points in 15 minutes. Points come from <b>delivering ore</b> to your base, and from <b>stealing</b> them in kills.</p>
+        <h3 id="ctrlTitle">CONTROLS</h3>
+        <div class="touchOnly">
+          <p><b>Left thumb</b>: drag to fly. <b>Right thumb</b>: drag to aim, <b>push to the edge to fire</b>. <b>BOOST</b> dashes, <b>&#8646;</b> swaps weapons. <b>Tap an asteroid</b> to mine it.</p>
+        </div>
+        <div class="pcOnly hidden">
+          <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly &middot; <b>mouse</b> aims &middot; <b>hold left click</b> to fire</p>
+          <p><kbd>Space</kbd> boost &middot; <kbd>Q</kbd> or <b>scroll</b> swap weapons</p>
+          <p><b>Right-click an asteroid</b> or <kbd>E</kbd> to mine &middot; <kbd>B</kbd> shop at base</p>
+          <p><kbd>Tab</kbd> scores &middot; <kbd>F</kbd> full screen &middot; <kbd>Esc</kbd> close menus</p>
+        </div>
+        <h3>MINING</h3>
+        <p>Common ore is near the edge. <b>Rare ore is only in the core</b>, inside the debris ring, where a <b>solar flare</b> blasts every 20 seconds. Get out when it glows red.</p>
+      </div>
+      <div>
+        <h3>BANKING &amp; SHOP</h3>
+        <p>Follow the <b>H</b> arrow home. Cargo turns into points and cash. Spend cash in the <b>SHOP</b> at base. Weapons you buy are yours to keep; equip any two.</p>
+        <h3>COMBAT</h3>
+        <p>A kill drops their cargo (yours for 5s) and <b>steals some of their points</b>: the leader (&#9819;) loses the most, last place the least. Killing the leader pays a <b>big bounty</b>.</p>
+        <h3>COMEBACKS</h3>
+        <p>Players who are behind earn <b>up to +50%</b> per delivery. The <b>last 3 minutes score double</b>, and huge rare-ore drops land in the core.</p>
+      </div>
+    </div>
+    <div class="split" style="margin-top:6px"><button class="ghost" id="howBack">Back</button><button id="howPractice">Practice vs bots</button></div>
   </div>
 </div>
 
@@ -353,7 +406,7 @@ const EVENT_TEXT = {
   rush: ['', 'Resource Rush! Deliveries pay +50%'],
   freighter: ['Cargo freighter arriving in 10s', 'Freighter in range: blow it up!'],
   blackhole: ['Black hole forming in 10s', 'Black hole! Rich plasma on its edge'],
-  golden: ['', 'GOLDEN HOUR: deliveries score double'],
+  golden: ['', 'FINAL 3 MINUTES: deliveries score double!'],
 };
 const UPGRADES = [
   ['cargo', 'Cargo Hold', '+20% capacity'], ['mining', 'Mining Laser', '+15% speed, +10% range'],
@@ -363,12 +416,18 @@ const UPGRADES = [
 const UPGRADE_COST = [150, 300, 550, 900, 1400];
 // Order matches WEAPON_IDS in server.js
 const WEAPONS = [
-  ['pulse', 'Pulse Cannon', 'All-rounder', 0, 'PULSE'], ['laser', 'Beam Laser', 'Steady beam up close', 400, 'BEAM'],
-  ['scatter', 'Scatter Gun', 'Shotgun spread', 450, 'SCAT'], ['missiles', 'Swarm Missiles', 'Lock on to who you aim at', 600, 'MSL'],
-  ['ion', 'Ion Lance', 'Kills shields + engines 2s', 800, 'ION'], ['bolt', 'Rapid Laser', 'Fast neon bolts', 350, 'RAPID'],
-  ['sniper', 'Sniper Beam', 'Hold to charge, huge hit', 750, 'SNIPE'], ['drones', 'Combat Drones', 'Orbit you, auto-shoot', 700, 'DRONE'],
+  ['pulse', 'Pulse Cannon', 'Reliable all-rounder', 0, 'PULSE'],
+  ['laser', 'Beam Laser', 'Steady beam up close', 1400, 'BEAM'],
+  ['scatter', 'Scatter Gun', 'Shotgun blast up close', 1200, 'SCAT'],
+  ['missiles', 'Swarm Missiles', 'Lock on to who you aim at', 1800, 'MSL'],
+  ['ion', 'Ion Lance', 'Drains shields, stalls engines', 2800, 'ION'],
+  ['sniper', 'Sniper Beam', 'Hold to charge, long range', 2600, 'SNIPE'],
+  ['drones', 'Combat Drones', 'Orbit you and auto-shoot', 2000, 'DRONE'],
+  ['gravity', 'Gravity Well', 'Pulls ships in, then explodes', 2400, 'GRAV'],
+  ['chain', 'Chain Lightning', 'Arcs between nearby enemies', 2200, 'ZAP'],
 ];
-const W_MISSILES = 3, W_SNIPER = 6, W_DRONES = 7;
+const W_MISSILES = 3, W_SNIPER = 5, W_DRONES = 6;
+const CORE_R = 420;
 
 const $ = id => document.getElementById(id);
 const canvas = $('game');
@@ -399,6 +458,10 @@ const offset = { x: 0, y: 0 };
 let rtt = 0, gameStartAt = 0, touchedOnce = false;
 let boostQueued = false, shopDismissed = false, shopForced = false, shopTab = 'up', boardOpen = false;
 let particles = [], floaters = [], killfeed = [], shots = [];
+let arcs = [], rings = [], hitMarks = [], dmgNums = [];
+let shake = 0, hurt = 0, prevHp = -1, coreFlare = 99, lostPts = 0;
+let lastKillAt = 0, multi = 0, forceTut = false;
+const addShake = a => { shake = Math.max(shake, a); };
 const pjSeen = new Set();
 const seenEvents = new Set();
 let botDiff = 1;
@@ -469,6 +532,19 @@ function onSnapshot(m) {
   bases = m.bs; loot = m.lt;
   const wasAlive = info && info.al;
   info = m.me;
+  coreFlare = m.cf;
+  if (info.al) {
+    const hp = info.h + info.s;
+    if (prevHp >= 0 && hp < prevHp - 0.5) {
+      const d = prevHp - hp;
+      addShake(Math.min(7, 2 + d / 6));
+      hurt = Math.min(0.55, hurt + 0.12 + d / 60);
+    }
+    prevHp = hp;
+  } else {
+    if (wasAlive) addShake(14);
+    prevHp = -1;
+  }
   if (m.g) onGlobal(m.g);
   for (const f of m.fx) onFx(f);
 
@@ -502,10 +578,17 @@ function onGlobal(g) {
     if (txt) toast(txt);
   }
 }
+function leaderId() {
+  if (!global) return 0;
+  let best = null;
+  for (const r of global.lb) if (r[1] > 0 && (!best || r[1] > best[1])) best = r;
+  return best ? best[0] : 0;
+}
 function pname(id) { const p = players.get(id); return p ? p.name : '?'; }
 function pcolor(id) { const p = players.get(id); return p ? p.color : '#ffffff'; }
 function onFx(f) {
   const [type] = f;
+  if (type === 'x' && f[5]) { shipExplosion(f[1], f[2], f[5]); return; }
   if (type === 'x') {
     const [, x, y, size, ti] = f;
     const color = ti >= 0 ? ORE_COLORS[ti].spec : null;
@@ -518,12 +601,11 @@ function onFx(f) {
     if (size >= 3) addParticle(x, y, 0, 0, 0.35, 'flash', size * 22);
   } else if (type === 'h') {
     const [, x, y, k] = f;
-    const c = k === 3 ? '#7df9ff' : k === 4 ? '#ff4d4d' : k === 6 ? '#ffffff' : '#fff3c4';
+    const c = k === 3 ? '#7df9ff' : k === 4 ? '#ff4d4d' : k === 7 ? '#ffffff' : '#fff3c4';
     for (let i = 0; i < 6; i++) { const a = Math.random() * Math.PI * 2, s = 60 + Math.random() * 120; addParticle(x, y, Math.cos(a) * s, Math.sin(a) * s, 0.25, c, 2); }
   } else if (type === 'd') {
-    const [, x, y, pts, pid, bounty] = f;
-    if (pid === myId && bounty) floaters.push({ x, y, text: `KILL +$${bounty}`, life: 1.8, max: 1.8, color: '#ff6b6b', size: 18 });
-    else if (pid === myId) floaters.push({ x, y, text: `+${pts.toLocaleString()}`, life: 1.6, max: 1.6, color: '#ffd166', size: 18 });
+    const [, x, y, pts, pid] = f;
+    if (pid === myId) floaters.push({ x, y, text: `+${pts.toLocaleString()}`, life: 1.6, max: 1.6, color: '#ffd166', size: 18 });
   } else if (type === 'k') {
     killfeed.push({ k: f[1], v: f[2], t: performance.now() });
     if (killfeed.length > 4) killfeed.shift();
@@ -534,11 +616,81 @@ function onFx(f) {
   } else if (type === 'sn') {
     shots.push({ x1: f[1], y1: f[2], x2: f[3], y2: f[4], color: pcolor(f[5]), life: 0.4, max: 0.4 });
     addParticle(f[1], f[2], 0, 0, 0.15, 'flash', 14);
+    if (f[5] === myId) addShake(3);
+  } else if (type === 'hm') { // my shot landed
+    if (f[1] !== myId) return;
+    const [, , x, y, amt, hull] = f;
+    hitMarks.push({ x, y, life: 0.22, hull });
+    const near = dmgNums.find(d => Math.hypot(d.x - x, d.y - y) < 70 && d.age < 0.45);
+    if (near) { near.amt += amt; near.x = x; near.y = y; near.age = 0; near.life = 0.8; near.hull = near.hull || hull; }
+    else dmgNums.push({ x, y, amt, life: 0.8, age: 0, hull, rise: 0 });
+  } else if (type === 'kb') { // a kill with its rewards
+    const [, kid, vid, cash, stolen, leader, streak] = f;
+    if (kid === myId) {
+      const now = performance.now();
+      multi = now - lastKillAt < 4500 ? multi + 1 : 1;
+      lastKillAt = now;
+      const multiTxt = ['', '', 'DOUBLE KILL', 'TRIPLE KILL', 'QUAD KILL'][multi] || (multi > 4 ? 'RAMPAGE' : '');
+      const streakTxt = streak >= 8 ? `GODLIKE · ${streak} STREAK` : streak >= 5 ? `UNSTOPPABLE · ${streak} STREAK` : streak >= 3 ? `${streak} KILL STREAK` : '';
+      banner(multiTxt || streakTxt, leader ? 'LEADER DOWN' : 'ELIMINATED',
+        `${pname(vid)} · +$${cash}${stolen ? ` · +${stolen.toLocaleString()} pts` : ''}`);
+      addShake(5);
+    }
+    if (vid === myId) lostPts = stolen;
+  } else if (type === 'ch') { // chain lightning path
+    const pts = [];
+    for (let i = 2; i + 1 < f.length; i += 2) pts.push([f[i], f[i + 1]]);
+    arcs.push({ pts, color: pcolor(f[1]), life: 0.28, max: 0.28 });
+    for (let i = 1; i < pts.length; i++) for (let j = 0; j < 5; j++) {
+      const a = Math.random() * Math.PI * 2, sp = 50 + Math.random() * 100;
+      addParticle(pts[i][0], pts[i][1], Math.cos(a) * sp, Math.sin(a) * sp, 0.3, '#bfe9ff', 2);
+    }
+    if (f[1] === myId) addShake(2);
+  } else if (type === 'gx') { // gravity well detonation
+    const [, x, y, owner] = f;
+    rings.push({ x, y, r0: 20, r1: 170, life: 0.45, max: 0.45, color: '#c77dff', w: 6 });
+    rings.push({ x, y, r0: 170, r1: 10, life: 0.3, max: 0.3, color: '#7df9ff', w: 3 });
+    addParticle(x, y, 0, 0, 0.3, 'flash', 40);
+    for (let i = 0; i < 36; i++) { const a = Math.random() * Math.PI * 2, sp = 80 + Math.random() * 220; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.6, Math.random() < 0.5 ? '#c77dff' : '#ffffff', 3); }
+    if (Math.hypot(x - cam.x, y - cam.y) < 600) addShake(owner === myId ? 6 : 4);
+  } else if (type === 'fl') { // core solar flare
+    rings.push({ x: 0, y: 0, r0: 40, r1: CORE_R, life: 0.6, max: 0.6, color: '#ff8a3d', w: 18 });
+    if (Math.hypot(cam.x, cam.y) < CORE_R + 300) addShake(8);
   }
 }
-function addParticle(x, y, vx, vy, life, color, size) {
-  if (particles.length > 500) particles.shift();
-  particles.push({ x, y, vx, vy, life, max: life, color, size });
+function addParticle(x, y, vx, vy, life, color, size, extra) {
+  if (particles.length > 600) particles.shift();
+  const p = { x, y, vx, vy, life, max: life, color, size };
+  if (extra) Object.assign(p, extra);
+  particles.push(p);
+}
+// Ships blow apart: flash, shockwave, hull shards in the ship's color, fire and smoke
+function shipExplosion(x, y, vid) {
+  const color = pcolor(vid);
+  addParticle(x, y, 0, 0, 0.3, 'flash', 70);
+  rings.push({ x, y, r0: 10, r1: 150, life: 0.5, max: 0.5, color: '#ffd9a0', w: 5 });
+  for (let i = 0; i < 12; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 90 + Math.random() * 200;
+    addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 1 + Math.random() * 0.6, color, 4 + Math.random() * 6,
+      { shard: true, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14 });
+  }
+  for (let i = 0; i < 40; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 260;
+    addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.4 + Math.random() * 0.6, Math.random() < 0.5 ? '#ffb15a' : '#ff5d3d', 3);
+  }
+  for (let i = 0; i < 14; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 20 + Math.random() * 60;
+    addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 1.2 + Math.random(), 'rgba(140,145,160,0.35)', 8, { smoke: true });
+  }
+  if (vid !== myId && Math.hypot(x - cam.x, y - cam.y) < 700) addShake(4);
+}
+let bannerTimer = null;
+function banner(top, main, sub) {
+  const b = $('banner');
+  $('bannerTop').textContent = top || ''; $('bannerMain').textContent = main; $('bannerSub').textContent = sub || '';
+  b.classList.remove('hidden', 'pop'); void b.offsetWidth; b.classList.add('pop');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => b.classList.add('hidden'), 2000);
 }
 
 // ---------- Toast ----------
@@ -556,14 +708,27 @@ const sticks = { L: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, R: { id: null, ox: 0
 const taps = new Map();
 const keys = {};
 const mouse = { x: 0, y: 0, active: false, down: false };
+// 'pc' (keyboard + mouse) or 'touch'. Starts from the device type and follows whatever input you actually use.
+let inputMode = matchMedia('(hover: hover) and (pointer: fine)').matches ? 'pc' : 'touch';
+function setInputMode(m) {
+  if (m === inputMode && document.body.classList.contains(m === 'pc' ? 'pc' : 'touch')) return;
+  inputMode = m;
+  document.body.classList.toggle('pc', m === 'pc');
+  document.body.classList.toggle('touch', m === 'touch');
+  for (const e of document.querySelectorAll('.pcOnly')) e.classList.toggle('hidden', m !== 'pc');
+  for (const e of document.querySelectorAll('.touchOnly')) e.classList.toggle('hidden', m === 'pc');
+  if (tutStep >= 0) showTut(tutStep);
+}
 
 canvas.addEventListener('pointerdown', e => {
   if (phase !== 'playing') return;
   e.preventDefault();
   taps.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 });
+  setInputMode(e.pointerType === 'mouse' ? 'pc' : 'touch');
   if (e.pointerType === 'mouse') {
     mouse.active = true; mouse.x = e.clientX; mouse.y = e.clientY;
     if (e.button === 0) mouse.down = true;
+    if (e.button === 2) handleTap(e.clientX, e.clientY); // right-click an asteroid to mine
     return;
   }
   const s = e.clientX < W / 2 ? sticks.L : sticks.R;
@@ -589,7 +754,7 @@ function endPointer(e) {
   taps.delete(e.pointerId);
   if (e.pointerType === 'mouse' && e.button === 0) mouse.down = false;
   for (const s of [sticks.L, sticks.R]) if (s.id === e.pointerId) { s.id = null; s.x = 0; s.y = 0; }
-  if (tp && e.type === 'pointerup' && tp.moved < 14 && performance.now() - tp.t < 300) handleTap(e.clientX, e.clientY);
+  if (tp && e.pointerType !== 'mouse' && e.type === 'pointerup' && tp.moved < 14 && performance.now() - tp.t < 300) handleTap(e.clientX, e.clientY);
 }
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
@@ -598,13 +763,26 @@ window.addEventListener('keydown', e => {
   if (e.target && e.target.tagName === 'INPUT') return;
   const k = e.key.toLowerCase();
   keys[k] = true;
+  if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) setInputMode('pc');
   if (phase === 'playing') {
-    if (k === ' ') { boostQueued = true; e.preventDefault(); }
-    if (k === 'e') lockNearest();
-    if (k === 'q') sendMsg({ t: 'sw' });
+    if (k === ' ' || k === 'shift') { if (!e.repeat) boostQueued = true; e.preventDefault(); }
+    if (k === 'e' && !e.repeat) lockNearest();
+    if (k === 'q' && !e.repeat) sendMsg({ t: 'sw' });
     if (k === 'tab') { boardOpen = !boardOpen; e.preventDefault(); }
+    if (k === 'b' && info && info.dk) { if ($('shop').classList.contains('hidden')) $('shopBtn').click(); else shopDismissed = true; }
+    if (k === 'f') { if (fsElement()) (document.exitFullscreen || document.webkitExitFullscreen || (() => {})).call(document); else goFullscreen(); }
+    if (k === 'escape') { boardOpen = false; shopDismissed = true; if (tutStep >= 0) showTut(-1); }
+    if (k.startsWith('arrow')) e.preventDefault();
   }
 });
+let lastWheel = 0;
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  if (phase !== 'playing' || performance.now() - lastWheel < 250) return;
+  lastWheel = performance.now();
+  sendMsg({ t: 'sw' });
+}, { passive: false });
+window.addEventListener('mousemove', () => { if (phase === 'playing' && !mouse.active) setInputMode('pc'); }, { once: false, passive: true });
 window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; });
 
@@ -678,11 +856,12 @@ function fixedTick() {
 
 // ---------- Screens ----------
 function setMenuStatus(t) { $('menuStatus').textContent = t; }
-function updateButtons() { $('createBtn').disabled = !connected; $('joinBtn').disabled = !connected; }
-function hideAll() { for (const id of ['menu', 'lobby', 'end']) $(id).classList.add('hidden'); $('ui').classList.add('hidden'); document.body.classList.remove('playing'); }
+function updateButtons() { $('createBtn').disabled = !connected; $('joinBtn').disabled = !connected; $('practiceBtn').disabled = !connected; $('howPractice').disabled = !connected; }
+function hideAll() { for (const id of ['menu', 'lobby', 'end', 'howto']) $(id).classList.add('hidden'); $('ui').classList.add('hidden'); document.body.classList.remove('playing'); }
 function resetGame() {
   me = null; mePrev = null; info = null; global = null; pending = []; snaps = [];
   bases = []; loot = []; particles = []; floaters = []; killfeed = []; shots = []; pjSeen.clear();
+  arcs = []; rings = []; hitMarks = []; dmgNums = []; shake = 0; hurt = 0; prevHp = -1; lostPts = 0; multi = 0;
   world = { ast: new Map(), walls: [], neb: [], gates: [] };
   seenEvents.clear(); boardOpen = false; shopDismissed = false;
 }
@@ -705,7 +884,8 @@ function enterGame() {
   $('ui').classList.remove('hidden');
   let seenTut = false;
   try { seenTut = !!localStorage.getItem('aa_tut'); } catch (_) {}
-  if (!seenTut) showTut(0);
+  if (!seenTut || forceTut) showTut(0);
+  forceTut = false;
   if (document.activeElement) document.activeElement.blur();
 }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
@@ -793,14 +973,21 @@ $('fsBtn').onclick = () => { if (canFullscreen()) goFullscreen(); else $('instal
 $('installOk').onclick = () => $('installHelp').classList.add('hidden');
 
 // ---------- First-time tutorial ----------
-const TUT = [
+const TUT_TOUCH = [
   'Fly: put your <b>left thumb</b> anywhere on the left side of the screen and drag.',
   'Shoot: put your <b>right thumb</b> on the right side and drag to aim. <b>Push all the way to the edge to fire</b>: the circle turns red.',
   'Mine: <b>tap an asteroid</b> to lock your mining laser on. When cargo is full, follow the <b>H</b> arrow home to bank it and open the <b>SHOP</b>.',
 ];
+const TUT_PC = [
+  'Fly with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> (or the arrow keys). Tap <kbd>Space</kbd> to boost.',
+  'Aim with the <b>mouse</b> and <b>hold left click to fire</b>. Press <kbd>Q</kbd> or <b>scroll</b> to swap weapons.',
+  '<b>Right-click an asteroid</b> (or press <kbd>E</kbd> near one) to mine. When cargo is full, follow the <b>H</b> arrow home, then press <kbd>B</kbd> for the shop. <kbd>Tab</kbd> shows scores.',
+];
+const tutList = () => inputMode === 'pc' ? TUT_PC : TUT_TOUCH;
 let tutStep = -1;
 function showTut(i) {
   tutStep = i;
+  const TUT = tutList();
   if (i < 0 || i >= TUT.length) {
     $('tut').classList.add('hidden'); tutStep = -1;
     try { localStorage.setItem('aa_tut', '1'); } catch (_) {}
@@ -822,6 +1009,11 @@ function getName() {
   return n;
 }
 $('createBtn').onclick = () => { goFullscreen(); sendMsg({ t: 'create', name: getName() }); };
+function startPractice() { forceTut = true; goFullscreen(); sendMsg({ t: 'create', name: getName(), practice: true }); }
+$('practiceBtn').onclick = startPractice;
+$('howPractice').onclick = () => { $('howto').classList.add('hidden'); startPractice(); };
+$('menuHowBtn').onclick = () => { $('menu').classList.add('hidden'); $('howto').classList.remove('hidden'); };
+$('howBack').onclick = () => { $('howto').classList.add('hidden'); $('menu').classList.remove('hidden'); };
 $('joinBtn').onclick = () => {
   const code = $('codeInput').value.replace(/\D/g, '');
   if (code.length !== 6) { setMenuStatus('Codes are 6 digits.'); return; }
@@ -868,8 +1060,8 @@ function updatePanels() {
   $('death').classList.toggle('hidden', !dead);
   if (dead) {
     $('deathT1').textContent = info.k ? `DESTROYED BY ${pname(info.k).toUpperCase()}` : 'DESTROYED';
-    $('deathT2').textContent = `Respawning in ${info.rs}`;
-  }
+    $('deathT2').textContent = (lostPts ? `Lost ${lostPts.toLocaleString()} pts · ` : '') + `Respawning in ${info.rs}`;
+  } else lostPts = 0;
   // shop
   if (!info.dk) { shopDismissed = false; shopForced = false; }
   const showShop = info.al && info.dk && !shopDismissed && tutStep < 0 && (shopForced || info.c >= 150);
@@ -881,7 +1073,7 @@ function updatePanels() {
   $('swapBtn').classList.toggle('hidden', !two || !!showShop);
   if (two) $('swapName').textContent = WEAPONS[info.sl[1 - info.act]][4];
   if (showShop) {
-    const key = [shopTab, info.c, info.w, info.sl.join(','), info.u.join('')].join('|');
+    const key = [shopTab, info.c, info.w, info.sl.join(','), info.own.join(','), info.u.join('')].join('|');
     if (key !== shopKey) { shopKey = key; renderShop(); }
   }
   $('tabUp').classList.toggle('on', shopTab === 'up');
@@ -914,22 +1106,26 @@ function renderShop() {
       list.append(row);
     });
   } else {
-    const empty = info.sl[1] < 0;
-    list.append(el('div', 'note', empty ? 'You have a free slot: your next weapon goes there. Swap weapons with the ⇄ button.'
-      : `Buying replaces the weapon in your hands (${WEAPONS[info.w][1]}). Swap first to keep it.`));
-    WEAPONS.forEach(([k, name, desc, price], i) => {
+    list.append(el('div', 'note', 'Weapons you buy are yours to keep. Two are equipped; \u21C6 swaps between them. Equipping replaces the one in your hands.'));
+    const order = WEAPONS.map((w, i) => i).sort((a, b) => WEAPONS[a][3] - WEAPONS[b][3]);
+    for (const i of order) {
+      const [k, name, desc, price] = WEAPONS[i];
       const row = el('div', 'item');
       const left = el('div');
       left.append(el('div', 'nm', name), el('div', 'ds', desc));
-      const slot = info.sl.indexOf(i);
-      const owned = slot >= 0;
-      const btn = el('button', owned ? 'own' : '', owned ? (info.act === slot ? 'IN HAND' : `SLOT ${slot + 1}`) : price ? 'Buy $' + price : 'FREE');
-      btn.disabled = owned || info.c < price;
-      if (!btn.disabled) row.classList.add('can');
-      btn.onclick = () => sendMsg({ t: 'buy', w: k });
+      const slot = info.sl.indexOf(i), owned = info.own.includes(i);
+      let btn;
+      if (slot >= 0) { btn = el('button', 'own', info.act === slot ? 'IN HAND' : `EQUIPPED`); btn.disabled = true; }
+      else if (owned) { btn = el('button', '', 'Equip'); btn.onclick = () => sendMsg({ t: 'eq', w: k }); row.classList.add('can'); }
+      else {
+        btn = el('button', '', 'Buy $' + price.toLocaleString());
+        btn.disabled = info.c < price;
+        if (!btn.disabled) row.classList.add('can');
+        btn.onclick = () => sendMsg({ t: 'buy', w: k });
+      }
       row.append(left, btn);
       list.append(row);
-    });
+    }
   }
 }
 function renderBoard() {
@@ -1191,7 +1387,7 @@ function drawShip(s, isMe) {
     const ty = sy - 26 * k - 8;
     ctx.font = '700 12px system-ui, sans-serif'; ctx.textAlign = 'center';
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.85)'; ctx.lineJoin = 'round';
-    const label = p ? p.name : '?';
+    const label = (s.id === leaderId() ? '\u265B ' : '') + (p ? p.name : '?');
     ctx.strokeText(label, sx, ty); ctx.fillStyle = color; ctx.fillText(label, sx, ty);
     if (s.hull < 100 || s.shield < 100) {
       const w = 34, x0 = sx - w / 2, y0 = ty + 4;
@@ -1352,9 +1548,21 @@ function drawProjectiles(ip) {
     if (kind === 0) {        // Pulse Cannon: glowing orb with a short trail
       if (d) neonLine(sx, sy, sx - dx * 16 * scale, sy - dy * 16 * scale, color, 3 * scale + 1, 0.8);
       glow(sx, sy, 9 * scale + 3, color, 1);
-    } else if (kind === 5) { // Rapid Laser: long thin neon bolt
-      if (d) neonLine(sx + dx * 6 * scale, sy + dy * 6 * scale, sx - dx * 30 * scale, sy - dy * 30 * scale, color, 2.4 * scale + 1, 1);
-      else glow(sx, sy, 6 * scale + 2, color, 1);
+    } else if (kind === 5) { // Gravity Well: dark swirling orb with its pull radius
+      ctx.save();
+      ctx.strokeStyle = 'rgba(199,125,255,0.25)'; ctx.lineWidth = 1; ctx.setLineDash([4, 8]); ctx.lineDashOffset = -time * 30;
+      circle(sx, sy, 230 * scale); ctx.stroke(); ctx.setLineDash([]);
+      ctx.restore();
+      glow(sx, sy, 34 * scale + 8, '#c77dff', 0.9);
+      ctx.fillStyle = '#05020c'; circle(sx, sy, 9 * scale + 3); ctx.fill();
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineWidth = 2;
+      for (let i = 0; i < 3; i++) {
+        const r0 = (16 + i * 7) * scale, a0 = time * (6 - i) + i * 2;
+        ctx.strokeStyle = i === 1 ? 'rgba(125,249,255,0.8)' : 'rgba(199,125,255,0.85)';
+        ctx.beginPath(); ctx.arc(sx, sy, r0, a0, a0 + 1.8); ctx.stroke();
+      }
+      ctx.restore();
+      if (Math.random() < 0.6) { const a = Math.random() * Math.PI * 2, r0 = 120; addParticle(x + Math.cos(a) * r0, y + Math.sin(a) * r0, -Math.cos(a) * r0 * 2.5, -Math.sin(a) * r0 * 2.5, 0.35, '#c77dff', 2); }
     } else if (kind === 6) { // drone shots
       if (d) neonLine(sx, sy, sx - dx * 12 * scale, sy - dy * 12 * scale, color, 1.8 * scale + 0.8, 0.9);
       glow(sx, sy, 5 * scale + 2, color, 0.8);
@@ -1405,6 +1613,83 @@ function drawNebulae() {
     ctx.fillStyle = g; circle(sx, sy, r); ctx.fill();
   }
 }
+function drawFxExtras(dt) {
+  // shockwaves
+  rings = rings.filter(r => (r.life -= dt) > 0);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const r of rings) {
+    const t = 1 - r.life / r.max, rad = (r.r0 + (r.r1 - r.r0) * t) * scale;
+    ctx.globalAlpha = r.life / r.max; ctx.strokeStyle = r.color; ctx.lineWidth = r.w * (1 - t) + 1;
+    circle(SX(r.x), SY(r.y), Math.max(1, rad)); ctx.stroke();
+  }
+  ctx.restore();
+  // chain lightning
+  arcs = arcs.filter(a => (a.life -= dt) > 0);
+  for (const a of arcs) {
+    const k = a.life / a.max;
+    for (let i = 0; i + 1 < a.pts.length; i++) {
+      const [x1, y1] = a.pts[i], [x2, y2] = a.pts[i + 1];
+      const pts = [[SX(x1), SY(y1)]], n = 7, len = Math.hypot(x2 - x1, y2 - y1) || 1;
+      for (let j = 1; j < n; j++) {
+        const t = j / n, off = (Math.random() - 0.5) * 26 * scale;
+        pts.push([SX(x1 + (x2 - x1) * t - (y2 - y1) / len * off), SY(y1 + (y2 - y1) * t + (x2 - x1) / len * off)]);
+      }
+      pts.push([SX(x2), SY(y2)]);
+      for (let j = 0; j + 1 < pts.length; j++) neonLine(pts[j][0], pts[j][1], pts[j + 1][0], pts[j + 1][1], '#7fd4ff', 2.4 * scale + 1, k);
+      glow(SX(x2), SY(y2), 16 * scale + 5, '#7fd4ff', k);
+    }
+  }
+}
+function drawHitFeedback(dt) {
+  hitMarks = hitMarks.filter(h => (h.life -= dt) > 0);
+  for (const h of hitMarks) {
+    const x = SX(h.x), y = SY(h.y), z = 7 + (1 - h.life / 0.22) * 4;
+    ctx.strokeStyle = h.hull ? '#ff5d5d' : '#ffffff'; ctx.lineWidth = 2.5; ctx.globalAlpha = Math.min(1, h.life * 6);
+    for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) strokeLine(x + sx * z * 0.5, y + sy * z * 0.5, x + sx * z * 1.3, y + sy * z * 1.3);
+  }
+  ctx.globalAlpha = 1;
+  dmgNums = dmgNums.filter(d => (d.life -= dt) > 0);
+  ctx.textAlign = 'center';
+  for (const d of dmgNums) {
+    d.age += dt; d.rise += 40 * dt;
+    const pop = d.age < 0.1 ? 1.35 - d.age * 3.5 : 1;
+    ctx.globalAlpha = Math.min(1, d.life * 2.5);
+    ctx.font = `900 ${Math.round(15 * pop)}px system-ui, sans-serif`;
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.9)';
+    const t = String(Math.round(d.amt)), x = SX(d.x) + 18, y = SY(d.y) - 22 - d.rise;
+    ctx.strokeText(t, x, y); ctx.fillStyle = d.hull ? '#ffb15a' : '#9fe8ff'; ctx.fillText(t, x, y);
+  }
+  ctx.globalAlpha = 1;
+}
+function drawCore() {
+  if (!onScreen(0, 0, CORE_R + 40)) return;
+  const sx = SX(0), sy = SY(0), r = CORE_R * scale, warn = coreFlare < 3;
+  const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
+  const heat = warn ? 0.1 + 0.12 * (0.5 + 0.5 * Math.sin(time * 18)) : 0.04;
+  g.addColorStop(0, `rgba(255,140,60,${heat + 0.03})`); g.addColorStop(1, `rgba(255,90,40,${heat * 0.4})`);
+  ctx.fillStyle = g; circle(sx, sy, r); ctx.fill();
+  ctx.strokeStyle = warn ? 'rgba(255,80,60,0.85)' : 'rgba(255,140,60,0.35)'; ctx.lineWidth = warn ? 3 : 1.5;
+  ctx.setLineDash([12, 10]); ctx.lineDashOffset = time * 12; circle(sx, sy, r); ctx.stroke(); ctx.setLineDash([]);
+  ctx.textAlign = 'center'; ctx.font = '800 12px system-ui, sans-serif';
+  ctx.fillStyle = warn ? '#ff5d5d' : 'rgba(255,170,110,0.6)';
+  ctx.fillText(warn ? `SOLAR FLARE IN ${Math.max(1, Math.ceil(coreFlare))}` : 'CORE · RARE ORE', sx, sy - r - 10);
+}
+function drawScreenEffects(dt) {
+  hurt = Math.max(0, hurt - dt * 1.6);
+  let a = hurt;
+  if (info && info.al) {
+    const hf = info.h / info.mh;
+    if (hf < 0.35) {
+      const k = 1 - hf / 0.35, beat = Math.pow(0.5 + 0.5 * Math.sin(time * (5 + 6 * k)), 3);
+      a = Math.max(a, (0.12 + 0.3 * beat) * (0.5 + 0.5 * k));
+    }
+  }
+  if (a > 0.01) {
+    const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.32, W / 2, H / 2, Math.max(W, H) * 0.7);
+    g.addColorStop(0, 'rgba(255,30,30,0)'); g.addColorStop(1, `rgba(255,30,30,${a})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+}
 function updateParticles(dt) {
   const keep = [];
   for (const p of particles) {
@@ -1424,6 +1709,16 @@ function drawParticles() {
     if (p.color === 'flash') {
       ctx.globalAlpha = a * 0.8; ctx.fillStyle = '#fff2c4';
       circle(SX(p.x), SY(p.y), p.size * scale * (1.5 - a)); ctx.fill();
+    } else if (p.shard) {
+      p.rot += p.vr * 0.016;
+      ctx.globalAlpha = Math.min(1, a * 1.5); ctx.fillStyle = p.color;
+      ctx.save(); ctx.translate(SX(p.x), SY(p.y)); ctx.rotate(p.rot);
+      const z = p.size * scale + 1;
+      ctx.beginPath(); ctx.moveTo(z, 0); ctx.lineTo(-z * 0.6, z * 0.5); ctx.lineTo(-z * 0.4, -z * 0.6); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    } else if (p.smoke) {
+      ctx.globalAlpha = a * 0.8; ctx.fillStyle = p.color;
+      circle(SX(p.x), SY(p.y), (p.size + (1 - a) * 22) * scale + 2); ctx.fill();
     } else {
       ctx.globalAlpha = a; ctx.fillStyle = p.color;
       ctx.fillRect(SX(p.x) - p.size / 2, SY(p.y) - p.size / 2, p.size, p.size);
@@ -1455,7 +1750,9 @@ function drawHud(shipList) {
     for (const [t, c] of parts) { ctx.fillStyle = c; ctx.fillText(t, x, 26); x += ctx.measureText(t).width + 16; }
     ctx.font = '600 11px system-ui, sans-serif'; ctx.fillStyle = 'rgba(138,151,184,0.9)';
     const tags = [];
-    if (golden) tags.push('GOLDEN HOUR ×2'); else if (rush) tags.push('RUSH +50%');
+    if (golden) tags.push('FINAL 3 MIN ×2'); else if (rush) tags.push('RUSH +50%');
+    if (info.cm > 1.01) tags.push(`CATCH-UP +${Math.round((info.cm - 1) * 100)}%`);
+    if (info.al && leaderId() === myId) tags.push('\u265B BOUNTY ON YOU');
     if (info.al) tags.push(WEAPONS[info.w][1].toUpperCase());
     tags.push(`#${lobbyCode}`, rtt ? `${Math.round(rtt)} ms` : '');
     ctx.fillText(tags.filter(Boolean).join('  ·  '), x0, 44);
@@ -1490,6 +1787,7 @@ function drawHud(shipList) {
   // status
   ctx.font = '800 13px system-ui, sans-serif';
   if (info.dis > 0) { ctx.fillStyle = '#7df9ff'; ctx.fillText('ENGINES OFFLINE', W / 2, H / 2 - 50); }
+  if (info.h / info.mh < 0.35) { ctx.fillStyle = '#ff5d5d'; ctx.fillText('HULL CRITICAL · repair at base', W / 2, by - 30); }
   if (renderMe) {
     for (const b of bases) {
       if (b[0] === info.tm) continue;
@@ -1537,7 +1835,7 @@ function drawMinimap(shipList) {
   const ip = interpPair();
   if (ip && ip.s1.fr) { ctx.fillStyle = '#ffd166'; ctx.fillRect(cx + ip.s1.fr[0] * f - 2, cy + ip.s1.fr[1] * f - 2, 5, 5); }
   let leader = null;
-  if (activeType('golden') && global) { const top = global.lb.slice().sort((a, b) => b[1] - a[1])[0]; if (top) leader = top[0]; }
+  leader = leaderId(); // the leader is always shown: there's a bounty on them
   const myTeamIdx = players.get(myId) ? players.get(myId).ti : -1;
   for (const s of shipList) {
     if (!(s.flags & 1) || s.id === myId) continue;
@@ -1568,11 +1866,32 @@ function drawStick(s) {
   ctx.fillStyle = firing ? 'rgba(255,107,107,0.6)' : 'rgba(255,255,255,0.28)';
   circle(s.ox + s.x * STICK_R, s.oy + s.y * STICK_R, 22); ctx.fill();
   if (firing) stickLabel('FIRE', s.ox, s.oy - STICK_R - 10, '#ff6b6b', 13);
-  else if (right && aimHold > 0.8 && learned.fire < 99) stickLabel('push further to fire', s.ox, s.oy - STICK_R - 10, '#ffd166');
+  else if (right && aimHold > 0.8 && learned.fire < 99 && inputMode === 'touch') stickLabel('push further to fire', s.ox, s.oy - STICK_R - 10, '#ffd166');
+}
+// Computer: a small key legend until you've moved and fired a bit
+function drawKeyLegend() {
+  if (learned.move >= 30 && learned.fire >= 30) return;
+  const lines = [['WASD', 'fly'], ['MOUSE', 'aim'], ['HOLD CLICK', 'fire'], ['SPACE', 'boost'], ['Q / SCROLL', 'swap'], ['RIGHT-CLICK / E', 'mine'], ['B', 'shop'], ['TAB', 'scores']];
+  const x = SAL + 14, y0 = H - 20 - lines.length * 17;
+  ctx.textAlign = 'left';
+  lines.forEach(([k, v], i) => {
+    const y = y0 + i * 17;
+    ctx.font = '800 11px system-ui, sans-serif'; ctx.fillStyle = 'rgba(232,238,252,0.9)'; ctx.fillText(k, x, y);
+    ctx.font = '600 11px system-ui, sans-serif'; ctx.fillStyle = 'rgba(138,151,184,0.95)'; ctx.fillText(v, x + 112, y);
+  });
+}
+function drawCrosshair() {
+  if (inputMode !== 'pc' || !mouse.active || !info || !info.al) return;
+  const x = mouse.x, y = mouse.y, firing = mouse.down, c = firing ? '#ff6b6b' : 'rgba(232,238,252,0.9)';
+  ctx.strokeStyle = c; ctx.lineWidth = 2;
+  circle(x, y, 9); ctx.stroke();
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) strokeLine(x + dx * 13, y + dy * 13, x + dx * 19, y + dy * 19);
+  ctx.fillStyle = c; ctx.fillRect(x - 1, y - 1, 2, 2);
 }
 // Ghost sticks that show where to put your thumbs until you've used them
 function drawStickGhosts() {
   if (!info || !info.al) return;
+  if (inputMode === 'pc') { drawKeyLegend(); return; }
   const pulse = 0.55 + 0.25 * Math.sin(time * 4);
   const y = H * 0.66;
   if (sticks.L.id === null && learned.move < 30) {
@@ -1631,9 +1950,13 @@ function frame(now) {
     }
     const others = list.filter(s => s.id !== myId);
     const all = renderMe ? others.concat([renderMe]) : others;
+    shake *= Math.pow(0.004, dt); if (shake < 0.2) shake = 0;
+    const shX = (Math.random() * 2 - 1) * shake / scale, shY = (Math.random() * 2 - 1) * shake / scale;
+    cam.x += shX; cam.y += shY;
     updateParticles(dt);
     drawBackground();
     drawMapEdge();
+    drawCore();
     drawEvents();
     drawWalls();
     drawGates();
@@ -1648,8 +1971,12 @@ function frame(now) {
     drawDrones(all);
     drawShots(dt);
     drawParticles();
+    drawFxExtras(dt);
     drawReticle(list, ip);
     drawNebulae();
+    drawHitFeedback(dt);
+    cam.x -= shX; cam.y -= shY;
+    drawScreenEffects(dt);
     if (activeType('golden')) {
       const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.45, W / 2, H / 2, Math.max(W, H) * 0.75);
       g.addColorStop(0, 'rgba(255,209,102,0)'); g.addColorStop(1, 'rgba(255,209,102,0.16)');
@@ -1660,6 +1987,7 @@ function frame(now) {
     drawHud(list);
     drawStickGhosts();
     drawStick(sticks.L); drawStick(sticks.R);
+    drawCrosshair();
   } else {
     idleT += dt;
     cam.x = Math.cos(idleT * 0.05) * 600; cam.y = Math.sin(idleT * 0.04) * 400;
@@ -1667,6 +1995,7 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
+setInputMode(inputMode);
 requestAnimationFrame(frame);
 connect();
 })();
