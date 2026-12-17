@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#05070d">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Asteroids">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Asteroid Arena</title>
 <style>
@@ -94,21 +98,49 @@
   }
   #toast.show { transform: translate(-50%, 0); }
   #shop {
-    position: absolute; top: 116px; bottom: 12px; right: calc(var(--sar) + 12px); width: 270px;
-    background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px;
-    display: flex; flex-direction: column; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5;
+    width: min(780px, calc(100vw - var(--sal) - var(--sar) - 20px)); height: calc(100% - 20px); max-height: 480px;
+    background: rgba(10, 15, 28, .96); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px;
+    display: flex; flex-direction: column;
   }
-  #shop .head { display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-size: 14px; }
-  #shop .cash { color: var(--gold); }
-  #shop .list { overflow: auto; flex: 1; margin-top: 6px; }
-  .item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
-  .item .nm { font-size: 13px; font-weight: 600; }
-  .item .ds { font-size: 11px; color: var(--dim); }
-  .pips { display: flex; gap: 3px; margin-top: 3px; }
-  .pips i { width: 10px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.15); }
+  #shop .head { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 17px; }
+  #shop .cash { color: var(--gold); font-size: 20px; font-variant-numeric: tabular-nums; }
+  #shop .head .seg { flex: 1; margin: 0; }
+  #shop .seg button { font-size: 15px; padding: 10px 4px; }
+  #shopClose { width: auto; margin: 0; padding: 10px 16px; font-size: 15px; }
+  #shop .list {
+    overflow: auto; flex: 1; margin-top: 10px; display: grid; gap: 10px; align-content: start;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  }
+  .item { display: flex; flex-direction: column; gap: 5px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.03); }
+  .item.can { border-color: rgba(79,195,255,.55); background: rgba(79,195,255,.07); }
+  .item .nm { font-size: 15px; font-weight: 700; }
+  .item .ds { font-size: 12px; color: var(--dim); }
+  .note { grid-column: 1 / -1; font-size: 13px; color: var(--dim); }
+  .pips { display: flex; gap: 4px; margin-top: 2px; }
+  .pips i { width: 20px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.15); }
   .pips i.on { background: var(--accent); }
-  .item button { width: 74px; margin: 0 0 0 auto; padding: 7px 4px; font-size: 12px; flex: none; }
+  .item button { width: 100%; margin: auto 0 0; padding: 11px 6px; font-size: 16px; min-height: 44px; }
   .item button.own { background: transparent; color: var(--dim); border: 1px solid var(--line); }
+  #shopBtn {
+    position: absolute; left: 50%; bottom: 62px; transform: translateX(-50%); width: auto; margin: 0; padding: 12px 34px;
+    font-size: 16px; font-weight: 800; letter-spacing: .1em; background: var(--gold); color: #1d1606; border-radius: 14px;
+  }
+  #fsBtn {
+    position: absolute; top: 12px; right: calc(var(--sar) + 166px); width: 36px; height: 36px; margin: 0; padding: 0;
+    border-radius: 10px; background: rgba(8,12,24,.7); border: 1px solid var(--line); color: var(--text); font-size: 16px;
+  }
+  #tut {
+    position: absolute; top: 58px; left: 50%; transform: translateX(-50%); width: min(420px, 80vw); z-index: 6;
+    background: rgba(10, 15, 28, .95); border: 1px solid rgba(79,195,255,.5); border-radius: 14px; padding: 12px 14px;
+  }
+  #tut .step { font-size: 11px; color: var(--accent); font-weight: 800; letter-spacing: .14em; }
+  #tut .txt { font-size: 15px; line-height: 1.35; margin: 4px 0 2px; }
+  #tut .split button { padding: 10px; }
+  .help { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(5,7,13,.8); }
+  .help ol { margin: 8px 0 4px 20px; font-size: 15px; line-height: 1.5; }
+  .iosTip { margin-top: 12px; padding: 10px 12px; border: 1px solid rgba(79,195,255,.35); border-radius: 10px; font-size: 13px; color: var(--text); line-height: 1.4; }
+  .iosTip b { color: var(--accent); }
   #board {
     position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(420px, 92vw); max-height: 80vh;
     background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; overflow: auto;
@@ -147,13 +179,23 @@
 
 <div id="ui" class="hidden">
   <button id="lbBtn" aria-label="Leaderboard">&#9776;</button>
+  <button id="fsBtn" aria-label="Full screen" class="hidden">&#x26F6;</button>
+  <button id="shopBtn" class="hidden">SHOP</button>
+  <div id="tut" class="hidden">
+    <div class="step" id="tutStep">HOW TO PLAY · 1/3</div>
+    <div class="txt" id="tutText"></div>
+    <div class="split"><button class="ghost" id="tutSkip">Skip</button><button id="tutNext">Next</button></div>
+  </div>
   <button id="boostBtn">BOOST</button>
   <button id="swapBtn" class="hidden">&#8646;<br><span id="swapName">-</span></button>
   <div id="toast"></div>
   <div id="death" class="hidden"><div class="t1" id="deathT1">DESTROYED</div><div class="t2" id="deathT2"></div></div>
   <div id="shop" class="hidden">
-    <div class="head"><span>BASE &middot; <span class="cash" id="shopCash">$0</span></span><button class="x" id="shopClose">&times;</button></div>
-    <div class="seg"><button id="tabUp" class="on">Upgrades</button><button id="tabWp">Weapons</button></div>
+    <div class="head">
+      <span class="cash" id="shopCash">$0</span>
+      <div class="seg"><button id="tabUp" class="on">Upgrades</button><button id="tabWp">Weapons</button></div>
+      <button class="ghost" id="shopClose">Close &times;</button>
+    </div>
     <div class="list" id="shopList"></div>
   </div>
   <div id="board" class="hidden">
@@ -162,7 +204,7 @@
     </div>
     <div id="boardTeams" class="teams hidden"></div>
     <div id="boardRows" style="margin-top:6px"></div>
-    <button class="ghost" id="quitBtn" style="margin-top:10px">Leave match</button>
+    <div class="split"><button class="ghost" id="howBtn">How to play</button><button class="ghost" id="quitBtn">Leave match</button></div>
   </div>
 </div>
 
@@ -178,6 +220,20 @@
       <button id="joinBtn" disabled>Join</button>
     </div>
     <div class="status" id="menuStatus">Connecting…</div>
+    <div class="iosTip hidden" id="iosTip">On iPhone, play full screen: tap <b>Share</b> &#x2B06;&#xFE0E; in Safari, choose <b>Add to Home Screen</b>, then open Asteroid Arena from your home screen.</div>
+  </div>
+</div>
+
+<div id="installHelp" class="help hidden">
+  <div class="card">
+    <div class="label">FULL SCREEN ON IPHONE</div>
+    <ol>
+      <li>Tap the <b>Share</b> button in Safari (square with an arrow).</li>
+      <li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+      <li>Open <b>Asteroid Arena</b> from your home screen. No tabs or bars.</li>
+    </ol>
+    <div class="small">iPhone Safari doesn't let websites go full screen by themselves, so this is the way to do it.</div>
+    <button id="installOk">Got it</button>
   </div>
 </div>
 
@@ -341,7 +397,7 @@ let snaps = [];
 let bases = [], loot = [];
 const offset = { x: 0, y: 0 };
 let rtt = 0, gameStartAt = 0, touchedOnce = false;
-let boostQueued = false, shopDismissed = false, shopTab = 'up', boardOpen = false;
+let boostQueued = false, shopDismissed = false, shopForced = false, shopTab = 'up', boardOpen = false;
 let particles = [], floaters = [], killfeed = [], shots = [];
 const pjSeen = new Set();
 const seenEvents = new Set();
@@ -584,6 +640,7 @@ function lockNearest() {
 function myShipArr() { const s = snaps[snaps.length - 1]; return s ? s.ships.get(myId) : null; }
 
 const r2 = v => Math.round(v * 100) / 100;
+let aimHold = 0;
 function readInput() {
   let mx = 0, my = 0, ax = 0, ay = 0;
   if (sticks.L.id !== null) { mx = sticks.L.x; my = sticks.L.y; }
@@ -604,6 +661,13 @@ function fixedTick() {
   if (phase !== 'playing' || !me || !connected || !info || !info.al) { boostQueued = false; return; }
   const inp = readInput();
   if (boostQueued) { inp.b = 1; boostQueued = false; }
+  if (learned.move < 30 && Math.hypot(inp.mx, inp.my) > 0.5) learned.move++;
+  if (learned.fire < 30 && Math.hypot(inp.ax, inp.ay) >= 0.7) learned.fire++;
+  if (learned.move >= 30 && learned.fire >= 30 && learned.move < 99) {
+    learned = { move: 99, fire: 99 };
+    try { localStorage.setItem('aa_learned', '1'); } catch (_) {}
+  }
+  aimHold = sticks.R.id !== null && Math.hypot(inp.ax, inp.ay) > 0.25 && Math.hypot(inp.ax, inp.ay) < 0.7 ? aimHold + DT : 0;
   seq++;
   sendMsg({ t: 'i', q: seq, mx: inp.mx, my: inp.my, ax: inp.ax, ay: inp.ay, b: inp.b });
   pending.push({ seq, inp });
@@ -639,6 +703,9 @@ function enterGame() {
   gameStartAt = performance.now();
   document.body.classList.add('playing');
   $('ui').classList.remove('hidden');
+  let seenTut = false;
+  try { seenTut = !!localStorage.getItem('aa_tut'); } catch (_) {}
+  if (!seenTut) showTut(0);
   if (document.activeElement) document.activeElement.blur();
 }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
@@ -706,13 +773,49 @@ function showEnd() {
   $('endWait').classList.toggle('hidden', isHost);
 }
 
-function goFullscreen() {
-  const d = document.documentElement;
-  if (!d.requestFullscreen || document.fullscreenElement) return;
-  d.requestFullscreen({ navigationUI: 'hide' }).then(() => {
-    if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
-  }).catch(() => {});
+const IS_IPHONE = /iPhone|iPod/.test(navigator.userAgent);
+const isStandalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+const canFullscreen = () => { const d = document.documentElement; return !!(d.requestFullscreen || d.webkitRequestFullscreen); };
+function lockLandscape() {
+  if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
 }
+function goFullscreen() {
+  if (fsElement() || isStandalone()) return;
+  const d = document.documentElement;
+  try {
+    const r = d.requestFullscreen ? d.requestFullscreen({ navigationUI: 'hide' }) : d.webkitRequestFullscreen ? d.webkitRequestFullscreen() : null;
+    if (r && r.then) r.then(lockLandscape).catch(() => {}); else lockLandscape();
+  } catch (_) {}
+}
+if (IS_IPHONE && !isStandalone()) $('iosTip').classList.remove('hidden');
+$('fsBtn').onclick = () => { if (canFullscreen()) goFullscreen(); else $('installHelp').classList.remove('hidden'); };
+$('installOk').onclick = () => $('installHelp').classList.add('hidden');
+
+// ---------- First-time tutorial ----------
+const TUT = [
+  'Fly: put your <b>left thumb</b> anywhere on the left side of the screen and drag.',
+  'Shoot: put your <b>right thumb</b> on the right side and drag to aim. <b>Push all the way to the edge to fire</b>: the circle turns red.',
+  'Mine: <b>tap an asteroid</b> to lock your mining laser on. When cargo is full, follow the <b>H</b> arrow home to bank it and open the <b>SHOP</b>.',
+];
+let tutStep = -1;
+function showTut(i) {
+  tutStep = i;
+  if (i < 0 || i >= TUT.length) {
+    $('tut').classList.add('hidden'); tutStep = -1;
+    try { localStorage.setItem('aa_tut', '1'); } catch (_) {}
+    return;
+  }
+  $('tutStep').textContent = `HOW TO PLAY · ${i + 1}/${TUT.length}`;
+  $('tutText').innerHTML = TUT[i];
+  $('tutNext').textContent = i === TUT.length - 1 ? 'Got it' : 'Next';
+  $('tut').classList.remove('hidden');
+}
+$('tutNext').onclick = () => showTut(tutStep + 1);
+$('tutSkip').onclick = () => showTut(-1);
+$('howBtn').onclick = () => { boardOpen = false; showTut(0); };
+let learned = { move: 0, fire: 0 };
+try { if (localStorage.getItem('aa_learned')) learned = { move: 99, fire: 99 }; } catch (_) {}
 function getName() {
   const n = $('nameInput').value.trim() || 'Pilot';
   try { localStorage.setItem('aa_name', n); } catch (_) {}
@@ -749,6 +852,7 @@ $('swapBtn').addEventListener('pointerdown', e => { e.preventDefault(); sendMsg(
 $('lbBtn').onclick = () => { boardOpen = !boardOpen; };
 $('boardClose').onclick = () => { boardOpen = false; };
 $('shopClose').onclick = () => { shopDismissed = true; };
+$('shopBtn').onclick = () => { shopDismissed = false; shopForced = true; shopKey = ''; };
 $('tabUp').onclick = () => { shopTab = 'up'; shopKey = ''; };
 $('tabWp').onclick = () => { shopTab = 'wp'; shopKey = ''; };
 try { $('nameInput').value = localStorage.getItem('aa_name') || ''; } catch (_) {}
@@ -767,10 +871,12 @@ function updatePanels() {
     $('deathT2').textContent = `Respawning in ${info.rs}`;
   }
   // shop
-  if (!info.dk) shopDismissed = false;
-  const showShop = info.al && info.dk && !shopDismissed && info.c >= 150;
+  if (!info.dk) { shopDismissed = false; shopForced = false; }
+  const showShop = info.al && info.dk && !shopDismissed && tutStep < 0 && (shopForced || info.c >= 150);
   $('shop').classList.toggle('hidden', !showShop);
+  $('shopBtn').classList.toggle('hidden', !(info.al && info.dk && !showShop));
   $('boostBtn').classList.toggle('hidden', !!showShop);
+  $('fsBtn').classList.toggle('hidden', !!(fsElement() || isStandalone() || (!canFullscreen() && !IS_IPHONE)));
   const two = info.al && info.sl && info.sl[1] >= 0;
   $('swapBtn').classList.toggle('hidden', !two || !!showShop);
   if (two) $('swapName').textContent = WEAPONS[info.sl[1 - info.act]][4];
@@ -800,15 +906,16 @@ function renderShop() {
       const pips = el('div', 'pips');
       for (let j = 0; j < 5; j++) pips.append(el('i', j < lvl ? 'on' : ''));
       left.append(pips);
-      const btn = el('button', lvl >= 5 ? 'own' : '', lvl >= 5 ? 'MAX' : '$' + UPGRADE_COST[lvl]);
+      const btn = el('button', lvl >= 5 ? 'own' : '', lvl >= 5 ? 'MAX' : 'Buy $' + UPGRADE_COST[lvl]);
       btn.disabled = lvl >= 5 || info.c < UPGRADE_COST[lvl];
+      if (!btn.disabled) row.classList.add('can');
       btn.onclick = () => sendMsg({ t: 'buy', u: k });
       row.append(left, btn);
       list.append(row);
     });
   } else {
     const empty = info.sl[1] < 0;
-    list.append(el('div', 'ds', empty ? 'You have a free slot: your next weapon goes there.'
+    list.append(el('div', 'note', empty ? 'You have a free slot: your next weapon goes there. Swap weapons with the ⇄ button.'
       : `Buying replaces the weapon in your hands (${WEAPONS[info.w][1]}). Swap first to keep it.`));
     WEAPONS.forEach(([k, name, desc, price], i) => {
       const row = el('div', 'item');
@@ -816,8 +923,9 @@ function renderShop() {
       left.append(el('div', 'nm', name), el('div', 'ds', desc));
       const slot = info.sl.indexOf(i);
       const owned = slot >= 0;
-      const btn = el('button', owned ? 'own' : '', owned ? (info.act === slot ? 'IN HAND' : `SLOT ${slot + 1}`) : price ? '$' + price : 'FREE');
+      const btn = el('button', owned ? 'own' : '', owned ? (info.act === slot ? 'IN HAND' : `SLOT ${slot + 1}`) : price ? 'Buy $' + price : 'FREE');
       btn.disabled = owned || info.c < price;
+      if (!btn.disabled) row.classList.add('can');
       btn.onclick = () => sendMsg({ t: 'buy', w: k });
       row.append(left, btn);
       list.append(row);
@@ -1443,13 +1551,49 @@ function drawMinimap(shipList) {
   if (renderMe) { ctx.fillStyle = '#fff'; circle(cx + renderMe.x * f, cy + renderMe.y * f, 3); ctx.fill(); }
   ctx.restore();
 }
+function stickLabel(text, x, y, color, size = 12) {
+  ctx.font = `800 ${size}px system-ui, sans-serif`; ctx.textAlign = 'center';
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.85)'; ctx.lineJoin = 'round';
+  ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
+}
 function drawStick(s) {
   if (s.id === null) return;
-  ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 2;
+  const right = s === sticks.R, mag = Math.hypot(s.x, s.y), firing = right && mag >= 0.7;
+  ctx.strokeStyle = firing ? 'rgba(255,107,107,0.7)' : 'rgba(255,255,255,0.22)'; ctx.lineWidth = 2;
   circle(s.ox, s.oy, STICK_R); ctx.stroke();
-  const firing = s === sticks.R && Math.hypot(s.x, s.y) >= 0.7;
-  ctx.fillStyle = firing ? 'rgba(255,107,107,0.45)' : 'rgba(255,255,255,0.25)';
+  if (right) { // fire threshold ring
+    ctx.strokeStyle = firing ? 'rgba(255,107,107,0.6)' : 'rgba(255,107,107,0.35)'; ctx.setLineDash([4, 5]);
+    circle(s.ox, s.oy, STICK_R * 0.7); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.fillStyle = firing ? 'rgba(255,107,107,0.6)' : 'rgba(255,255,255,0.28)';
   circle(s.ox + s.x * STICK_R, s.oy + s.y * STICK_R, 22); ctx.fill();
+  if (firing) stickLabel('FIRE', s.ox, s.oy - STICK_R - 10, '#ff6b6b', 13);
+  else if (right && aimHold > 0.8 && learned.fire < 99) stickLabel('push further to fire', s.ox, s.oy - STICK_R - 10, '#ffd166');
+}
+// Ghost sticks that show where to put your thumbs until you've used them
+function drawStickGhosts() {
+  if (!info || !info.al) return;
+  const pulse = 0.55 + 0.25 * Math.sin(time * 4);
+  const y = H * 0.66;
+  if (sticks.L.id === null && learned.move < 30) {
+    const x = Math.max(SAL + 90, W * 0.15);
+    ctx.globalAlpha = pulse; ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+    circle(x, y, STICK_R); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)'; circle(x, y, 22); ctx.fill(); ctx.globalAlpha = 1;
+    stickLabel('MOVE', x, y - STICK_R - 10, '#e8eefc', 13);
+    stickLabel('left thumb, drag', x, y + STICK_R + 18, 'rgba(232,238,252,0.8)', 11);
+  }
+  if (sticks.R.id === null && learned.fire < 30) {
+    const x = Math.min(W - SAR - 190, W * 0.68);
+    ctx.globalAlpha = pulse; ctx.strokeStyle = 'rgba(255,107,107,0.6)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+    circle(x, y, STICK_R); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,107,107,0.4)'; circle(x, y, STICK_R * 0.7); ctx.stroke(); ctx.setLineDash([]);
+    const k = (time * 0.8) % 1, a = -Math.PI / 4;
+    ctx.fillStyle = 'rgba(255,107,107,0.4)'; circle(x + Math.cos(a) * STICK_R * k, y + Math.sin(a) * STICK_R * k, 20); ctx.fill();
+    ctx.globalAlpha = 1;
+    stickLabel('AIM + FIRE', x, y - STICK_R - 10, '#ff8f8f', 13);
+    stickLabel('right thumb, push to edge to fire', x, y + STICK_R + 18, 'rgba(232,238,252,0.8)', 11);
+  }
 }
 
 // ---------- Main loop ----------
@@ -1514,11 +1658,8 @@ function frame(now) {
     if (info && !info.al) { ctx.fillStyle = 'rgba(5,7,13,0.35)'; ctx.fillRect(0, 0, W, H); }
     drawMinimap(list.concat(renderMe ? [] : []));
     drawHud(list);
+    drawStickGhosts();
     drawStick(sticks.L); drawStick(sticks.R);
-    if (!touchedOnce && performance.now() - gameStartAt < 9000 && info && info.al) {
-      ctx.font = '600 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(232,238,252,0.7)';
-      ctx.fillText('Left thumb: fly  ·  Right thumb: aim (push far to fire)  ·  Tap an asteroid to mine', W / 2, H - 64);
-    }
   } else {
     idleT += dt;
     cam.x = Math.cos(idleT * 0.05) * 600; cam.y = Math.sin(idleT * 0.04) * 400;
