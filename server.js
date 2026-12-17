@@ -190,14 +190,57 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/manifest+json' });
     res.end(MANIFEST);
   } else if (/^\/music-(menu|match|final|end)\.mp3$/.test(pathname)) {
-    serveAudio(req, res, path.join(__dirname, pathname.slice(1)));
+    const file = findMusic()[pathname.slice(7, -4)];
+    if (!file) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found'); }
+    serveAudio(req, res, file);
+  } else if (pathname === '/music-check') { // open this page to see which music files the server found
+    const found = findMusic(true), all = listMp3s();
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' });
+    res.end(['menu', 'match', 'final', 'end'].map(k => `${k}: ${found[k] ? path.relative(__dirname, found[k]) : 'MISSING'}`).join('\n') +
+      `\n\nAll mp3 files in the repo (${all.length}):\n` + (all.map(f => path.relative(__dirname, f)).join('\n') || '(none)'));
   } else if (pathname === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('ok');
   } else {
     res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not found');
   }
 });
-// Music files sit next to server.js in the repo. Range requests are needed for iPhone audio.
+// Music: the server looks through the whole repo for the four tracks, so exact names and folders don't matter.
+// It matches the names music-menu/match/final/end.mp3, or words from ElevenLabs' download names.
+const MUSIC_WORDS = {
+  menu: [/music[-_ ]?menu/i, /chill/i, /menu/i, /lobby/i],
+  match: [/music[-_ ]?match/i, /steady/i, /match/i, /groove/i],
+  final: [/music[-_ ]?final/i, /intense/i, /final/i],
+  end: [/music[-_ ]?end/i, /triumph/i, /victory/i, /\bend\b/i],
+};
+function listMp3s() {
+  const out = [];
+  const walk = (dir, depth) => {
+    let items = [];
+    try { items = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    for (const it of items) {
+      if (it.name === 'node_modules' || it.name.startsWith('.')) continue;
+      const f = path.join(dir, it.name);
+      if (it.isDirectory() && depth < 4) walk(f, depth + 1);
+      else if (it.isFile() && /\.mp3$/i.test(it.name)) out.push(f);
+    }
+  };
+  walk(__dirname, 0);
+  return out;
+}
+let musicCache = null, musicAt = 0;
+function findMusic(fresh) {
+  if (!fresh && musicCache && Date.now() - musicAt < 60000) return musicCache;
+  const files = listMp3s(), found = {}, used = new Set();
+  for (const k of ['menu', 'match', 'final', 'end']) {
+    for (const re of MUSIC_WORDS[k]) {
+      const f = files.find(x => !used.has(x) && re.test(path.basename(x)));
+      if (f) { found[k] = f; used.add(f); break; }
+    }
+  }
+  musicCache = found; musicAt = Date.now();
+  return found;
+}
+// Music files are served with range requests, which iPhone audio needs. Range requests are needed for iPhone audio.
 function serveAudio(req, res, file) {
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found'); }
