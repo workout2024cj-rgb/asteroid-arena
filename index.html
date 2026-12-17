@@ -262,7 +262,7 @@
           <p><kbd>Tab</kbd> scores &middot; <kbd>F</kbd> full screen &middot; <kbd>Esc</kbd> close menus</p>
         </div>
         <h3>MINING</h3>
-        <p>Common ore is near the edge. <b>Rare ore is only in the core</b>, inside the debris ring, where a <b>solar flare</b> blasts every 20 seconds. Get out when it glows red.</p>
+        <p>Common ore is near the edge. <b>Rare ore is only in the core</b>, inside the debris ring. Everyone wants it, so expect a fight.</p>
       </div>
       <div>
         <h3>BANKING &amp; SHOP</h3>
@@ -423,7 +423,7 @@ const WEAPONS = [
   ['ion', 'Ion Lance', 'Drains shields, stalls engines', 2800, 'ION'],
   ['sniper', 'Sniper Beam', 'Hold to charge, long range', 2600, 'SNIPE'],
   ['drones', 'Combat Drones', 'Orbit you and auto-shoot', 2000, 'DRONE'],
-  ['gravity', 'Gravity Well', 'Pulls ships in, then explodes', 2400, 'GRAV'],
+  ['gravity', 'Gravity Well', 'Sucks ships into grinding debris, then explodes', 2400, 'GRAV'],
   ['chain', 'Chain Lightning', 'Arcs between nearby enemies', 2200, 'ZAP'],
 ];
 const W_MISSILES = 3, W_SNIPER = 5, W_DRONES = 6;
@@ -532,7 +532,6 @@ function onSnapshot(m) {
   bases = m.bs; loot = m.lt;
   const wasAlive = info && info.al;
   info = m.me;
-  coreFlare = m.cf;
   if (info.al) {
     const hp = info.h + info.s;
     if (prevHp >= 0 && hp < prevHp - 0.5) {
@@ -648,11 +647,13 @@ function onFx(f) {
     if (f[1] === myId) addShake(2);
   } else if (type === 'gx') { // gravity well detonation
     const [, x, y, owner] = f;
-    rings.push({ x, y, r0: 20, r1: 170, life: 0.45, max: 0.45, color: '#c77dff', w: 6 });
-    rings.push({ x, y, r0: 170, r1: 10, life: 0.3, max: 0.3, color: '#7df9ff', w: 3 });
-    addParticle(x, y, 0, 0, 0.3, 'flash', 40);
-    for (let i = 0; i < 36; i++) { const a = Math.random() * Math.PI * 2, sp = 80 + Math.random() * 220; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.6, Math.random() < 0.5 ? '#c77dff' : '#ffffff', 3); }
-    if (Math.hypot(x - cam.x, y - cam.y) < 600) addShake(owner === myId ? 6 : 4);
+    rings.push({ x, y, r0: 20, r1: 260, life: 0.5, max: 0.5, color: '#c77dff', w: 8 });
+    rings.push({ x, y, r0: 40, r1: 200, life: 0.4, max: 0.4, color: '#ffffff', w: 3 });
+    rings.push({ x, y, r0: 240, r1: 10, life: 0.3, max: 0.3, color: '#7df9ff', w: 3 });
+    addParticle(x, y, 0, 0, 0.35, 'flash', 70);
+    for (let i = 0; i < 60; i++) { const a = Math.random() * Math.PI * 2, sp = 100 + Math.random() * 320; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.7, Math.random() < 0.5 ? '#c77dff' : '#ffffff', 3); }
+    for (let i = 0; i < 9; i++) { const a = Math.random() * Math.PI * 2, sp = 150 + Math.random() * 200; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 1, '#8a6cb8', 6, { shard: true, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14 }); }
+    if (Math.hypot(x - cam.x, y - cam.y) < 700) addShake(owner === myId ? 8 : 5);
   } else if (type === 'fl') { // core solar flare
     rings.push({ x: 0, y: 0, r0: 40, r1: CORE_R, life: 0.6, max: 0.6, color: '#ff8a3d', w: 18 });
     if (Math.hypot(cam.x, cam.y) < CORE_R + 300) addShake(8);
@@ -1550,8 +1551,21 @@ function drawProjectiles(ip) {
       glow(sx, sy, 9 * scale + 3, color, 1);
     } else if (kind === 5) { // Gravity Well: dark swirling orb with its pull radius
       ctx.save();
-      ctx.strokeStyle = 'rgba(199,125,255,0.25)'; ctx.lineWidth = 1; ctx.setLineDash([4, 8]); ctx.lineDashOffset = -time * 30;
-      circle(sx, sy, 230 * scale); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(199,125,255,0.3)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 8]); ctx.lineDashOffset = -time * 40;
+      circle(sx, sy, 360 * scale); ctx.stroke(); ctx.setLineDash([]);
+      ctx.restore();
+      // orbiting debris that grinds anyone caught inside
+      ctx.save(); ctx.translate(sx, sy);
+      ctx.fillStyle = 'rgba(199,125,255,0.06)'; circle(0, 0, 120 * scale); ctx.fill();
+      for (let i = 0; i < 9; i++) {
+        const a = time * (3 + (i % 3)) + i * 0.7, rr = (55 + (i * 23) % 60) * scale;
+        const px = Math.cos(a) * rr, py = Math.sin(a) * rr, z = (5 + (i % 3) * 2) * scale + 1;
+        glow(sx + px, sy + py, z * 2.2, '#c77dff', 0.5);
+        ctx.save(); ctx.translate(px, py); ctx.rotate(a * 2);
+        ctx.fillStyle = '#4a3a5e'; ctx.strokeStyle = '#d3b4ff'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(z, 0); ctx.lineTo(-z * 0.6, z * 0.8); ctx.lineTo(-z * 0.8, -z * 0.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
       ctx.restore();
       glow(sx, sy, 34 * scale + 8, '#c77dff', 0.9);
       ctx.fillStyle = '#05020c'; circle(sx, sy, 9 * scale + 3); ctx.fill();
@@ -1562,7 +1576,7 @@ function drawProjectiles(ip) {
         ctx.beginPath(); ctx.arc(sx, sy, r0, a0, a0 + 1.8); ctx.stroke();
       }
       ctx.restore();
-      if (Math.random() < 0.6) { const a = Math.random() * Math.PI * 2, r0 = 120; addParticle(x + Math.cos(a) * r0, y + Math.sin(a) * r0, -Math.cos(a) * r0 * 2.5, -Math.sin(a) * r0 * 2.5, 0.35, '#c77dff', 2); }
+      for (let j = 0; j < 2; j++) if (Math.random() < 0.7) { const a = Math.random() * Math.PI * 2, r0 = 200 + Math.random() * 150; addParticle(x + Math.cos(a) * r0, y + Math.sin(a) * r0, -Math.cos(a) * r0 * 2.6, -Math.sin(a) * r0 * 2.6, 0.35, '#c77dff', 2); }
     } else if (kind === 6) { // drone shots
       if (d) neonLine(sx, sy, sx - dx * 12 * scale, sy - dy * 12 * scale, color, 1.8 * scale + 0.8, 0.9);
       glow(sx, sy, 5 * scale + 2, color, 0.8);

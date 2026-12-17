@@ -15,7 +15,7 @@ const DT = 1 / TICK_HZ;
 const MAP_R = 2000;          // map radius
 const BASE_RING = 1750;     // bases sit on this ring
 const MAX_SHIPS = 8;        // players + bots
-const RESPAWN_S = 5;
+const RESPAWN_S = 3;
 const SPAWN_PROT_S = 3;
 const LOOT_CLAIM_S = 5;     // killer's private pickup window
 const LOOT_LIFE_S = 45;
@@ -29,13 +29,12 @@ const ORE = {
   iron:   { value: 2,  mine: 1.2, min: 40, max: 70, count: 34, zone: [1250, 1950] },
   copper: { value: 4,  mine: 1.0, min: 35, max: 60, count: 26, zone: [800, 1450] },
   ice:    { value: 6,  mine: 1.0, min: 30, max: 50, count: 20, zone: [650, 1250] },
-  // Rare ore lives only in the core (inside the debris ring), where solar flares hit every 20s
+  // Rare ore lives only in the core (inside the debris ring)
   gold:   { value: 10, mine: 0.8, min: 25, max: 40, count: 8,  zone: [150, 420] },
-  plasma: { value: 18, mine: 0.7, min: 20, max: 35, count: 5,  zone: [120, 400], burn: 3 },
+  plasma: { value: 18, mine: 0.7, min: 20, max: 35, count: 5,  zone: [120, 400] },
   void:   { value: 40, mine: 0.45, min: 12, max: 20, count: 3, zone: [40, 250] },
 };
 const CORE_R = 420;              // the rich core
-const FLARE_EVERY = 20, FLARE_WARN = 3, FLARE_DMG = 30;
 const KILL_LOSS_TOP = 0.15, KILL_LOSS_LAST = 0.03; // share of points a killed player loses, by rank
 const CATCHUP_MAX = 0.5;        // last place earns +50% per delivery
 const FINAL_SECONDS = 180;      // final phase: deliveries score double + big core events
@@ -43,15 +42,16 @@ const UPGRADES = ['cargo', 'mining', 'engines', 'shields', 'hull', 'dmg', 'sys']
 const UPGRADE_COST = [150, 300, 550, 900, 1400];
 const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'sniper', 'drones', 'gravity', 'chain'];
 const WEAPONS = {
-  pulse:    { price: 0,    cd: 0.2,  dmg: 13,  speed: 1150, range: 780 },
-  scatter:  { price: 1200, cd: 0.65, dmg: 8,   speed: 850,  range: 400, pellets: 6, spread: 0.32 },
-  laser:    { price: 1400, dps: 55, range: 320 },
-  missiles: { price: 1800, cd: 1.5,  dmg: 15,  speed: 600,  range: 1300, count: 3, turn: 3.4 },
-  drones:   { price: 2000, cd: 0.5,  dmg: 7,   speed: 1200, range: 480, focusRange: 650, orbit: 46 },
-  chain:    { price: 2200, cd: 0.85, dmg: 15,  range: 420, jump: 230, jumps: 3, falloff: 0.7 },   // Chain Lightning
-  gravity:  { price: 2400, cd: 2.6,  dmg: 34,  speed: 380,  range: 530, pull: 230, blast: 150 },  // Gravity Well
-  sniper:   { price: 2600, charge: 0.85, cd: 1.5, dmg: 60, range: 1200 },                       // Sniper Beam
-  ion:      { price: 2800, cd: 2.4,  dmg: 12,  speed: 1200, range: 900, drain: 40, disable: 0.8 },
+  pulse:    { price: 0,    cd: 0.18, dmg: 15,  speed: 1200, range: 800 },
+  scatter:  { price: 1200, cd: 0.6,  dmg: 10,  speed: 880,  range: 420, pellets: 6, spread: 0.32 },
+  laser:    { price: 1400, dps: 80, range: 340 },
+  missiles: { price: 1800, cd: 1.3,  dmg: 20,  speed: 650,  range: 1300, count: 3, turn: 3.8 },
+  drones:   { price: 2000, cd: 0.45, dmg: 9,   speed: 1250, range: 500, focusRange: 680, orbit: 46 },
+  chain:    { price: 2200, cd: 0.75, dmg: 22,  range: 450, jump: 250, jumps: 3, falloff: 0.75 },  // Chain Lightning
+  // Gravity Well: big pull, a ring of orbiting debris that grinds anyone caught in it, then a huge blast
+  gravity:  { price: 2400, cd: 1.6,  dmg: 60,  speed: 520,  range: 1150, pull: 360, pullForce: 1600, blast: 230, debrisR: 120, debrisDps: 45 },
+  sniper:   { price: 2600, charge: 0.75, cd: 1.3, dmg: 85, range: 1200 },                       // Sniper Beam
+  ion:      { price: 2800, cd: 2.0,  dmg: 24,  speed: 1250, range: 900, drain: 50, disable: 1 },
 };
 const MISSILE_LOCK_RANGE = 1000;
 const TURRET = { dmg: 30, speed: 520, cdSolo: 1.2, cdTeam: 0.6, warnS: 3 };
@@ -159,7 +159,7 @@ const server = http.createServer((req, res) => {
   if (pathname === '/' || pathname === '/index.html') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
     res.end(INDEX);
-  } else if (pathname === '/icon.png' || pathname === '/apple-touch-icon.png') {
+  } else if (pathname === '/icon.png' || pathname === '/apple-touch-icon.png' || pathname === '/favicon.ico') {
     res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' });
     res.end(ICON);
   } else if (pathname === '/manifest.json') {
@@ -464,7 +464,6 @@ function startMatch(l) {
   l.t = 0; l.tick = 0; l.nextId = 1;
   l.proj = []; l.loot = []; l.events = []; l.fx = []; l.astChanged = new Set();
   l.nextEventAt = 60; l.lastEvent = null; l.goldenStarted = false; l.finalGiant = false; l.freighter = null;
-  l.flareT = FLARE_EVERY;
   l.results = null;
   recolor(l);
   for (const p of l.players.values()) resetForMatch(p);
@@ -658,7 +657,7 @@ function fireWeapons(l, p) {
   if (p.weapon === 'pulse') {
     addProj(l, { ...base, kind: 'p', vx: dx * spd + p.vx * 0.3, vy: dy * spd + p.vy * 0.3, life, r: 4 });
   } else if (p.weapon === 'gravity') {
-    addProj(l, { ...base, kind: 'g', vx: dx * spd + p.vx * 0.3, vy: dy * spd + p.vy * 0.3, life, r: 10, pull: w.pull, blast: w.blast });
+    addProj(l, { ...base, kind: 'g', vx: dx * spd + p.vx * 0.3, vy: dy * spd + p.vy * 0.3, life, r: 10, pull: w.pull, pullForce: w.pullForce, blast: w.blast, debrisR: w.debrisR, debrisDps: w.debrisDps * p.dmgMul });
   } else if (p.weapon === 'chain') {
     chainLightning(l, p, sx, sy, dx, dy, w);
   } else if (p.weapon === 'scatter') {
@@ -740,12 +739,22 @@ function updateProjectiles(l) {
       for (const q of l.players.values()) {
         if (!enemyOf(b.team, q) || q.prot > 0) continue;
         const ox = b.x - q.x, oy = b.y - q.y, d = Math.hypot(ox, oy);
-        if (d < b.pull && d > 1) { const a = 950 * (1 - d / b.pull); q.vx += ox / d * a * DT; q.vy += oy / d * a * DT; }
+        if (d < b.pull && d > 1) { const a = b.pullForce * (1 - d / b.pull) + 250; q.vx += ox / d * a * DT; q.vy += oy / d * a * DT; }
+        if (d < b.debrisR) damage(l, q, b.debrisDps * DT, l.players.get(b.owner) || null); // orbiting debris grinds you
       }
       for (const c of l.loot) {
         const ox = b.x - c.x, oy = b.y - c.y, d = Math.hypot(ox, oy);
         if (d < b.pull && d > 1) { c.vx += ox / d * 300 * DT; c.vy += oy / d * 300 * DT; }
       }
+      // The orb drifts through asteroids and ships, slowing down so it lingers, and stops at walls.
+      const k = Math.pow(0.35, DT);
+      b.vx *= k; b.vy *= k;
+      const nx = b.x + b.vx * DT, ny = b.y + b.vy * DT;
+      if (l.world.walls.some(wl => segDist(nx, ny, wl) < wl.r + b.r) || Math.hypot(nx, ny) > MAP_R) { b.vx = 0; b.vy = 0; }
+      else { b.x = nx; b.y = ny; }
+      b.life -= DT;
+      if (b.life <= 0) gravityBlast(l, b); else keep.push(b);
+      continue;
     }
     const sp = Math.hypot(b.vx, b.vy), len = sp * DT, dx = b.vx / sp, dy = b.vy / sp;
     let best = len, hit = null;
@@ -1035,8 +1044,6 @@ function botThink(l, p) {
       if (d > range * 1.05) { inp.ax *= 0.5; inp.ay *= 0.5; }
     }
   }
-  const dc = Math.hypot(p.x, p.y);
-  if (l.flareT < FLARE_WARN + 0.5 && dc < CORE_R + 40 && dc > 1) { inp.mx = p.x / dc; inp.my = p.y / dc; if (p.diff > 0 && p.boostCd <= 0) inp.b = 1; }
   const bh = activeEvent(l, 'blackhole');
   if (bh) {
     const d = Math.hypot(p.x - bh.x, p.y - bh.y);
@@ -1157,7 +1164,6 @@ function tickMatch(l) {
     p.cargo.units += gained; p.cargo.value += gained * a.value; p.cargo.ti = Math.max(p.cargo.ti, a.ti);
     p.mined += gained;
     l.astChanged.add(a.id);
-    if (a.type === 'plasma') damage(l, p, ORE.plasma.burn * DT, null, { hullOnly: true });
     if (a.amount <= 0.01) depleteAsteroid(l, a);
   }
 
@@ -1171,13 +1177,6 @@ function tickMatch(l) {
       const ranked = [...l.players.values()].sort((a, b) => b.score - a.score), n = ranked.length;
       ranked.forEach((p, i) => { p.catchup = n > 1 && ranked[0].score > 0 ? 1 + CATCHUP_MAX * i / (n - 1) : 1; });
     }
-  }
-  // core solar flares
-  l.flareT -= DT;
-  if (l.flareT <= 0) {
-    l.flareT = FLARE_EVERY;
-    for (const p of l.players.values()) if (p.alive && Math.hypot(p.x, p.y) < CORE_R) damage(l, p, FLARE_DMG, null);
-    l.fx.push(['fl']);
   }
   // bases: docking, deposits, repairs, turrets
   const golden = activeEvent(l, 'golden'), rush = activeEvent(l, 'rush');
@@ -1284,7 +1283,7 @@ function sendSnapshots(l) {
       Math.max(0, Math.ceil((e.state === 'warn' ? e.startsAt : e.endsAt) - l.t)), e.state === 'warn' ? 1 : 0]);
     g = `,"g":${JSON.stringify({ tl: Math.max(0, Math.ceil(MATCH_SECONDS - l.t)), lb, ev, ts: l.mode === 'team' ? ts.map(Math.round) : 0, fin: FINAL_SECONDS })}`;
   }
-  const common = `"cf":${r1(l.flareT)},"sh":${ships},"ad":${JSON.stringify(ad)},"bs":${bases},"fr":${fr},"fx":${JSON.stringify(l.fx)}${g}`;
+  const common = `"sh":${ships},"ad":${JSON.stringify(ad)},"bs":${bases},"fr":${fr},"fx":${JSON.stringify(l.fx)}${g}`;
   l.fx = [];
   for (const p of l.players.values()) {
     if (!p.ws) continue;
