@@ -87,6 +87,11 @@
     border-radius: 50%; color: var(--text); font-size: 10px; font-weight: 700; letter-spacing: .04em; line-height: 1.15;
     background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.22);
   }
+  #decoyBtn {
+    position: absolute; right: calc(var(--sar) + 22px); bottom: 172px; width: 54px; height: 54px; margin: 0; padding: 0;
+    border-radius: 50%; color: #7df9ff; font-size: 10px; font-weight: 800; letter-spacing: .04em; line-height: 1.15;
+    background: rgba(125,249,255,.12); border: 1px solid rgba(125,249,255,.55);
+  }
   #lbBtn {
     position: absolute; top: 12px; right: calc(var(--sar) + 124px); width: 36px; height: 36px; margin: 0; padding: 0;
     border-radius: 10px; background: rgba(8,12,24,.7); border: 1px solid var(--line); color: var(--text); font-size: 16px;
@@ -205,6 +210,7 @@
     <div class="split"><button class="ghost" id="tutSkip">Skip</button><button id="tutNext">Next</button></div>
   </div>
   <button id="boostBtn">BOOST<br><span class="key pcOnly hidden">SPACE</span></button>
+  <button id="decoyBtn" class="hidden">DECOY<br><span id="decoyCount">1</span><br><span class="key pcOnly hidden">R</span></button>
   <button id="swapBtn" class="hidden">&#8646;<br><span id="swapName">-</span><br><span class="key pcOnly hidden">Q</span></button>
   <div id="toast"></div>
   <div id="banner" class="hidden"><div class="b0" id="bannerTop"></div><div class="b1" id="bannerMain"></div><div class="b2" id="bannerSub"></div></div>
@@ -259,7 +265,7 @@
           <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly &middot; <b>mouse</b> aims &middot; <b>hold left click</b> to fire</p>
           <p><kbd>Space</kbd> boost &middot; <kbd>Q</kbd> or <b>scroll</b> swap weapons</p>
           <p><b>Right-click an asteroid</b> or <kbd>E</kbd> to mine &middot; <kbd>B</kbd> shop at base</p>
-          <p><kbd>Tab</kbd> scores &middot; <kbd>F</kbd> full screen &middot; <kbd>Esc</kbd> close menus</p>
+          <p><kbd>R</kbd> holo decoy &middot; <kbd>Tab</kbd> scores &middot; <kbd>F</kbd> full screen &middot; <kbd>Esc</kbd> close menus</p>
         </div>
         <h3>MINING</h3>
         <p>Common ore is near the edge. <b>Rare ore is only in the core</b>, inside the debris ring. Everyone wants it, so expect a fight.</p>
@@ -269,8 +275,9 @@
         <p>Follow the <b>H</b> arrow home. Cargo turns into points and cash. Spend cash in the <b>SHOP</b> at base. Weapons you buy are yours to keep; equip any two.</p>
         <h3>COMBAT</h3>
         <p>A kill drops their cargo (yours for 5s) and <b>steals some of their points</b>: the leader (&#9819;) loses the most, last place the least. Killing the leader pays a <b>big bounty</b>.</p>
+        <p style="margin-top:4px"><b>Missiles</b> lose their lock if you <b>boost</b> or duck behind an asteroid. A <b>Holo Decoy</b> (from derelict crates, or $300 in the shop) sends out a fake copy of your ship that fools enemies and missiles.</p>
         <h3>COMEBACKS</h3>
-        <p>Players who are behind earn <b>up to +50%</b> per delivery. The <b>last 3 minutes score double</b>, and huge rare-ore drops land in the core.</p>
+        <p>Players who are behind earn <b>up to +50%</b> per delivery. The <b>last 3 minutes score double</b>, and huge rare-ore drops land in the core. In the <b>last 30 seconds</b>, whoever carries the richest cargo is revealed to everyone: bank it for a big bonus, or hunt it down.</p>
       </div>
     </div>
     <div class="split" style="margin-top:6px"><button class="ghost" id="howBack">Back</button><button id="howPractice">Practice vs bots</button></div>
@@ -339,7 +346,7 @@
 // ===== Shared physics: keep IDENTICAL to the copy in server.js =====
 let MAP_R = 2000;
 const BOOST_T = 0.5, BOOST_CD = 4, SHIP_R = 14;
-function step(s, inp, dt, walls) {
+function step(s, inp, dt, walls, rocks) {
   let mx = inp.mx, my = inp.my;
   const m = Math.hypot(mx, my);
   if (m > 1) { mx /= m; my /= m; }
@@ -370,6 +377,19 @@ function step(s, inp, dt, walls) {
       if (vn < 0) { s.vx -= vn * nx * 1.3; s.vy -= vn * ny * 1.3; }
     }
   }
+  // asteroids are solid: ships bump off them instead of hiding inside
+  if (rocks) {
+    for (const k of rocks) {
+      const ox = s.x - k.x, oy = s.y - k.y, min = k.r + SHIP_R;
+      if (Math.abs(ox) > min || Math.abs(oy) > min) continue;
+      const dd = Math.hypot(ox, oy);
+      if (dd >= min) continue;
+      const nx = dd > 0.001 ? ox / dd : 1, ny = dd > 0.001 ? oy / dd : 0;
+      s.x = k.x + nx * min; s.y = k.y + ny * min;
+      const vn = s.vx * nx + s.vy * ny;
+      if (vn < 0) { s.vx -= vn * nx * 1.4; s.vy -= vn * ny * 1.4; }
+    }
+  }
   const d = Math.hypot(s.x, s.y);
   if (d > MAP_R) {
     const nx = s.x / d, ny = s.y / d;
@@ -398,7 +418,7 @@ const ORE_COLORS = [
   { fill: '#2a1f46', edge: '#9d6dff', spec: '#d3b4ff' },   // void
 ];
 const ORE_NAMES = ['Iron', 'Copper', 'Ice', 'Gold', 'Plasma', 'Void Crystal'];
-const EVENT_TYPES = ['ore2x', 'shower', 'giant', 'rush', 'freighter', 'blackhole', 'golden'];
+const EVENT_TYPES = ['ore2x', 'shower', 'giant', 'rush', 'freighter', 'blackhole', 'golden', 'derelict', 'meteor'];
 const EVENT_TEXT = {
   ore2x: ['2× Ore Zone opens in 10s', '2× Ore Zone is open!'],
   shower: ['Rare asteroid shower incoming', 'Rare asteroids have landed!'],
@@ -407,6 +427,8 @@ const EVENT_TEXT = {
   freighter: ['Cargo freighter arriving in 10s', 'Freighter in range: blow it up!'],
   blackhole: ['Black hole forming in 10s', 'Black hole! Rich plasma on its edge'],
   golden: ['', 'FINAL 3 MINUTES: deliveries score double!'],
+  derelict: ['A derelict ship is drifting in: 10s', 'Derelict ship! Shoot it open for crates'],
+  meteor: ['Meteor storm incoming in 10s', 'Meteor storm! Dodge the red markers, grab the ore'],
 };
 const UPGRADES = [
   ['cargo', 'Cargo Hold', '+20% capacity'], ['mining', 'Mining Laser', '+15% speed, +10% range'],
@@ -459,6 +481,7 @@ let rtt = 0, gameStartAt = 0, touchedOnce = false;
 let boostQueued = false, shopDismissed = false, shopForced = false, shopTab = 'up', boardOpen = false;
 let particles = [], floaters = [], killfeed = [], shots = [];
 let arcs = [], rings = [], hitMarks = [], dmgNums = [];
+let pickups = [], meteors = [];
 let shake = 0, hurt = 0, prevHp = -1, coreFlare = 99, lostPts = 0;
 let lastKillAt = 0, multi = 0, forceTut = false;
 const addShake = a => { shake = Math.max(shake, a); };
@@ -521,6 +544,11 @@ function onWorld(m) {
   for (const a of m.ast) setAst(a);
 }
 const astR = a => a.r * (0.55 + 0.45 * Math.sqrt(Math.max(0, a.amount) / a.max));
+function rockList() {
+  const out = [];
+  for (const a of world.ast.values()) if (a.amount > 0) out.push({ x: a.x, y: a.y, r: astR(a) });
+  return out;
+}
 
 function onSnapshot(m) {
   const now = performance.now();
@@ -529,7 +557,8 @@ function onSnapshot(m) {
   snaps.push({ t: now, ships, pj, fr: m.fr });
   if (snaps.length > 40) snaps.shift();
   for (const d of m.ad) { if (d.length === 1) world.ast.delete(d[0]); else setAst(d); }
-  bases = m.bs; loot = m.lt;
+  bases = m.bs; loot = m.lt; pickups = m.pk || [];
+  meteors = (m.mt || []).map(a => ({ x: a[0], y: a[1], t: a[2] / 10, at: now }));
   const wasAlive = info && info.al;
   info = m.me;
   if (info.al) {
@@ -561,7 +590,8 @@ function onSnapshot(m) {
   if (!me) { me = { ...srv }; mePrev = { ...srv }; offset.x = 0; offset.y = 0; return; }
   const ox = me.x, oy = me.y;
   me = { ...srv };
-  for (const p of pending) step(me, p.inp, DT, world.walls);
+  const rocks = rockList();
+  for (const p of pending) step(me, p.inp, DT, world.walls, rocks);
   const dx = me.x - ox, dy = me.y - oy;
   if (Math.hypot(dx, dy) > 250) { offset.x = 0; offset.y = 0; mePrev = { ...me }; }
   else { offset.x -= dx; offset.y -= dy; mePrev.x += dx; mePrev.y += dy; }
@@ -647,13 +677,26 @@ function onFx(f) {
     if (f[1] === myId) addShake(2);
   } else if (type === 'gx') { // gravity well detonation
     const [, x, y, owner] = f;
-    rings.push({ x, y, r0: 20, r1: 260, life: 0.5, max: 0.5, color: '#c77dff', w: 8 });
+    rings.push({ x, y, r0: 20, r1: 200, life: 0.5, max: 0.5, color: '#c77dff', w: 8 });
     rings.push({ x, y, r0: 40, r1: 200, life: 0.4, max: 0.4, color: '#ffffff', w: 3 });
     rings.push({ x, y, r0: 240, r1: 10, life: 0.3, max: 0.3, color: '#7df9ff', w: 3 });
     addParticle(x, y, 0, 0, 0.35, 'flash', 70);
     for (let i = 0; i < 60; i++) { const a = Math.random() * Math.PI * 2, sp = 100 + Math.random() * 320; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.7, Math.random() < 0.5 ? '#c77dff' : '#ffffff', 3); }
     for (let i = 0; i < 9; i++) { const a = Math.random() * Math.PI * 2, sp = 150 + Math.random() * 200; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 1, '#8a6cb8', 6, { shard: true, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14 }); }
     if (Math.hypot(x - cam.x, y - cam.y) < 700) addShake(owner === myId ? 8 : 5);
+  } else if (type === 'mi') { // meteor impact
+    const [, x, y] = f;
+    rings.push({ x, y, r0: 10, r1: 110, life: 0.45, max: 0.45, color: '#ff9f43', w: 6 });
+    addParticle(x, y, 0, 0, 0.25, 'flash', 34);
+    for (let i = 0; i < 26; i++) { const a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 240; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.6, Math.random() < 0.5 ? '#ff9f43' : '#ffd166', 3); }
+    for (let i = 0; i < 6; i++) { const a = Math.random() * Math.PI * 2, sp = 100 + Math.random() * 160; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.9, '#7a5a40', 5, { shard: true, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12 }); }
+    if (Math.hypot(x - cam.x, y - cam.y) < 500) addShake(4);
+  } else if (type === 'dp') { // holo decoy pops
+    const [, x, y, owner] = f;
+    rings.push({ x, y, r0: 5, r1: 60, life: 0.35, max: 0.35, color: '#7df9ff', w: 3 });
+    for (let i = 0; i < 18; i++) { const a = Math.random() * Math.PI * 2, sp = 50 + Math.random() * 150; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.5, i % 2 ? '#7df9ff' : pcolor(owner), 2); }
+  } else if (type === 'pk') { // you picked up a decoy charge
+    if (f[1] === myId) toast('Holo Decoy +1');
   } else if (type === 'fl') { // core solar flare
     rings.push({ x: 0, y: 0, r0: 40, r1: CORE_R, life: 0.6, max: 0.6, color: '#ff8a3d', w: 18 });
     if (Math.hypot(cam.x, cam.y) < CORE_R + 300) addShake(8);
@@ -769,6 +812,7 @@ window.addEventListener('keydown', e => {
     if (k === ' ' || k === 'shift') { if (!e.repeat) boostQueued = true; e.preventDefault(); }
     if (k === 'e' && !e.repeat) lockNearest();
     if (k === 'q' && !e.repeat) sendMsg({ t: 'sw' });
+    if (k === 'r' && !e.repeat) sendMsg({ t: 'dc' });
     if (k === 'tab') { boardOpen = !boardOpen; e.preventDefault(); }
     if (k === 'b' && info && info.dk) { if ($('shop').classList.contains('hidden')) $('shopBtn').click(); else shopDismissed = true; }
     if (k === 'f') { if (fsElement()) (document.exitFullscreen || document.webkitExitFullscreen || (() => {})).call(document); else goFullscreen(); }
@@ -852,7 +896,7 @@ function fixedTick() {
   pending.push({ seq, inp });
   if (pending.length > 60) pending.shift();
   mePrev = { ...me };
-  step(me, inp, DT, world.walls);
+  step(me, inp, DT, world.walls, rockList());
 }
 
 // ---------- Screens ----------
@@ -1043,6 +1087,7 @@ $('shareBtn').onclick = () => {
 $('boostBtn').addEventListener('pointerdown', e => { e.preventDefault(); boostQueued = true; });
 $('swapBtn').addEventListener('pointerdown', e => { e.preventDefault(); sendMsg({ t: 'sw' }); });
 $('lbBtn').onclick = () => { boardOpen = !boardOpen; };
+$('decoyBtn').addEventListener('pointerdown', e => { e.preventDefault(); sendMsg({ t: 'dc' }); });
 $('boardClose').onclick = () => { boardOpen = false; };
 $('shopClose').onclick = () => { shopDismissed = true; };
 $('shopBtn').onclick = () => { shopDismissed = false; shopForced = true; shopKey = ''; };
@@ -1070,11 +1115,14 @@ function updatePanels() {
   $('shopBtn').classList.toggle('hidden', !(info.al && info.dk && !showShop));
   $('boostBtn').classList.toggle('hidden', !!showShop);
   $('fsBtn').classList.toggle('hidden', !!(fsElement() || isStandalone() || (!canFullscreen() && !IS_IPHONE)));
+  const hasDecoy = info.al && info.dc > 0;
+  $('decoyBtn').classList.toggle('hidden', !hasDecoy || !!showShop);
+  if (hasDecoy) $('decoyCount').textContent = '\u00D7' + info.dc;
   const two = info.al && info.sl && info.sl[1] >= 0;
   $('swapBtn').classList.toggle('hidden', !two || !!showShop);
   if (two) $('swapName').textContent = WEAPONS[info.sl[1 - info.act]][4];
   if (showShop) {
-    const key = [shopTab, info.c, info.w, info.sl.join(','), info.own.join(','), info.u.join('')].join('|');
+    const key = [shopTab, info.c, info.w, info.dc, info.sl.join(','), info.own.join(','), info.u.join('')].join('|');
     if (key !== shopKey) { shopKey = key; renderShop(); }
   }
   $('tabUp').classList.toggle('on', shopTab === 'up');
@@ -1108,6 +1156,17 @@ function renderShop() {
     });
   } else {
     list.append(el('div', 'note', 'Weapons you buy are yours to keep. Two are equipped; \u21C6 swaps between them. Equipping replaces the one in your hands.'));
+    { // Holo Decoy charges
+      const row = el('div', 'item');
+      const left = el('div');
+      left.append(el('div', 'nm', `Holo Decoy  \u00D7${info.dc}/2`), el('div', 'ds', 'Fake copy of your ship. Fools enemies and their missiles.'));
+      const btn = el('button', info.dc >= 2 ? 'own' : '', info.dc >= 2 ? 'FULL' : 'Buy $300');
+      btn.disabled = info.dc >= 2 || info.c < 300;
+      if (!btn.disabled) row.classList.add('can');
+      btn.onclick = () => sendMsg({ t: 'buy', d: 1 });
+      row.append(left, btn);
+      list.append(row);
+    }
     const order = WEAPONS.map((w, i) => i).sort((a, b) => WEAPONS[a][3] - WEAPONS[b][3]);
     for (const i of order) {
       const [k, name, desc, price] = WEAPONS[i];
@@ -1312,8 +1371,18 @@ function drawAsteroids(myMine) {
 }
 function drawLoot() {
   for (const c of loot) {
-    const [, x, y, units, ti, can] = c;
+    const [, x, y, units, ti, can, crate] = c;
     if (!onScreen(x, y, 20)) continue;
+    if (crate) { // derelict cargo crate
+      const sx = SX(x), sy = SY(y), z = 9 * scale + 3, col = ORE_COLORS[ti].spec;
+      ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.sin(time * 1.5 + x) * 0.4);
+      glow(0, 0, z * 2.4, col, 0.5);
+      ctx.fillStyle = '#2a3142'; ctx.strokeStyle = '#c3cad4'; ctx.lineWidth = 1.5;
+      ctx.fillRect(-z, -z, z * 2, z * 2); ctx.strokeRect(-z, -z, z * 2, z * 2);
+      ctx.fillStyle = col; ctx.fillRect(-z, -z * 0.25, z * 2, z * 0.5);
+      ctx.restore();
+      continue;
+    }
     const sx = SX(x), sy = SY(y), s = Math.min(12, 5 + units / 3) * scale + 2, col = ORE_COLORS[ti].spec;
     const bob = Math.sin(time * 3 + x) * 2;
     ctx.save();
@@ -1325,6 +1394,34 @@ function drawLoot() {
   }
 }
 
+function drawPickups() {
+  for (const k of pickups) {
+    const [, x, y] = k;
+    if (!onScreen(x, y, 30)) continue;
+    const sx = SX(x), sy = SY(y) + Math.sin(time * 4 + x) * 3, z = 9 * scale + 3;
+    glow(sx, sy, z * 3, '#7df9ff', 0.7);
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(time * 1.2);
+    ctx.strokeStyle = '#7df9ff'; ctx.lineWidth = 2; ctx.fillStyle = 'rgba(125,249,255,0.18)';
+    ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; ctx.lineTo(Math.cos(a) * z, Math.sin(a) * z); } ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+    ctx.font = '900 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#e8fdff'; ctx.fillText('D', sx, sy + 4);
+  }
+}
+function drawMeteors() {
+  const now = performance.now();
+  for (const m of meteors) {
+    const t = m.t - (now - m.at) / 1000;
+    if (t <= 0 || !onScreen(m.x, m.y, 200)) continue;
+    const sx = SX(m.x), sy = SY(m.y), r = 75 * scale, k = Math.max(0, Math.min(1, 1 - t / 1.4));
+    ctx.fillStyle = `rgba(255,70,50,${0.06 + 0.16 * k})`; circle(sx, sy, r); ctx.fill();
+    ctx.strokeStyle = `rgba(255,90,60,${0.5 + 0.5 * k})`; ctx.lineWidth = 2; circle(sx, sy, r); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,120,80,0.35)'; circle(sx, sy, r * k); ctx.fill();
+    // the meteor falling in from above
+    const hx = sx - 420 * t * scale, hy = sy - 560 * t * scale;
+    neonLine(hx, hy, hx - 30 * scale, hy - 40 * scale, '#ff9f43', 5 * scale + 2, 0.9);
+    glow(hx, hy, 14 * scale + 4, '#ffd166', 1);
+  }
+}
 // ---------- Interpolation ----------
 function lerpAngle(a, b, t) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * t; }
 function interpPair() {
@@ -1346,7 +1443,7 @@ function shipsNow(ip) {
     out.push({
       id, x: p[1] + (b[1] - p[1]) * k, y: p[2] + (b[2] - p[2]) * k, vx: b[3], vy: b[4],
       angle: lerpAngle(p[5], b[5], k), aim: lerpAngle(p[6], b[6], k), flags: b[7], beam: b[8], mine: b[9],
-      hull: b[10], shield: b[11], cargo: b[12], w: b[13], ch: b[14], dn: b[15],
+      hull: b[10], shield: b[11], cargo: b[12], w: b[13], ch: b[14], dn: b[15], owner: b[16] || 0,
     });
   }
   return out;
@@ -1354,15 +1451,17 @@ function shipsNow(ip) {
 
 // ---------- Ships and shots ----------
 function drawShip(s, isMe) {
-  const p = players.get(s.id), color = p ? p.color : '#fff';
+  const pid = s.owner || s.id, p = players.get(pid), color = p ? p.color : '#fff';
   if (!(s.flags & 1)) return;
   if (!onScreen(s.x, s.y, 60)) return;
   const sx = SX(s.x), sy = SY(s.y), k = scale;
   const speed = Math.hypot(s.vx, s.vy);
   const prot = s.flags & 2;
+  const myDecoy = s.owner && s.owner === myId; // you can tell your own decoys apart; enemies can't
   ctx.save();
   ctx.translate(sx, sy);
   if (prot) ctx.globalAlpha = 0.45 + 0.35 * Math.sin(time * 20);
+  if (myDecoy) ctx.globalAlpha = 0.45;
   // aim line
   ctx.save(); ctx.rotate(s.aim);
   ctx.strokeStyle = color; ctx.globalAlpha *= isMe ? 0.5 : 0.25; ctx.lineWidth = 1.5; ctx.setLineDash([4, 6]);
@@ -1388,7 +1487,7 @@ function drawShip(s, isMe) {
     const ty = sy - 26 * k - 8;
     ctx.font = '700 12px system-ui, sans-serif'; ctx.textAlign = 'center';
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.85)'; ctx.lineJoin = 'round';
-    const label = (s.id === leaderId() ? '\u265B ' : '') + (p ? p.name : '?');
+    const label = myDecoy ? 'DECOY' : (pid === leaderId() ? '\u265B ' : '') + (p ? p.name : '?');
     ctx.strokeText(label, sx, ty); ctx.fillStyle = color; ctx.fillText(label, sx, ty);
     if (s.hull < 100 || s.shield < 100) {
       const w = 34, x0 = sx - w / 2, y0 = ty + 4;
@@ -1429,7 +1528,7 @@ function glow(x, y, r, color, alpha = 1) {
 function drawBeams(list) {
   for (const s of list) {
     if (!(s.flags & 1)) continue;
-    const p = players.get(s.id), color = p ? p.color : '#ffffff';
+    const p = players.get(s.owner || s.id), color = p ? p.color : '#ffffff';
     const nx = s.x + Math.cos(s.angle) * 16, ny = s.y + Math.sin(s.angle) * 16;
     // Mining laser: pulsing beam, a crackling energy strand, ore flowing back into the ship
     if (s.mine) {
@@ -1494,7 +1593,7 @@ function drawBeams(list) {
 function drawDrones(list) {
   for (const s of list) {
     if (!(s.flags & 1) || s.w !== W_DRONES || !s.dn) continue;
-    const p = players.get(s.id), color = p ? p.color : '#ffffff';
+    const p = players.get(s.owner || s.id), color = p ? p.color : '#ffffff';
     for (let i = 0; i < s.dn; i++) {
       const a = time * 2.2 + i * Math.PI * 2 / s.dn;
       const x = SX(s.x + Math.cos(a) * 46), y = SY(s.y + Math.sin(a) * 46), r = 5 * scale + 2;
@@ -1515,6 +1614,19 @@ function drawShots(dt) {
     neonLine(SX(b.x1), SY(b.y1), SX(b.x2), SY(b.y2), b.color, (7 * a + 1.5) * (scale + 0.4), a);
     glow(SX(b.x2), SY(b.y2), 26 * a * scale + 6, b.color, a);
   }
+}
+function drawFinalDelivery(list) {
+  if (!global || !global.fd) return;
+  const [id, val] = global.fd;
+  const c = id === myId ? renderMe : list.find(s => s.id === id && (s.flags & 1));
+  if (!c) return;
+  const sx = SX(c.x), sy = SY(c.y), r = (30 + 4 * Math.sin(time * 8)) * scale + 6;
+  ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 14;
+  circle(sx, sy, r); ctx.stroke(); ctx.shadowBlur = 0;
+  ctx.font = '900 12px system-ui, sans-serif'; ctx.textAlign = 'center';
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.9)';
+  const t = id === myId ? `YOU HAVE THE FINAL DELIVERY: $${val}. BANK IT!` : `FINAL DELIVERY $${val}`;
+  ctx.strokeText(t, sx, sy + r + 16); ctx.fillStyle = '#ffd166'; ctx.fillText(t, sx, sy + r + 16);
 }
 function drawReticle(list, ip) {
   if (!info || !info.al || !info.lk || (info.w !== W_MISSILES && info.w !== W_DRONES)) return;
@@ -1552,11 +1664,11 @@ function drawProjectiles(ip) {
     } else if (kind === 5) { // Gravity Well: dark swirling orb with its pull radius
       ctx.save();
       ctx.strokeStyle = 'rgba(199,125,255,0.3)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 8]); ctx.lineDashOffset = -time * 40;
-      circle(sx, sy, 360 * scale); ctx.stroke(); ctx.setLineDash([]);
+      circle(sx, sy, 340 * scale); ctx.stroke(); ctx.setLineDash([]);
       ctx.restore();
       // orbiting debris that grinds anyone caught inside
       ctx.save(); ctx.translate(sx, sy);
-      ctx.fillStyle = 'rgba(199,125,255,0.06)'; circle(0, 0, 120 * scale); ctx.fill();
+      ctx.fillStyle = 'rgba(199,125,255,0.06)'; circle(0, 0, 110 * scale); ctx.fill();
       for (let i = 0; i < 9; i++) {
         const a = time * (3 + (i % 3)) + i * 0.7, rr = (55 + (i * 23) % 60) * scale;
         const px = Math.cos(a) * rr, py = Math.sin(a) * rr, z = (5 + (i % 3) * 2) * scale + 1;
@@ -1607,6 +1719,27 @@ function drawFreighter(ip) {
   const x = p[0] + (b[0] - p[0]) * ip.a, y = p[1] + (b[1] - p[1]) * ip.a;
   if (!onScreen(x, y, 80)) return;
   const sx = SX(x), sy = SY(y), k = scale;
+  if (b[4] === 1) { // derelict wreck
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(b[2] + Math.sin(time * 0.3) * 0.05);
+    ctx.fillStyle = '#2b3140'; ctx.strokeStyle = '#7d8799'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(60 * k, -6 * k); ctx.lineTo(36 * k, -26 * k); ctx.lineTo(-10 * k, -22 * k); ctx.lineTo(-18 * k, -34 * k);
+    ctx.lineTo(-52 * k, -20 * k); ctx.lineTo(-62 * k, 8 * k); ctx.lineTo(-30 * k, 28 * k); ctx.lineTo(4 * k, 22 * k); ctx.lineTo(14 * k, 34 * k); ctx.lineTo(48 * k, 18 * k);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#4a5468'; ctx.lineWidth = 1.5;
+    strokeLine(-40 * k, -10 * k, 20 * k, 6 * k); strokeLine(-20 * k, 14 * k, 30 * k, -14 * k);
+    for (let i = 0; i < 4; i++) {
+      const on = Math.sin(time * (3 + i) + i * 2) > 0.2;
+      ctx.fillStyle = on ? (i % 2 ? '#ff6b6b' : '#ffd166') : '#3a4150';
+      ctx.fillRect((-40 + i * 24) * k, (-4 + (i % 2) * 8) * k, 6 * k, 6 * k);
+    }
+    ctx.restore();
+    if (Math.random() < 0.3) { const a = Math.random() * Math.PI * 2; addParticle(x + Math.cos(a) * 40, y + Math.sin(a) * 25, Math.cos(a) * 40, Math.sin(a) * 40, 0.4, '#ffd166', 2); }
+    const w = 70; ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(sx - w / 2, sy - 48 * k - 12, w, 5);
+    ctx.fillStyle = '#ff9f43'; ctx.fillRect(sx - w / 2, sy - 48 * k - 12, w * b[3] / 100, 5);
+    ctx.font = '800 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffb36b';
+    ctx.fillText('DERELICT: SHOOT IT OPEN', sx, sy - 48 * k - 18);
+    return;
+  }
   ctx.save(); ctx.translate(sx, sy); ctx.rotate(b[2]);
   ctx.fillStyle = '#3a4252'; ctx.strokeStyle = '#9aa6bd'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(48 * k, 0); ctx.lineTo(30 * k, 18 * k); ctx.lineTo(-44 * k, 18 * k); ctx.lineTo(-44 * k, -18 * k); ctx.lineTo(30 * k, -18 * k); ctx.closePath();
@@ -1686,7 +1819,7 @@ function drawCore() {
   ctx.setLineDash([12, 10]); ctx.lineDashOffset = time * 12; circle(sx, sy, r); ctx.stroke(); ctx.setLineDash([]);
   ctx.textAlign = 'center'; ctx.font = '800 12px system-ui, sans-serif';
   ctx.fillStyle = warn ? '#ff5d5d' : 'rgba(255,170,110,0.6)';
-  ctx.fillText(warn ? `SOLAR FLARE IN ${Math.max(1, Math.ceil(coreFlare))}` : 'CORE · RARE ORE', sx, sy - r - 10);
+  if (sy - r - 10 < H - 90 && sy - r - 10 > 60) ctx.fillText(warn ? `SOLAR FLARE IN ${Math.max(1, Math.ceil(coreFlare))}` : 'CORE · RARE ORE', sx, sy - r - 10);
 }
 function drawScreenEffects(dt) {
   hurt = Math.max(0, hurt - dt * 1.6);
@@ -1816,6 +1949,10 @@ function drawHud(shipList) {
   const targets = [];
   const home = bases.find(b => b[0] === info.tm);
   if (home) targets.push([home[1], home[2], home[5], 'H']);
+  if (global && global.fd && global.fd[0] !== myId) {
+    const c = shipList.find(s => s.id === global.fd[0] && (s.flags & 1));
+    if (c) targets.push([c.x, c.y, '#ffd166', '$']);
+  }
   if (global) for (const e of global.ev) if (e[4]) targets.push([e[2], e[3], '#ffd166', '!']);
   for (const [x, y, color, label] of targets) {
     const sx = SX(x), sy = SY(y);
@@ -1823,7 +1960,9 @@ function drawHud(shipList) {
     const ang = Math.atan2(sy - H / 2, sx - W / 2);
     const hw = W / 2 - 34, hh = H / 2 - 34;
     const t = Math.min(hw / Math.abs(Math.cos(ang) || 1e-6), hh / Math.abs(Math.sin(ang) || 1e-6));
-    const ax = W / 2 + Math.cos(ang) * t, ay = Math.max(70, Math.min(H - 84, H / 2 + Math.sin(ang) * t));
+    const ay = Math.max(70, Math.min(H - 84, H / 2 + Math.sin(ang) * t));
+    let ax = W / 2 + Math.cos(ang) * t;
+    if (ay > H - 250) ax = Math.min(ax, W - SAR - 175); // keep clear of the BOOST / DECOY / swap buttons
     ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang);
     ctx.fillStyle = color; ctx.globalAlpha = 0.9;
     ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-6, 8); ctx.lineTo(-6, -8); ctx.closePath(); ctx.fill();
@@ -1853,12 +1992,15 @@ function drawMinimap(shipList) {
   const myTeamIdx = players.get(myId) ? players.get(myId).ti : -1;
   for (const s of shipList) {
     if (!(s.flags & 1) || s.id === myId) continue;
-    const p = players.get(s.id);
+    const pid = s.owner || s.id, p = players.get(pid);
     const ally = mode === 'team' && p && p.ti === myTeamIdx;
-    if ((s.flags & 16) && !ally && s.id !== leader) continue; // hidden in a nebula
+    if ((s.flags & 16) && !ally && pid !== leader) continue; // hidden in a nebula
     ctx.fillStyle = p ? p.color : '#fff';
+    ctx.globalAlpha = s.owner === myId ? 0.4 : 1;
     circle(cx + s.x * f, cy + s.y * f, 2.4); ctx.fill();
-    if (s.id === leader) { ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 1.5; circle(cx + s.x * f, cy + s.y * f, 5); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+    if (global && global.fd && global.fd[0] === pid && !s.owner) { ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; circle(cx + s.x * f, cy + s.y * f, 6 + 2 * Math.sin(time * 8)); ctx.stroke(); }
+    if (pid === leader) { ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 1.5; circle(cx + s.x * f, cy + s.y * f, 5); ctx.stroke(); }
   }
   if (renderMe) { ctx.fillStyle = '#fff'; circle(cx + renderMe.x * f, cy + renderMe.y * f, 3); ctx.fill(); }
   ctx.restore();
@@ -1885,7 +2027,7 @@ function drawStick(s) {
 // Computer: a small key legend until you've moved and fired a bit
 function drawKeyLegend() {
   if (learned.move >= 30 && learned.fire >= 30) return;
-  const lines = [['WASD', 'fly'], ['MOUSE', 'aim'], ['HOLD CLICK', 'fire'], ['SPACE', 'boost'], ['Q / SCROLL', 'swap'], ['RIGHT-CLICK / E', 'mine'], ['B', 'shop'], ['TAB', 'scores']];
+  const lines = [['WASD', 'fly'], ['MOUSE', 'aim'], ['HOLD CLICK', 'fire'], ['SPACE', 'boost'], ['Q / SCROLL', 'swap'], ['RIGHT-CLICK / E', 'mine'], ['R', 'decoy'], ['B', 'shop'], ['TAB', 'scores']];
   const x = SAL + 14, y0 = H - 20 - lines.length * 17;
   ctx.textAlign = 'left';
   lines.forEach(([k, v], i) => {
@@ -1977,6 +2119,8 @@ function frame(now) {
     drawBases();
     drawAsteroids(renderMe ? renderMe.mine : 0);
     drawLoot();
+    drawPickups();
+    drawMeteors();
     drawBeams(all);
     drawProjectiles(ip);
     drawFreighter(ip);
@@ -1987,6 +2131,7 @@ function frame(now) {
     drawParticles();
     drawFxExtras(dt);
     drawReticle(list, ip);
+    drawFinalDelivery(list);
     drawNebulae();
     drawHitFeedback(dt);
     cam.x -= shX; cam.y -= shY;
