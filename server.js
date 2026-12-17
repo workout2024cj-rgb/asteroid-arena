@@ -407,7 +407,7 @@ function resetForMatch(p) {
   p.cash = 0; p.score = 0; p.kills = 0; p.deaths = 0; p.mined = 0; p.stolen = 0;
   p.weapon = 'pulse'; p.slots = ['pulse', null]; p.active = 0; p.owned = new Set(['pulse']);
   p.streak = 0; p.catchup = 1; p.decoys = 0;
-  p.charge = 0; p.lockId = 0; p.droneCd = [];
+  p.charge = 0; p.lockId = 0; p.droneCd = []; fullDrones(p);
   p.cargo = { units: 0, value: 0, ti: 0 };
   p.maxShield = 0; p.maxHull = 0;
   applyStats(p, true);
@@ -681,7 +681,7 @@ function respawn(l, p) {
   p.alive = true; p.hull = p.maxHull; p.shield = p.maxShield;
   p.prot = SPAWN_PROT_S * (p.griefProt ? 2 : 1); p.griefProt = false;
   p.killerId = 0; p.dis = 0; p.boostT = 0; p.queue = []; p.shieldDelay = 0; p.charge = 0; p.lockId = 0;
-  p.lastHitBy = 0;
+  p.lastHitBy = 0; fullDrones(p);
 }
 function enemyOf(team, p) { return p.alive && p.team !== team; }
 // Everything that can be shot: living ships plus holo decoys
@@ -701,7 +701,7 @@ function spawnDecoy(l, p) {
   const d = {
     id: DECOY_BASE + l.nextId++, decoy: true, owner: p.id, team: p.team, alive: true, prot: 0, hp: DECOY.hp, life: DECOY.life,
     x: p.x + Math.cos(a) * 6, y: p.y + Math.sin(a) * 6, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, angle: a, aim: p.aim, heading: a,
-    boostT: 0, boostCd: 99, dis: 0, acc: p.acc, spd: Math.max(p.spd, sp), w: WEAPON_IDS.indexOf(p.weapon), dn: droneCount(p),
+    boostT: 0, boostCd: 99, dis: 0, acc: p.acc, spd: Math.max(p.spd, sp), w: WEAPON_IDS.indexOf(p.weapon), dn: droneBits(p),
     cargo: Math.round(10 * p.cargo.units / p.cap), wob: Math.random() * 6,
   };
   l.decoys.push(d);
@@ -728,6 +728,45 @@ function updateDecoys(l) {
 function addProj(l, o) { o.id = l.nextId++; l.proj.push(o); }
 
 const droneCount = p => 2 + (p.upg.sys >= 2 ? 1 : 0) + (p.upg.sys >= 4 ? 1 : 0);
+// Drones can be shot down. Each has DRONE_HP; a wrecked drone is rebuilt after DRONE_REBUILD_S, one at a time.
+const DRONE_HP = 20, DRONE_REBUILD_S = 5, DRONE_R = 11;
+const droneUp = (p, i) => !(p.droneHp && p.droneHp[i] !== undefined && p.droneHp[i] <= 0);
+function fullDrones(p) { p.droneHp = [DRONE_HP, DRONE_HP, DRONE_HP, DRONE_HP]; p.droneReb = 0; }
+// count in the low 3 bits, which drones are alive in the bits above (for the snapshot)
+function droneBits(p) {
+  const n = droneCount(p); let m = 0;
+  for (let i = 0; i < n; i++) if (droneUp(p, i)) m |= 1 << i;
+  return n | (m << 3);
+}
+function rebuildDrones(p) {
+  if (!p.droneHp) fullDrones(p);
+  const n = droneCount(p), down = [];
+  for (let i = 0; i < n; i++) if (p.droneHp[i] <= 0) down.push(i);
+  if (!down.length) { p.droneReb = 0; return; }
+  if (p.droneReb <= 0) p.droneReb = DRONE_REBUILD_S;
+  p.droneReb -= DT;
+  if (p.droneReb <= 0) { p.droneHp[down[0]] = DRONE_HP; p.droneReb = down.length > 1 ? DRONE_REBUILD_S : 0; }
+}
+function hurtDrone(l, q, i, amt, att) {
+  if (!droneUp(q, i)) return;
+  q.droneHp[i] -= amt;
+  const pos = dronePos(l, q, i, droneCount(q));
+  if (att && att.ws) l.fx.push(['hm', att.id, Math.round(pos.x), Math.round(pos.y), r1(amt), 0]);
+  if (q.droneHp[i] <= 0) l.fx.push(['dk', Math.round(pos.x), Math.round(pos.y), q.id]);
+}
+// Enemy drones along a line from (x,y) in direction (dx,dy) for len units: calls fn(owner, index) for each
+function dronesOnLine(l, team, x, y, dx, dy, len, rad, fn) {
+  for (const q of l.players.values()) {
+    if (!q.alive || q.weapon !== 'drones' || !enemyOf(team, q)) continue;
+    if (Math.abs(q.x - x) > len + 80 && Math.abs(q.x - (x + dx * len)) > 80) continue;
+    const n = droneCount(q);
+    for (let i = 0; i < n; i++) {
+      if (!droneUp(q, i)) continue;
+      const pos = dronePos(l, q, i, n);
+      if (rayCircle(x, y, dx, dy, len, pos.x, pos.y, DRONE_R + rad) < len) fn(q, i);
+    }
+  }
+}
 function dronePos(l, p, i, n) {
   const a = l.t * 2.2 + i * Math.PI * 2 / n;
   return { x: p.x + Math.cos(a) * WEAPONS.drones.orbit, y: p.y + Math.sin(a) * WEAPONS.drones.orbit };
@@ -783,7 +822,7 @@ function dronesTick(l, p, firing) {
   for (let i = 0; i < n; i++) {
     if (p.droneCd[i] === undefined) p.droneCd[i] = rand(0, w.cd);
     p.droneCd[i] -= DT;
-    if (!target || p.droneCd[i] > 0) continue;
+    if (!droneUp(p, i) || !target || p.droneCd[i] > 0) continue;
     const pos = dronePos(l, p, i, n);
     if (Math.hypot(target.x - pos.x, target.y - pos.y) > w.focusRange) continue;
     const spd = w.speed * p.pspdMul, tt = Math.hypot(target.x - pos.x, target.y - pos.y) / spd;
@@ -812,6 +851,7 @@ function fireWeapons(l, p) {
     if (p.charge < 1) return;
     p.charge = 0; p.fireCd = w.cd * p.cdMul;
     const r = castRay(l, p, dx, dy, w.range);
+    dronesOnLine(l, p.team, p.x, p.y, dx, dy, r.dist, 3, (q, i) => hurtDrone(l, q, i, w.dmg * p.dmgMul, p));
     if (r.hit === 'f') damageFreighter(l, w.dmg * p.dmgMul, p);
     else if (r.hit) damage(l, r.hit, w.dmg * p.dmgMul, p);
     const ex = p.x + dx * r.dist, ey = p.y + dy * r.dist;
@@ -881,6 +921,11 @@ function gravityBlast(l, b) {
     if (d < b.blast) damage(l, q, b.dmg * (1 - 0.5 * d / b.blast), att);
   }
   if (l.freighter && Math.hypot(l.freighter.x - b.x, l.freighter.y - b.y) < b.blast + 40) damageFreighter(l, b.dmg, att);
+  for (const q of l.players.values()) {
+    if (!q.alive || q.weapon !== 'drones' || !enemyOf(b.team, q)) continue;
+    const n = droneCount(q);
+    for (let i = 0; i < n; i++) { const pos = dronePos(l, q, i, n); if (Math.hypot(pos.x - b.x, pos.y - b.y) < b.blast) hurtDrone(l, q, i, b.dmg, att); }
+  }
   l.fx.push(['gx', Math.round(b.x), Math.round(b.y), b.owner]);
 }
 function laserTick(l, p, dx, dy, w) {
@@ -888,6 +933,7 @@ function laserTick(l, p, dx, dy, w) {
   const best = r.dist, hit = r.hit;
   p.beamLen = Math.max(20, best);
   const amt = w.dps * p.dmgMul * DT;
+  dronesOnLine(l, p.team, p.x, p.y, dx, dy, best, 2, (q, i) => hurtDrone(l, q, i, amt, p));
   if (hit === 'f') damageFreighter(l, amt, p);
   else if (hit) damage(l, hit, amt, p);
   if (hit && l.tick % 3 === 0) l.fx.push(['h', Math.round(p.x + dx * best), Math.round(p.y + dy * best)]);
@@ -951,6 +997,15 @@ function updateProjectiles(l) {
     if (l.freighter && b.team !== 'npc') {
       const t = rayCircle(b.x, b.y, dx, dy, best, l.freighter.x, l.freighter.y, 42 + b.r);
       if (t < best) { best = t; hit = 'f'; }
+    }
+    if (b.kind !== 'g' && b.team !== 'npc') { // shots chew through enemy drones on the way (and keep going)
+      const att = l.players.get(b.owner) || null;
+      dronesOnLine(l, b.team, b.x, b.y, dx, dy, best, b.r, (q, i) => {
+        const key = q.id * 8 + i;
+        if (!b.droneHits) b.droneHits = new Set();
+        if (b.droneHits.has(key)) return;
+        b.droneHits.add(key); hurtDrone(l, q, i, b.dmg, att);
+      });
     }
     if (hit && b.kind === 'g') { b.x += dx * best; b.y += dy * best; gravityBlast(l, b); continue; }
     if (hit) {
@@ -1527,6 +1582,7 @@ function tickMatch(l) {
     if (!p.alive) continue;
     p.prot = Math.max(0, p.prot - DT);
     if (!p.bot && !p.ws) p.prot = Math.max(p.prot, 1); // dropped: shields up until they rejoin
+    rebuildDrones(p);
     if (p.shieldDelay > 0) p.shieldDelay -= DT;
     else if (p.dis <= 0) p.shield = Math.min(p.maxShield, p.shield + p.shRegen * DT);
   }
@@ -1548,7 +1604,7 @@ function sendSnapshots(l) {
     if (l.world.nebulae.some(n => Math.hypot(n.x - p.x, n.y - p.y) < n.r)) flags |= 16;
     return [p.id, r1(p.x), r1(p.y), r1(p.vx), r1(p.vy), r2(p.angle), r2(p.aim), flags, Math.round(p.beamLen),
       p.mineTarget || 0, Math.round(100 * Math.max(0, p.hull) / p.maxHull), Math.round(100 * p.shield / p.maxShield),
-      Math.round(10 * p.cargo.units / p.cap), WEAPON_IDS.indexOf(p.weapon), Math.round(p.charge * 10), droneCount(p), 0];
+      Math.round(10 * p.cargo.units / p.cap), WEAPON_IDS.indexOf(p.weapon), Math.round(p.charge * 10), droneBits(p), 0];
   }).concat(l.decoys.map(d => [d.id, r1(d.x), r1(d.y), r1(d.vx), r1(d.vy), r2(d.angle), r2(d.aim), 1, 0, 0, 100, 100, d.cargo, d.w, 0, d.dn, d.owner])));
   const ad = [];
   for (const id of l.astChanged) { const a = l.world.asteroids.get(id); ad.push(a ? astArr(a) : [id]); }
@@ -1567,7 +1623,7 @@ function sendSnapshots(l) {
       Math.max(0, Math.ceil((e.state === 'warn' ? e.startsAt : e.endsAt) - l.t)), e.state === 'warn' ? 1 : 0]);
     g = `,"g":${JSON.stringify({ tl: Math.max(0, Math.ceil(MATCH_SECONDS - l.t)), lb, ev, ts: l.mode === 'team' ? ts.map(Math.round) : 0, fin: FINAL_SECONDS, fd: l.fdId ? [l.fdId, l.fdVal] : 0 })}`;
   }
-  const common = `"mt":${JSON.stringify(mt)},"sh":${ships},"ad":${JSON.stringify(ad)},"bs":${bases},"fr":${fr},"fx":${JSON.stringify(l.fx)}${g}`;
+  const common = `"st":${r2(l.t)},"mt":${JSON.stringify(mt)},"sh":${ships},"ad":${JSON.stringify(ad)},"bs":${bases},"fr":${fr},"fx":${JSON.stringify(l.fx)}${g}`;
   l.fx = [];
   for (const p of l.players.values()) {
     if (!p.ws) continue;
