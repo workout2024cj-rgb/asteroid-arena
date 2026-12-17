@@ -189,14 +189,39 @@ const server = http.createServer((req, res) => {
   } else if (pathname === '/manifest.json') {
     res.writeHead(200, { 'Content-Type': 'application/manifest+json' });
     res.end(MANIFEST);
+  } else if (/^\/music-(menu|match|final|end)\.mp3$/.test(pathname)) {
+    serveAudio(req, res, path.join(__dirname, pathname.slice(1)));
   } else if (pathname === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('ok');
   } else {
     res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not found');
   }
 });
+// Music files sit next to server.js in the repo. Range requests are needed for iPhone audio.
+function serveAudio(req, res, file) {
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found'); }
+    const head = { 'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes', 'Cache-Control': 'max-age=604800' };
+    const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+    if (m && (m[1] || m[2])) {
+      let start = m[1] ? Number(m[1]) : st.size - Number(m[2]);
+      let end = m[1] && m[2] ? Number(m[2]) : st.size - 1;
+      start = Math.max(0, start); end = Math.min(st.size - 1, end);
+      if (start > end) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); return res.end(); }
+      res.writeHead(206, { ...head, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
+      if (req.method === 'HEAD') return res.end();
+      fs.createReadStream(file, { start, end }).pipe(res);
+    } else {
+      res.writeHead(200, { ...head, 'Content-Length': st.size });
+      if (req.method === 'HEAD') return res.end();
+      fs.createReadStream(file).pipe(res);
+    }
+  });
+}
 const wss = new WebSocketServer({ server, maxPayload: 1024 });
 const lobbies = new Map();
+const REJOIN_MS = 30000; // how long a dropped player's ship waits for them
+const newToken = () => require('crypto').randomBytes(12).toString('hex');
 let nextPlayerId = 1;
 
 function send(ws, obj) {
@@ -233,7 +258,7 @@ function lobbyMsg(l) {
   return JSON.stringify({
     t: 'lobby', code: l.code, hostId: l.hostId, state: l.state, mode: l.mode,
     players: [...l.players.values()].map(p => ({
-      id: p.id, name: p.name, color: p.color, slot: p.slot, ti: p.teamIdx, bot: p.bot ? 1 : 0, diff: p.diff,
+      id: p.id, name: p.name, color: p.color, slot: p.slot, ti: p.teamIdx, bot: p.bot ? 1 : 0, diff: p.diff, away: !p.bot && !p.ws ? 1 : 0,
     })),
     results: l.state === 'ended' ? l.results : null,
   });
@@ -255,7 +280,7 @@ function makePlayer(l, name, ws, bot, diff) {
     name = base + i;
   }
   const p = {
-    id: nextPlayerId++, name, ws, bot: !!bot, diff: diff || 0, slot: freeSlot(l), teamIdx: 0,
+    id: nextPlayerId++, name, ws, bot: !!bot, tok: bot ? null : newToken(), awayAt: 0, diff: diff || 0, slot: freeSlot(l), teamIdx: 0,
     queue: [], lastSeq: 0, lastInput: { mx: 0, my: 0, ax: 0, ay: 0, b: 0 }, lastInputAt: 0,
   };
   p.teamIdx = smallerTeam(l, p);
@@ -269,7 +294,7 @@ function addHuman(ws, l, rawName) {
   l.emptySince = null;
   if (l.hostId === null) l.hostId = p.id;
   ws.player = p; ws.lobby = l;
-  send(ws, { t: 'welcome', id: p.id, code: l.code });
+  send(ws, { t: 'welcome', id: p.id, code: l.code, tok: p.tok });
   if (l.state === 'playing') joinMidMatch(l, p);
   broadcastLobby(l);
   if (l.state === 'playing') sendWorld(l, p);
@@ -303,6 +328,34 @@ function leave(ws) {
   const l = ws.lobby, p = ws.player;
   ws.lobby = null; ws.player = null;
   if (l && p) removePlayer(l, p);
+}
+// Connection dropped without pressing Leave: keep the ship for REJOIN_MS so the player can come back
+function dropped(ws) {
+  const l = ws.lobby, p = ws.player;
+  ws.lobby = null; ws.player = null;
+  if (!l || !p || p.ws !== ws) return;
+  p.ws = null; p.awayAt = Date.now(); p.queue = []; p.mineTarget = 0;
+  p.lastInput = { mx: 0, my: 0, ax: 0, ay: 0, b: 0 };
+  if (l.hostId === p.id) { // hand host to someone still connected
+    const h = humans(l).find(q => q.ws);
+    if (h) l.hostId = h.id;
+  }
+  broadcastLobby(l);
+}
+function resume(ws, code, tok) {
+  const l = lobbies.get(String(code || ''));
+  const p = l && tok ? [...l.players.values()].find(q => !q.bot && q.tok === String(tok)) : null;
+  if (!p) return send(ws, { t: 'resumeFail' });
+  if (p.ws && p.ws !== ws) { // an old socket that never closed properly
+    const old = p.ws; old.player = null; old.lobby = null;
+    try { old.terminate(); } catch (e) { /* ignore */ }
+  }
+  p.ws = ws; p.awayAt = 0; p.queue = []; p.lastSeq = 0;
+  ws.player = p; ws.lobby = l;
+  if (l.hostId === null || !l.players.has(l.hostId)) l.hostId = p.id;
+  send(ws, { t: 'welcome', id: p.id, code: l.code, tok: p.tok, resumed: 1 });
+  broadcastLobby(l);
+  if (l.state === 'playing') sendWorld(l, p);
 }
 
 // ---------- World ----------
@@ -1430,6 +1483,7 @@ function tickMatch(l) {
   for (const p of l.players.values()) {
     if (!p.alive) continue;
     p.prot = Math.max(0, p.prot - DT);
+    if (!p.bot && !p.ws) p.prot = Math.max(p.prot, 1); // dropped: shields up until they rejoin
     if (p.shieldDelay > 0) p.shieldDelay -= DT;
     else if (p.dis <= 0) p.shield = Math.min(p.maxShield, p.shield + p.shRegen * DT);
   }
@@ -1447,6 +1501,7 @@ function sendSnapshots(l) {
     if (p.prot > 0) flags |= 2;
     if (p.boostT > 0) flags |= 4;
     if (p.dis > 0) flags |= 32;
+    if (!p.bot && !p.ws) flags |= 64; // reconnecting
     if (l.world.nebulae.some(n => Math.hypot(n.x - p.x, n.y - p.y) < n.r)) flags |= 16;
     return [p.id, r1(p.x), r1(p.y), r1(p.vx), r1(p.vy), r2(p.angle), r2(p.aim), flags, Math.round(p.beamLen),
       p.mineTarget || 0, Math.round(100 * Math.max(0, p.hull) / p.maxHull), Math.round(100 * p.shield / p.maxShield),
@@ -1546,6 +1601,10 @@ function handle(ws, m) {
       }
       break;
     }
+    case 'resume':
+      if (l) return;
+      resume(ws, m.code, m.tok);
+      break;
     case 'join': {
       if (l) return;
       const code = String(m.code || '').replace(/\D/g, '');
@@ -1645,7 +1704,7 @@ wss.on('connection', ws => {
     try { m = JSON.parse(raw); } catch (e) { return; }
     try { handle(ws, m); } catch (e) { console.error('handle error', e); }
   });
-  ws.on('close', () => leave(ws));
+  ws.on('close', () => dropped(ws));
   ws.on('error', () => {});
 });
 
@@ -1656,6 +1715,12 @@ setInterval(() => {
   }
 }, 1000 / TICK_HZ / SIM_SPEED);
 setInterval(() => { for (const ws of wss.clients) ws.msgs = 0; }, 1000);
+setInterval(() => { // players who did not come back in time are removed
+  const now = Date.now();
+  for (const l of lobbies.values()) {
+    for (const p of [...l.players.values()]) if (!p.bot && !p.ws && p.awayAt && now - p.awayAt > REJOIN_MS) removePlayer(l, p);
+  }
+}, 1000);
 setInterval(() => {
   const now = Date.now();
   for (const [code, l] of lobbies) if (humans(l).length === 0 && l.emptySince && now - l.emptySince > 60000) lobbies.delete(code);

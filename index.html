@@ -102,6 +102,18 @@
     font-size: 13px; font-weight: 600; white-space: nowrap; pointer-events: none; max-width: 70vw; overflow: hidden; text-overflow: ellipsis;
   }
   #toast.show { transform: translate(-50%, 0); }
+  #muteBtn {
+    position: fixed; top: 12px; right: calc(var(--sar) + 12px); z-index: 30; width: 36px; height: 36px; margin: 0; padding: 0;
+    border-radius: 10px; background: rgba(8,12,24,.7); border: 1px solid var(--line); color: var(--text); font-size: 17px; line-height: 1;
+  }
+  body.playing #muteBtn { right: calc(var(--sar) + 208px); }
+  #muteBtn small { position: absolute; bottom: 1px; left: 0; right: 0; font-size: 7px; font-weight: 800; letter-spacing: .5px; }
+  #reconn {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 40; text-align: center;
+    background: rgba(10,15,28,.94); border: 1px solid var(--line); border-radius: 14px; padding: 14px 22px;
+    font-weight: 800; letter-spacing: 1px; pointer-events: none;
+  }
+  #reconn .t2 { font-size: 12px; font-weight: 600; opacity: .75; margin-top: 4px; letter-spacing: 0; }
   #shop {
     position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5;
     width: min(780px, calc(100vw - var(--sal) - var(--sar) - 20px)); height: calc(100% - 20px); max-height: 480px;
@@ -233,6 +245,8 @@
   </div>
 </div>
 
+<button id="muteBtn" aria-label="Sound">&#x1F50A;</button>
+<div id="reconn" class="hidden"><div>RECONNECTING…</div><div class="t2" id="reconnT">Your ship is waiting with shields up</div></div>
 <div id="menu" class="screen">
   <div class="card">
     <h1>ASTEROID ARENA</h1>
@@ -490,27 +504,249 @@ const seenEvents = new Set();
 let botDiff = 1;
 let lastCam = { x: 0, y: 0 };
 
+// ---------- Sound: 8-bit effects synthesized in code, music from MP3 files ----------
+// Sound setting: 0 = all on, 1 = music off, 2 = all off (remembered on this device)
+const SND = (() => {
+  let ac = null, sfx = null, mus = null, noise = null, unlocked = false;
+  let level = 0;
+  try { level = Number(localStorage.getItem('aa_sound')) || 0; } catch (_) {}
+  const lastAt = {};
+  const GAP = { pulse: 0.05, scatter: 0.08, missile: 0.07, ion: 0.08, turret: 0.06, drone: 0.06, laser: 0.09,
+    hit: 0.05, hm: 0.035, rock: 0.05, boom: 0.06, mine: 0.3, blip: 0.1, click: 0.05, coin: 0.08 };
+  function init() {
+    if (ac) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ac = new AC();
+    const master = ac.createGain(); master.connect(ac.destination);
+    const comp = ac.createDynamicsCompressor(); // keeps stacked explosions from clipping
+    comp.threshold.value = -16; comp.ratio.value = 6; comp.connect(master);
+    sfx = ac.createGain(); sfx.connect(comp);
+    mus = ac.createGain(); mus.connect(master);
+    // chunky 8-bit noise: each random value is held for a few samples
+    noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const d = noise.getChannelData(0); let v = 0;
+    for (let i = 0; i < d.length; i++) { if (i % 3 === 0) v = Math.random() * 2 - 1; d[i] = v; }
+    applyLevel();
+  }
+  function applyLevel() {
+    if (!ac) return;
+    const t = ac.currentTime;
+    sfx.gain.setTargetAtTime(level < 2 ? 0.5 : 0, t, 0.03);
+    mus.gain.setTargetAtTime(level === 0 ? 0.4 : 0, t, 0.15);
+  }
+  // building blocks
+  function tone(type, f, f2, dur, vol, at = 0) {
+    const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if (f2 && f2 !== f) o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(sfx); o.start(t); o.stop(t + dur + 0.03);
+  }
+  function hiss(dur, vol, f, f2, at = 0) {
+    const t = ac.currentTime + at, src = ac.createBufferSource(), bf = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = noise; src.loop = true;
+    bf.type = 'lowpass'; bf.frequency.setValueAtTime(f, t);
+    if (f2) bf.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(bf); bf.connect(g); g.connect(sfx); src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.03);
+  }
+  function notes(type, list, stepT, vol, at = 0) {
+    list.forEach((n, i) => { if (n) tone(type, n, n, stepT * 0.9, vol, at + i * stepT); });
+  }
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const SOUNDS = {
+    pulse: v => tone('square', 880, 260, 0.07, 0.16 * v),
+    scatter: v => { hiss(0.14, 0.34 * v, 3500, 400); tone('square', 180, 90, 0.08, 0.12 * v); },
+    missile: v => { tone('square', 180, 620, 0.16, 0.1 * v); hiss(0.2, 0.14 * v, 1200, 4000); },
+    ion: v => { tone('triangle', 1400, 180, 0.16, 0.22 * v); tone('square', 520, 140, 0.12, 0.07 * v); },
+    turret: v => tone('square', 520, 240, 0.06, 0.12 * v),
+    gravity: v => { tone('triangle', 160, 55, 0.4, 0.32 * v); tone('square', 90, 40, 0.3, 0.08 * v); },
+    drone: v => tone('square', 1500, 900, 0.04, 0.08 * v),
+    laser: v => { tone('sawtooth', 190, 175, 0.1, 0.07 * v); tone('square', 380, 360, 0.1, 0.03 * v); },
+    sniper: v => { hiss(0.28, 0.45 * v, 7000, 250); tone('square', 1700, 90, 0.22, 0.18 * v); },
+    chain: v => { for (let i = 0; i < 4; i++) tone('square', rnd(1100, 2200), 300, 0.05, 0.1 * v, i * 0.03); hiss(0.18, 0.2 * v, 8000, 1500); },
+    gblast: v => { hiss(0.7, 0.6 * v, 2200, 70); tone('triangle', 95, 28, 0.6, 0.5 * v); tone('square', 60, 30, 0.4, 0.14 * v); },
+    boom: v => { hiss(0.85, 0.65 * v, 3200, 55); tone('square', 130, 30, 0.5, 0.22 * v); tone('triangle', 75, 25, 0.7, 0.45 * v); },
+    rock: v => hiss(0.2, 0.22 * v, 1800, 220),
+    rockBig: v => { hiss(0.45, 0.38 * v, 2000, 90); tone('triangle', 95, 38, 0.3, 0.26 * v); },
+    hit: v => hiss(0.06, 0.16 * v, 2500, 600),
+    hurt: v => { tone('square', 170, 55, 0.1, 0.18 * v); hiss(0.08, 0.2 * v, 1500, 300); },
+    hm: (v, hull) => tone('square', hull ? 1250 : 2100, hull ? 1100 : 2000, 0.035, 0.11 * v),
+    kill: (v, m) => { const k = Math.pow(2, Math.min(3, (m || 1) - 1) / 4); notes('square', [523 * k, 659 * k, 784 * k, 1047 * k], 0.055, 0.17 * v); tone('triangle', 131 * k, 131 * k, 0.25, 0.25 * v); },
+    death: v => { tone('square', 440, 45, 0.75, 0.22 * v); hiss(0.6, 0.3 * v, 2000, 80); },
+    coin: v => notes('square', [988, 1319], 0.07, 0.17 * v),
+    cash: v => notes('square', [1319, 1568, 2093], 0.05, 0.14 * v),
+    warp: v => { tone('triangle', 180, 1700, 0.3, 0.24 * v); tone('square', 300, 2400, 0.25, 0.06 * v); },
+    blip: v => tone('square', 1000, 1000, 0.05, 0.07 * v),
+    click: v => tone('square', 1300, 1250, 0.03, 0.06 * v),
+    alarm: v => notes('square', [880, 660, 880, 660], 0.11, 0.13 * v),
+    final: v => { notes('square', [440, 0, 440, 0, 880], 0.1, 0.16 * v); tone('triangle', 110, 55, 1.2, 0.3 * v); },
+    meteor: v => { hiss(0.55, 0.5 * v, 1600, 70); tone('triangle', 85, 30, 0.45, 0.4 * v); },
+    decoy: v => notes('triangle', [1200, 1600, 2000], 0.04, 0.16 * v),
+    pop: v => { tone('square', 1400, 280, 0.12, 0.13 * v); hiss(0.1, 0.14 * v, 4000, 800); },
+    pickup: v => notes('square', [784, 1047, 1319], 0.05, 0.16 * v),
+    lock: v => notes('square', [1760, 0, 1760], 0.05, 0.1 * v),
+    lowhp: v => { tone('square', 220, 220, 0.12, 0.13 * v); tone('triangle', 110, 110, 0.14, 0.2 * v); },
+    boost: v => { hiss(0.32, 0.26 * v, 400, 3500); tone('square', 140, 420, 0.22, 0.06 * v); },
+    respawn: v => notes('triangle', [262, 330, 392, 523], 0.06, 0.2 * v),
+    mine: v => tone('triangle', rnd(1500, 2100), 1300, 0.035, 0.05 * v),
+  };
+  // play a sound; pass x,y to fade it with distance from the camera
+  function play(name, v = 1, x, y, extra) {
+    if (!ac || level >= 2 || ac.state !== 'running') return;
+    if (x !== undefined) { const d = Math.hypot(x - cam.x, y - cam.y); v *= Math.max(0, 1 - d / 1150); if (v < 0.06) return; }
+    const now = ac.currentTime, gap = GAP[name] || 0.03;
+    if (lastAt[name] && now - lastAt[name] < gap) return;
+    lastAt[name] = now;
+    try { SOUNDS[name](v, extra); } catch (_) {}
+  }
+
+  // ---- music: two players so tracks can crossfade ----
+  const TRACKS = { menu: '/music-menu.mp3', match: '/music-match.mp3', final: '/music-final.mp3', end: '/music-end.mp3' };
+  const missing = new Set();
+  let decks = [], curDeck = -1, curTrack = null, endDone = false;
+  function silentUrl() { // a tiny silent wav used to unlock audio on iPhone
+    const n = 2000, b = new ArrayBuffer(44 + n), v = new DataView(b), w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+    return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+  }
+  function makeDeck(silent) {
+    const a = new Audio(); a.preload = 'auto'; a.setAttribute('playsinline', '');
+    const g = ac.createGain(); g.gain.value = 0;
+    try { ac.createMediaElementSource(a).connect(g); } catch (_) {}
+    g.connect(mus);
+    const d = { a, g, track: null };
+    a.addEventListener('error', () => { if (d.track) { missing.add(d.track); if (curTrack === d.track) curTrack = null; } });
+    a.addEventListener('ended', () => { if (d.track === 'end') { endDone = true; curTrack = null; } });
+    a.src = silent; a.play().catch(() => {});
+    return d;
+  }
+  function wanted() {
+    if (phase === 'playing') return global && global.tl <= global.fin ? 'final' : 'match';
+    if (phase === 'ended') return endDone ? 'menu' : 'end';
+    return 'menu';
+  }
+  function fadeTo(d, vol, secs) {
+    const t = ac.currentTime;
+    d.g.gain.cancelScheduledValues(t); d.g.gain.setValueAtTime(d.g.gain.value, t);
+    d.g.gain.linearRampToValueAtTime(vol, t + secs);
+  }
+  function switchTo(track) {
+    curTrack = track;
+    const fade = track === 'final' ? 0.8 : 1.6;
+    if (curDeck >= 0) {
+      const old = decks[curDeck];
+      fadeTo(old, 0, fade);
+      setTimeout(() => { if (decks[curDeck] !== old) old.a.pause(); }, fade * 1000 + 100);
+    }
+    if (!track || missing.has(track)) { curDeck = -1; return; }
+    curDeck = curDeck === 0 ? 1 : 0;
+    const d = decks[curDeck];
+    d.track = track; d.a.loop = track !== 'end'; d.a.src = TRACKS[track];
+    d.g.gain.value = 0; d.a.play().catch(() => {});
+    fadeTo(d, 1, fade);
+  }
+  function update() {
+    if (!ac || !unlocked) return;
+    if (phase !== 'ended') endDone = false;
+    const want = level === 0 && document.visibilityState === 'visible' ? wanted() : null;
+    if (want !== curTrack) switchTo(want);
+  }
+  // first touch / click / key unlocks audio (browsers block sound until then)
+  function unlock() {
+    init();
+    if (!ac) return;
+    if (ac.state !== 'running') ac.resume().catch(() => {});
+    if (!decks.length) { const s = silentUrl(); decks = [makeDeck(s), makeDeck(s)]; }
+    if (!unlocked) { unlocked = true; curTrack = undefined; update(); }
+    else if (curDeck >= 0 && decks[curDeck].a.paused && level === 0) decks[curDeck].a.play().catch(() => {});
+  }
+  for (const ev of ['pointerdown', 'touchend', 'keydown']) document.addEventListener(ev, unlock, true);
+  document.addEventListener('visibilitychange', () => {
+    if (!ac) return;
+    if (document.visibilityState === 'hidden') { for (const d of decks) d.a.pause(); curTrack = null; ac.suspend().catch(() => {}); }
+    else ac.resume().catch(() => {});
+  });
+  function cycle() {
+    level = (level + 1) % 3;
+    try { localStorage.setItem('aa_sound', String(level)); } catch (_) {}
+    applyLevel(); update(); return level;
+  }
+  return { play, update, cycle, get level() { return level; } };
+})();
+function updateMuteBtn() {
+  const b = $('muteBtn'), lv = SND.level;
+  b.innerHTML = lv === 0 ? '&#x1F50A;' : lv === 1 ? '&#x1F509;<small>SFX</small>' : '&#x1F507;';
+  b.setAttribute('aria-label', ['Sound: all on', 'Sound: music off', 'Sound: all off'][lv]);
+}
+
 // ---------- Networking ----------
+// Session kept for 30 s so a dropped phone (lock screen, app switch, bad signal) can rejoin its own ship
+const REJOIN_MS = 30000;
+let droppedAt = 0, lastMsgAt = 0;
+function getSess() {
+  try { const o = JSON.parse(localStorage.getItem('aa_sess') || 'null'); return o && Date.now() - o.at < REJOIN_MS ? o : null; } catch (_) { return null; }
+}
+function saveSess(tok) {
+  try {
+    const o = tok ? { code: lobbyCode, tok, at: Date.now() } : getSess();
+    if (o && lobbyCode) { o.code = lobbyCode; o.at = Date.now(); localStorage.setItem('aa_sess', JSON.stringify(o)); }
+  } catch (_) {}
+}
+function clearSess() { try { localStorage.removeItem('aa_sess'); } catch (_) {} }
+function showReconn(on) {
+  $('reconn').classList.toggle('hidden', !on);
+  if (on) $('reconnT').textContent = `Your ship is waiting with shields up · ${Math.max(0, Math.ceil((REJOIN_MS - (Date.now() - droppedAt)) / 1000))}s`;
+}
+function giveUp(msg) { droppedAt = 0; showReconn(false); clearSess(); showMenu(msg); }
 function connect() {
   setMenuStatus(everConnected ? 'Reconnecting…' : 'Connecting… (a sleeping server can take about a minute to wake up)');
   try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host); }
   catch (e) { setTimeout(connect, 3000); return; }
-  ws.onopen = () => { connected = true; everConnected = true; setMenuStatus(''); updateButtons(); };
-  ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (_) { return; } onMsg(m); };
+  ws.onopen = () => {
+    connected = true; everConnected = true; lastMsgAt = Date.now(); setMenuStatus(''); updateButtons();
+    const sess = getSess();
+    if (sess) { setMenuStatus('Rejoining your match…'); sendMsg({ t: 'resume', code: sess.code, tok: sess.tok }); }
+    else if (phase !== 'menu') giveUp('Lost connection to the lobby.');
+  };
+  ws.onmessage = e => { lastMsgAt = Date.now(); let m; try { m = JSON.parse(e.data); } catch (_) { return; } onMsg(m); };
   ws.onclose = () => {
     const was = connected;
     connected = false; updateButtons();
-    if (phase !== 'menu') showMenu('Lost connection to the lobby.');
-    setTimeout(connect, was ? 500 : 3000);
+    if (phase !== 'menu') {
+      if (!droppedAt) droppedAt = Date.now();
+      if (Date.now() - droppedAt > REJOIN_MS) giveUp('Lost connection to the lobby.');
+      else showReconn(true);
+    }
+    setTimeout(connect, was || droppedAt ? 500 : 3000);
   };
   ws.onerror = () => {};
 }
 function sendMsg(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
-setInterval(() => { if (connected) sendMsg({ t: 'p', c: performance.now() }); }, 2000);
+setInterval(() => {
+  if (connected) sendMsg({ t: 'p', c: performance.now() });
+  if (connected && phase !== 'menu') saveSess();
+  if (droppedAt) { if (Date.now() - droppedAt > REJOIN_MS) giveUp('Lost connection to the lobby.'); else showReconn(true); }
+}, 1000);
+// Phones freeze the page in the background; a socket that went quiet is replaced right away on return
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && ws && connected && Date.now() - lastMsgAt > 3000) { try { ws.close(); } catch (_) {} }
+});
 
 function onMsg(m) {
   switch (m.t) {
-    case 'welcome': myId = m.id; lobbyCode = m.code; break;
+    case 'welcome':
+      myId = m.id; lobbyCode = m.code; saveSess(m.tok);
+      if (m.resumed) { droppedAt = 0; showReconn(false); me = null; pending = []; snaps = []; setMenuStatus(''); }
+      break;
+    case 'resumeFail':
+      clearSess();
+      if (phase !== 'menu') giveUp('Could not rejoin: the match moved on without you.'); else setMenuStatus('');
+      break;
     case 'lobby':
       hostId = m.hostId; lobbyCode = m.code; mode = m.mode;
       players = new Map(m.players.map(p => [p.id, p]));
@@ -560,11 +796,20 @@ function onSnapshot(m) {
   bases = m.bs; loot = m.lt; pickups = m.pk || [];
   meteors = (m.mt || []).map(a => ({ x: a[0], y: a[1], t: a[2] / 10, at: now }));
   const wasAlive = info && info.al;
+  const prevInfo = info;
   info = m.me;
+  if (prevInfo && phase === 'playing') {
+    if (info.al && !prevInfo.al) SND.play('respawn');
+    if (info.lk && info.lk !== prevInfo.lk) SND.play('lock');
+    if (info.bt > 0 && !(prevInfo.bt > 0)) SND.play('boost');
+    if (info.dc < prevInfo.dc && info.al) SND.play('decoy');
+    if (info.c < prevInfo.c - 0.5 && info.al) SND.play('cash');
+  }
   if (info.al) {
     const hp = info.h + info.s;
     if (prevHp >= 0 && hp < prevHp - 0.5) {
       const d = prevHp - hp;
+      SND.play('hurt', Math.min(1.2, 0.5 + d / 30));
       addShake(Math.min(7, 2 + d / 6));
       hurt = Math.min(0.55, hurt + 0.12 + d / 60);
     }
@@ -597,14 +842,17 @@ function onSnapshot(m) {
   else { offset.x -= dx; offset.y -= dy; mePrev.x += dx; mePrev.y += dy; }
 }
 
+let finalPlayed = false;
 function onGlobal(g) {
+  if (g.tl <= g.fin && g.tl > 0 && !finalPlayed && global) SND.play('final');
+  finalPlayed = g.tl <= g.fin;
   global = g;
   for (const e of g.ev) {
     const type = EVENT_TYPES[e[1]], key = e[0] + ':' + e[6];
     if (seenEvents.has(key)) continue;
     seenEvents.add(key);
     const txt = EVENT_TEXT[type][e[6] ? 0 : 1];
-    if (txt) toast(txt);
+    if (txt) { toast(txt); SND.play('alarm'); }
   }
 }
 function leaderId() {
@@ -617,9 +865,10 @@ function pname(id) { const p = players.get(id); return p ? p.name : '?'; }
 function pcolor(id) { const p = players.get(id); return p ? p.color : '#ffffff'; }
 function onFx(f) {
   const [type] = f;
-  if (type === 'x' && f[5]) { shipExplosion(f[1], f[2], f[5]); return; }
+  if (type === 'x' && f[5]) { shipExplosion(f[1], f[2], f[5]); SND.play('boom', f[5] === myId ? 1.2 : 1, f[1], f[2]); return; }
   if (type === 'x') {
     const [, x, y, size, ti] = f;
+    SND.play(size >= 3 ? 'rockBig' : 'rock', 1, x, y);
     const color = ti >= 0 ? ORE_COLORS[ti].spec : null;
     const n = size >= 5 ? 70 : size >= 3 ? 40 : 14;
     for (let i = 0; i < n; i++) {
@@ -630,26 +879,30 @@ function onFx(f) {
     if (size >= 3) addParticle(x, y, 0, 0, 0.35, 'flash', size * 22);
   } else if (type === 'h') {
     const [, x, y, k] = f;
+    SND.play('hit', 0.8, x, y);
     const c = k === 3 ? '#7df9ff' : k === 4 ? '#ff4d4d' : k === 7 ? '#ffffff' : '#fff3c4';
     for (let i = 0; i < 6; i++) { const a = Math.random() * Math.PI * 2, s = 60 + Math.random() * 120; addParticle(x, y, Math.cos(a) * s, Math.sin(a) * s, 0.25, c, 2); }
   } else if (type === 'd') {
     const [, x, y, pts, pid] = f;
-    if (pid === myId) floaters.push({ x, y, text: `+${pts.toLocaleString()}`, life: 1.6, max: 1.6, color: '#ffd166', size: 18 });
+    if (pid === myId) { floaters.push({ x, y, text: `+${pts.toLocaleString()}`, life: 1.6, max: 1.6, color: '#ffd166', size: 18 }); SND.play('coin'); }
   } else if (type === 'k') {
     killfeed.push({ k: f[1], v: f[2], t: performance.now() });
     if (killfeed.length > 4) killfeed.shift();
   } else if (type === 'w') {
+    SND.play('warp', 1, f[1], f[2]);
     for (let i = 0; i < 20; i++) { const a = Math.random() * Math.PI * 2, s = 80 + Math.random() * 120; addParticle(f[1], f[2], Math.cos(a) * s, Math.sin(a) * s, 0.5, '#c77dff', 2); }
   } else if (type === 'm') {
-    toast(f[1]);
+    toast(f[1]); SND.play('blip');
   } else if (type === 'sn') {
     shots.push({ x1: f[1], y1: f[2], x2: f[3], y2: f[4], color: pcolor(f[5]), life: 0.4, max: 0.4 });
     addParticle(f[1], f[2], 0, 0, 0.15, 'flash', 14);
+    SND.play('sniper', f[5] === myId ? 1 : 0.9, f[1], f[2]);
     if (f[5] === myId) addShake(3);
   } else if (type === 'hm') { // my shot landed
     if (f[1] !== myId) return;
     const [, , x, y, amt, hull] = f;
     hitMarks.push({ x, y, life: 0.22, hull });
+    SND.play('hm', 1, undefined, undefined, hull);
     const near = dmgNums.find(d => Math.hypot(d.x - x, d.y - y) < 70 && d.age < 0.45);
     if (near) { near.amt += amt; near.x = x; near.y = y; near.age = 0; near.life = 0.8; near.hull = near.hull || hull; }
     else dmgNums.push({ x, y, amt, life: 0.8, age: 0, hull, rise: 0 });
@@ -664,12 +917,15 @@ function onFx(f) {
       banner(multiTxt || streakTxt, leader ? 'LEADER DOWN' : 'ELIMINATED',
         `${pname(vid)} · +$${cash}${stolen ? ` · +${stolen.toLocaleString()} pts` : ''}`);
       addShake(5);
+      SND.play('kill', 1, undefined, undefined, multi);
+      setTimeout(() => SND.play('cash', 0.8), 260);
     }
-    if (vid === myId) lostPts = stolen;
+    if (vid === myId) { lostPts = stolen; SND.play('death'); }
   } else if (type === 'ch') { // chain lightning path
     const pts = [];
     for (let i = 2; i + 1 < f.length; i += 2) pts.push([f[i], f[i + 1]]);
     arcs.push({ pts, color: pcolor(f[1]), life: 0.28, max: 0.28 });
+    if (pts.length) SND.play('chain', 1, pts[0][0], pts[0][1]);
     for (let i = 1; i < pts.length; i++) for (let j = 0; j < 5; j++) {
       const a = Math.random() * Math.PI * 2, sp = 50 + Math.random() * 100;
       addParticle(pts[i][0], pts[i][1], Math.cos(a) * sp, Math.sin(a) * sp, 0.3, '#bfe9ff', 2);
@@ -678,6 +934,7 @@ function onFx(f) {
   } else if (type === 'gx') { // gravity well detonation
     const [, x, y, owner] = f;
     rings.push({ x, y, r0: 20, r1: 200, life: 0.5, max: 0.5, color: '#c77dff', w: 8 });
+    SND.play('gblast', 1, x, y);
     rings.push({ x, y, r0: 40, r1: 200, life: 0.4, max: 0.4, color: '#ffffff', w: 3 });
     rings.push({ x, y, r0: 240, r1: 10, life: 0.3, max: 0.3, color: '#7df9ff', w: 3 });
     addParticle(x, y, 0, 0, 0.35, 'flash', 70);
@@ -687,6 +944,7 @@ function onFx(f) {
   } else if (type === 'mi') { // meteor impact
     const [, x, y] = f;
     rings.push({ x, y, r0: 10, r1: 110, life: 0.45, max: 0.45, color: '#ff9f43', w: 6 });
+    SND.play('meteor', 1, x, y);
     addParticle(x, y, 0, 0, 0.25, 'flash', 34);
     for (let i = 0; i < 26; i++) { const a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 240; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.6, Math.random() < 0.5 ? '#ff9f43' : '#ffd166', 3); }
     for (let i = 0; i < 6; i++) { const a = Math.random() * Math.PI * 2, sp = 100 + Math.random() * 160; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.9, '#7a5a40', 5, { shard: true, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12 }); }
@@ -694,9 +952,10 @@ function onFx(f) {
   } else if (type === 'dp') { // holo decoy pops
     const [, x, y, owner] = f;
     rings.push({ x, y, r0: 5, r1: 60, life: 0.35, max: 0.35, color: '#7df9ff', w: 3 });
+    SND.play('pop', 1, x, y);
     for (let i = 0; i < 18; i++) { const a = Math.random() * Math.PI * 2, sp = 50 + Math.random() * 150; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.5, i % 2 ? '#7df9ff' : pcolor(owner), 2); }
   } else if (type === 'pk') { // you picked up a decoy charge
-    if (f[1] === myId) toast('Holo Decoy +1');
+    if (f[1] === myId) { toast('Holo Decoy +1'); SND.play('pickup'); }
   } else if (type === 'fl') { // core solar flare
     rings.push({ x: 0, y: 0, r0: 40, r1: CORE_R, life: 0.6, max: 0.6, color: '#ff8a3d', w: 18 });
     if (Math.hypot(cam.x, cam.y) < CORE_R + 300) addShake(8);
@@ -946,6 +1205,7 @@ function renderLobby() {
     if (p.bot) tags.push(['Easy', 'Normal', 'Hard'][p.diff] + ' bot');
     if (p.id === hostId) tags.push('host');
     if (p.id === myId) tags.push('you');
+    if (p.away) tags.push('reconnecting…');
     li.append(dot, el('span', '', p.name), el('span', 'tag', tags.join(' · ')));
     if (isHost && p.bot) {
       const x = el('button', 'x', '×');
@@ -1075,9 +1335,9 @@ for (const b of $('diffSeg').querySelectorAll('button')) {
 }
 $('addBotBtn').onclick = () => sendMsg({ t: 'addbot', d: botDiff });
 $('startBtn').onclick = () => { goFullscreen(); sendMsg({ t: 'start' }); };
-$('leaveBtn').onclick = () => { sendMsg({ t: 'leave' }); showMenu(''); };
-$('endLeaveBtn').onclick = () => { sendMsg({ t: 'leave' }); showMenu(''); };
-$('quitBtn').onclick = () => { sendMsg({ t: 'leave' }); showMenu(''); };
+$('leaveBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
+$('endLeaveBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
+$('quitBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
 $('againBtn').onclick = () => sendMsg({ t: 'again' });
 $('shareBtn').onclick = () => {
   const url = `${location.origin}/?code=${lobbyCode}`;
@@ -1089,6 +1349,12 @@ $('swapBtn').addEventListener('pointerdown', e => { e.preventDefault(); sendMsg(
 $('lbBtn').onclick = () => { boardOpen = !boardOpen; };
 $('decoyBtn').addEventListener('pointerdown', e => { e.preventDefault(); sendMsg({ t: 'dc' }); });
 $('boardClose').onclick = () => { boardOpen = false; };
+$('muteBtn').onclick = () => {
+  const lv = SND.cycle(); updateMuteBtn();
+  if (phase === 'playing') toast(['Sound on', 'Music off', 'All sound off'][lv]);
+};
+updateMuteBtn();
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('button') && e.target.id !== 'muteBtn') SND.play('click'); });
 $('shopClose').onclick = () => { shopDismissed = true; };
 $('shopBtn').onclick = () => { shopDismissed = false; shopForced = true; shopKey = ''; };
 $('tabUp').onclick = () => { shopTab = 'up'; shopKey = ''; };
@@ -1487,7 +1753,7 @@ function drawShip(s, isMe) {
     const ty = sy - 26 * k - 8;
     ctx.font = '700 12px system-ui, sans-serif'; ctx.textAlign = 'center';
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.85)'; ctx.lineJoin = 'round';
-    const label = myDecoy ? 'DECOY' : (pid === leaderId() ? '\u265B ' : '') + (p ? p.name : '?');
+    const label = myDecoy ? 'DECOY' : (pid === leaderId() ? '\u265B ' : '') + (p ? p.name : '?') + (s.flags & 64 ? ' · reconnecting' : '');
     ctx.strokeText(label, sx, ty); ctx.fillStyle = color; ctx.fillText(label, sx, ty);
     if (s.hull < 100 || s.shield < 100) {
       const w = 34, x0 = sx - w / 2, y0 = ty + 4;
@@ -1653,6 +1919,8 @@ function drawProjectiles(ip) {
       pjSeen.add(id);
       if (pjSeen.size > 600) pjSeen.delete(pjSeen.values().next().value);
       if (kind !== 4) addParticle(b[2], b[3], 0, 0, 0.1, 'flash', kind === 3 ? 12 : 6);
+      const sn = ['pulse', 'scatter', 'missile', 'ion', 'turret', 'gravity', 'drone'][kind];
+      if (sn) SND.play(sn, b[4] === myId ? 1 : 0.7, b[2], b[3]);
     }
     if (!onScreen(x, y, 30)) continue;
     const sx = SX(x), sy = SY(y), color = kind === 3 ? '#7df9ff' : kind === 4 ? '#ff4d4d' : pcolor(b[4]);
@@ -2073,9 +2341,19 @@ function drawStickGhosts() {
 
 // ---------- Main loop ----------
 let last = performance.now(), acc = 0, idleT = 0;
+let lowBeepAt = 0;
+function loopSounds(list) {
+  for (const s of list) {
+    if (!(s.flags & 1)) continue;
+    if (s.beam > 0 && s.w === 1) SND.play('laser', s.id === myId ? 1 : 0.7, s.x, s.y);
+    if (s.mine && s.id === myId) SND.play('mine');
+  }
+  if (info && info.al && info.mh && info.h / info.mh < 0.3 && time - lowBeepAt > 0.9) { lowBeepAt = time; SND.play('lowhp'); }
+}
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now; time += dt;
+  SND.update();
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   scale = Math.min(W, H) / 600;
 
@@ -2106,6 +2384,7 @@ function frame(now) {
     }
     const others = list.filter(s => s.id !== myId);
     const all = renderMe ? others.concat([renderMe]) : others;
+    loopSounds(all);
     shake *= Math.pow(0.004, dt); if (shake < 0.2) shake = 0;
     const shX = (Math.random() * 2 - 1) * shake / scale, shY = (Math.random() * 2 - 1) * shake / scale;
     cam.x += shX; cam.y += shY;
