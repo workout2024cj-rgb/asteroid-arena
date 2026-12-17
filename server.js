@@ -19,7 +19,8 @@ const RESPAWN_S = 5;
 const SPAWN_PROT_S = 3;
 const LOOT_CLAIM_S = 5;     // killer's private pickup window
 const LOOT_LIFE_S = 45;
-const SHIELD_DELAY_S = 3;
+const SHIELD_DELAY_S = 4;
+const KILL_BOUNTY = 75;     // cash for every kill (cash only, not points)
 const VIEW_R = 1400;        // bullets/loot are only sent to phones within this range
 const SIM_SPEED = Number(process.env.SIM_SPEED) || 1; // testing only: runs the game faster
 
@@ -36,14 +37,14 @@ const UPGRADES = ['cargo', 'mining', 'engines', 'shields', 'hull', 'dmg', 'sys']
 const UPGRADE_COST = [150, 300, 550, 900, 1400];
 const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'bolt', 'sniper', 'drones'];
 const WEAPONS = {
-  pulse:    { price: 0,   cd: 0.22, dmg: 8,   speed: 950,  range: 750 },
-  laser:    { price: 400, dps: 30, range: 300 },
-  scatter:  { price: 450, cd: 0.7,  dmg: 5.5, speed: 800,  range: 380, pellets: 6, spread: 0.35 },
-  missiles: { price: 600, cd: 1.6,  dmg: 11,  speed: 520,  range: 1300, count: 3, turn: 3.2 },
-  ion:      { price: 800, cd: 2.2,  dmg: 10,  speed: 1100, range: 900, disable: 2 },
-  bolt:     { price: 350, cd: 0.11, dmg: 4.5, speed: 1500, range: 800 },             // Rapid Laser
-  sniper:   { price: 750, charge: 0.9, cd: 1.6, dmg: 48, range: 1200 },             // Sniper Beam
-  drones:   { price: 700, cd: 0.55, dmg: 4,   speed: 1100, range: 450, focusRange: 650, orbit: 46 },
+  pulse:    { price: 0,   cd: 0.2,  dmg: 13,  speed: 1150, range: 780 },
+  laser:    { price: 400, dps: 65, range: 320 },
+  scatter:  { price: 450, cd: 0.65, dmg: 9,   speed: 850,  range: 400, pellets: 6, spread: 0.32 },
+  missiles: { price: 600, cd: 1.4,  dmg: 18,  speed: 600,  range: 1300, count: 3, turn: 3.6 },
+  ion:      { price: 800, cd: 2.0,  dmg: 22,  speed: 1200, range: 900, disable: 2 },
+  bolt:     { price: 350, cd: 0.1,  dmg: 7,   speed: 1600, range: 820 },             // Rapid Laser
+  sniper:   { price: 750, charge: 0.8, cd: 1.4, dmg: 80, range: 1200 },             // Sniper Beam
+  drones:   { price: 700, cd: 0.5,  dmg: 7,   speed: 1200, range: 480, focusRange: 650, orbit: 46 },
 };
 const MISSILE_LOCK_RANGE = 1000;
 const TURRET = { dmg: 30, speed: 520, cdSolo: 1.2, cdTeam: 0.6, warnS: 3 };
@@ -285,11 +286,11 @@ function applyStats(p, full) {
   p.mineRange = 180 * (1 + 0.1 * u.mining);
   p.spd = 340 * (1 + 0.08 * u.engines);
   p.acc = 700 * (1 + 0.12 * u.engines);
-  const ms = 60 * (1 + 0.15 * u.shields), mh = 100 * (1 + 0.12 * u.hull);
+  const ms = 40 * (1 + 0.15 * u.shields), mh = 75 * (1 + 0.12 * u.hull);
   if (full) { p.shield = ms; p.hull = mh; }
   else { p.shield += ms - p.maxShield; p.hull += mh - p.maxHull; }
   p.maxShield = ms; p.maxHull = mh;
-  p.shRegen = 20 * (1 + 0.1 * u.shields);
+  p.shRegen = 14 * (1 + 0.1 * u.shields);
   p.dmgMul = 1 + 0.12 * u.dmg;
   p.cdMul = Math.pow(0.9, u.sys);
   p.pspdMul = 1 + 0.1 * u.sys;
@@ -498,6 +499,8 @@ function killPlayer(l, v, k) {
   l.fx.push(['k', k ? k.id : 0, v.id]);
   if (k) {
     k.kills++;
+    k.cash += KILL_BOUNTY;
+    l.fx.push(['d', Math.round(v.x), Math.round(v.y), 0, k.id, KILL_BOUNTY]);
     const log = (v.grief.get(k.id) || []).filter(t => l.t - t < 120);
     log.push(l.t);
     if (log.length >= 3) { v.griefProt = true; v.grief.set(k.id, []); } else v.grief.set(k.id, log);
@@ -545,7 +548,7 @@ function castRay(l, p, dx, dy, range) {
   }
   for (const q of l.players.values()) {
     if (!enemyOf(p.team, q) || q.prot > 0) continue;
-    const t = rayCircle(p.x, p.y, dx, dy, best, q.x, q.y, SHIP_R * 1.2);
+    const t = rayCircle(p.x, p.y, dx, dy, best, q.x, q.y, SHIP_R * 1.5);
     if (t < best) { best = t; hit = q; }
   }
   if (l.freighter) {
@@ -663,7 +666,7 @@ function updateProjectiles(l) {
     for (const q of l.players.values()) {
       if (!enemyOf(b.team, q) || q.prot > 0) continue;
       if (Math.abs(q.x - b.x) > len + 40 || Math.abs(q.y - b.y) > len + 40) continue;
-      const t = rayCircle(b.x, b.y, dx, dy, best, q.x, q.y, SHIP_R * 1.1 + b.r);
+      const t = rayCircle(b.x, b.y, dx, dy, best, q.x, q.y, SHIP_R * 1.5 + b.r);
       if (t < best) { best = t; hit = q; }
     }
     if (l.freighter && b.team !== 'npc') {

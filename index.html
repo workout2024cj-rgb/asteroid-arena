@@ -465,8 +465,9 @@ function onFx(f) {
     const c = k === 3 ? '#7df9ff' : k === 4 ? '#ff4d4d' : k === 6 ? '#ffffff' : '#fff3c4';
     for (let i = 0; i < 6; i++) { const a = Math.random() * Math.PI * 2, s = 60 + Math.random() * 120; addParticle(x, y, Math.cos(a) * s, Math.sin(a) * s, 0.25, c, 2); }
   } else if (type === 'd') {
-    const [, x, y, pts, pid] = f;
-    if (pid === myId) floaters.push({ x, y, text: `+${pts.toLocaleString()}`, life: 1.6, max: 1.6, color: '#ffd166', size: 18 });
+    const [, x, y, pts, pid, bounty] = f;
+    if (pid === myId && bounty) floaters.push({ x, y, text: `KILL +$${bounty}`, life: 1.8, max: 1.8, color: '#ff6b6b', size: 18 });
+    else if (pid === myId) floaters.push({ x, y, text: `+${pts.toLocaleString()}`, life: 1.6, max: 1.6, color: '#ffd166', size: 18 });
   } else if (type === 'k') {
     killfeed.push({ k: f[1], v: f[2], t: performance.now() });
     if (killfeed.length > 4) killfeed.shift();
