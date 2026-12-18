@@ -58,7 +58,8 @@ const WEAPONS = {
   laser:    { price: 1400, dps: 80, range: 400, cold: 0.6, hot: 3.0, heatUp: 1.2, coolDown: 1.6 },
   missiles: { price: 1800, cd: 1.3,  dmg: 20,  speed: 650,  range: 1300, count: 3, turn: 3.8 },
   drones:   { price: 2000, cd: 0.45, dmg: 9,   speed: 1250, range: 500, focusRange: 680, orbit: 46 },
-  chain:    { price: 2200, cd: 0.75, dmg: 22,  range: 450, jump: 250, jumps: 3, falloff: 0.75 },  // Chain Lightning
+  // Chain Lightning: lock cone = coneBase + coneGrow x distance on each side of your aim; asteroids/walls block the lock
+  chain:    { price: 2200, cd: 0.75, dmg: 22,  range: 450, jump: 250, jumps: 3, falloff: 0.75, coneBase: 40, coneGrow: 0.12 },
   // Gravity Well: big pull, a ring of orbiting debris that grinds anyone caught in it, then a huge blast
   gravity:  { price: 2400, cd: 2.8,  dmg: 38,  speed: 520,  range: 1150, pull: 340, pullForce: 1300, blast: 180, debrisR: 110, debrisDps: 18 },
   sniper:   { price: 2600, charge: 0.75, cd: 1.3, dmg: 85, range: 1200 },                       // Sniper Beam
@@ -792,14 +793,29 @@ function dronePos(l, p, i, n) {
   return { x: p.x + Math.cos(a) * WEAPONS.drones.orbit, y: p.y + Math.sin(a) * WEAPONS.drones.orbit };
 }
 // The enemy closest to where this ship is aiming (used by missile lock and drone focus)
-function aimTarget(l, p, maxD) {
+// Is the straight line between two points free of walls and asteroids?
+function lineClear(l, x1, y1, x2, y2) {
+  const len = Math.hypot(x2 - x1, y2 - y1);
+  if (len < 1) return true;
+  const dx = (x2 - x1) / len, dy = (y2 - y1) / len, end = len - 20; // ignore the last bit (the target itself)
+  for (const wl of l.world.walls) if (rayWall(x1, y1, dx, dy, end, wl, 2) < end) return false;
+  for (const a of l.world.asteroids.values()) {
+    if (a.dead || Math.abs(a.x - (x1 + x2) / 2) > len / 2 + a.r || Math.abs(a.y - (y1 + y2) / 2) > len / 2 + a.r) continue;
+    if (rayCircle(x1, y1, dx, dy, end, a.x, a.y, astRadius(a)) < end) return false;
+  }
+  return true;
+}
+// opts: { base, grow } narrows the lock cone; { los: true } skips targets behind rocks/walls
+function aimTarget(l, p, maxD, opts) {
   const dx = Math.cos(p.aim), dy = Math.sin(p.aim);
+  const base = opts && opts.base !== undefined ? opts.base : 120, grow = opts && opts.grow !== undefined ? opts.grow : 0.35;
   let best = 0, bs = Infinity;
   const consider = (id, x, y) => {
     const rx = x - p.x, ry = y - p.y, fwd = rx * dx + ry * dy;
     if (fwd < 0 || fwd > maxD) return;
     const perp = Math.abs(rx * dy - ry * dx);
-    if (perp > 120 + fwd * 0.35) return;
+    if (perp > base + fwd * grow) return;
+    if (opts && opts.los && !lineClear(l, p.x, p.y, x, y)) return;
     const sc = perp + fwd * 0.08;
     if (sc < bs) { bs = sc; best = id; }
   };
@@ -909,9 +925,10 @@ function fireWeapons(l, p) {
 // Chain Lightning: zaps the enemy closest to your aim, then arcs to nearby enemies
 function chainLightning(l, p, sx, sy, dx, dy, w) {
   const pts = [Math.round(sx), Math.round(sy)];
-  const first = aimTarget(l, p, w.range);
-  if (!first) {
-    pts.push(Math.round(p.x + dx * w.range * 0.6), Math.round(p.y + dy * w.range * 0.6));
+  const first = aimTarget(l, p, w.range, { base: w.coneBase, grow: w.coneGrow, los: true });
+  if (!first) { // fizzle: the bolt stops at the first rock/wall in the way
+    const r = castRay(l, p, dx, dy, w.range * 0.6);
+    pts.push(Math.round(p.x + dx * r.dist), Math.round(p.y + dy * r.dist));
     l.fx.push(['ch', p.id, ...pts]);
     return;
   }
