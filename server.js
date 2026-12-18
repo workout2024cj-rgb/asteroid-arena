@@ -21,6 +21,16 @@ const LOOT_CLAIM_S = 5;     // killer's private pickup window
 const LOOT_LIFE_S = 45;
 const SHIELD_DELAY_S = 4;
 const KILL_BOUNTY = 75;     // cash for every kill (cash only, not points)
+// Comebacks
+const REVENGE_CASH = 250, REVENGE_STEAL = 0.5;          // killing whoever last killed you: +$250 and 50% more points stolen
+const UNDERDOG = [null, { dmg: 1.2, hull: 1.25 }, { dmg: 1.35, hull: 1.5 }]; // after 2 / 3+ deaths in a row without a kill
+// Leader bounty grows with the leader's lead over 2nd place
+function leaderBounty(l) {
+  const r = [...l.players.values()].sort((a, b) => b.score - a.score);
+  if (!r[0] || r[0].score <= 0) return 0;
+  const lead = r[0].score - (r[1] ? r[1].score : 0);
+  return Math.min(2500, Math.round((300 + lead * 0.12 + r[0].score * 0.02) / 25) * 25);
+}
 const VIEW_R = 1400;        // bullets/loot are only sent to phones within this range
 const SIM_SPEED = Number(process.env.SIM_SPEED) || 1; // testing only: runs the game faster
 
@@ -44,7 +54,8 @@ const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'sniper', 'd
 const WEAPONS = {
   pulse:    { price: 0,    cd: 0.18, dmg: 15,  speed: 1200, range: 800 },
   scatter:  { price: 1200, cd: 0.6,  dmg: 10,  speed: 880,  range: 420, pellets: 6, spread: 0.32 },
-  laser:    { price: 1400, dps: 80, range: 340 },
+  // Heat Laser: damage climbs the longer the beam stays on a target (heatUp s to max), cools off fast when it slips
+  laser:    { price: 1400, dps: 80, range: 400, cold: 0.6, hot: 3.0, heatUp: 1.2, coolDown: 1.6 },
   missiles: { price: 1800, cd: 1.3,  dmg: 20,  speed: 650,  range: 1300, count: 3, turn: 3.8 },
   drones:   { price: 2000, cd: 0.45, dmg: 9,   speed: 1250, range: 500, focusRange: 680, orbit: 46 },
   chain:    { price: 2200, cd: 0.75, dmg: 22,  range: 450, jump: 250, jumps: 3, falloff: 0.75 },  // Chain Lightning
@@ -406,7 +417,7 @@ function resetForMatch(p) {
   p.upg = { cargo: 0, mining: 0, engines: 0, shields: 0, hull: 0, dmg: 0, sys: 0 };
   p.cash = 0; p.score = 0; p.kills = 0; p.deaths = 0; p.mined = 0; p.stolen = 0;
   p.weapon = 'pulse'; p.slots = ['pulse', null]; p.active = 0; p.owned = new Set(['pulse']);
-  p.streak = 0; p.catchup = 1; p.decoys = 0;
+  p.streak = 0; p.catchup = 1; p.decoys = 0; p.dryDeaths = 0; p.underdog = 0; p.revengeOn = 0;
   p.charge = 0; p.lockId = 0; p.droneCd = []; fullDrones(p);
   p.cargo = { units: 0, value: 0, ti: 0 };
   p.maxShield = 0; p.maxHull = 0;
@@ -616,6 +627,7 @@ function damage(l, v, amt, att, opts = {}) {
     return;
   }
   if (!v.alive || v.prot > 0) return;
+  if (att && att.underdog && UNDERDOG[att.underdog]) amt *= UNDERDOG[att.underdog].dmg;
   if (opts.ion) { v.shield = Math.max(0, v.shield - opts.ion.drain); v.dis = Math.max(v.dis, opts.ion.dis); }
   let rest = amt;
   if (!opts.hullOnly && v.shield > 0) { const s = Math.min(v.shield, rest); v.shield -= s; rest -= s; }
@@ -647,6 +659,7 @@ function killPlayer(l, v, k) {
   if ((!k || k === v) && v.lastHitBy && l.t - v.lastHitAt < 4) k = l.players.get(v.lastHitBy) || null;
   if (k === v) k = null;
   v.alive = false; v.hull = 0; v.shield = 0; v.streak = 0;
+  if (k) { v.dryDeaths = (v.dryDeaths || 0) + 1; v.revengeOn = k.id; } // revenge target = who killed you last
   v.respawnAt = l.t + RESPAWN_S; v.deaths++;
   v.mineTarget = 0; v.beamLen = 0; v.dock = false;
   v.killerId = k ? k.id : 0;
@@ -663,10 +676,15 @@ function killPlayer(l, v, k) {
     const leader = rank === 0 && v.score > 0;
     const frac = n > 1 ? KILL_LOSS_TOP - (KILL_LOSS_TOP - KILL_LOSS_LAST) * rank / (n - 1) : KILL_LOSS_TOP;
     const killerLeads = ranked[0] === k && k.score > 0; // the leader steals half as much, to stop snowballing
-    const stolen = Math.round(v.score * frac * (killerLeads ? 0.5 : 1));
+    const revenge = k.revengeOn === v.id;
+    const bounty = leader ? leaderBounty(l) : 0; // read before points move
+    const stolen = Math.min(v.score, Math.round(v.score * frac * (killerLeads ? 0.5 : 1) * (revenge ? 1 + REVENGE_STEAL : 1)));
     v.score -= stolen; k.score += stolen;
-    const cash = leader ? Math.min(800, Math.round(250 + v.score * 0.04)) : KILL_BOUNTY;
+    const cash = (leader ? bounty : KILL_BOUNTY) + (revenge ? REVENGE_CASH : 0);
     k.cash += cash;
+    if (revenge) { k.revengeOn = 0; l.fx.push(['m', `REVENGE! ${k.name} got back at ${v.name} (+$${REVENGE_CASH})`]); }
+    if (k.underdog) l.fx.push(['m', `${k.name} is back in the fight!`]);
+    k.dryDeaths = 0; k.underdog = 0;
     l.fx.push(['kb', k.id, v.id, cash, stolen, leader ? 1 : 0, k.streak]);
     if (leader) l.fx.push(['m', `${k.name} took down the leader ${v.name}!`]);
     if (l.fdId === v.id) { k.cash += 200; l.fdId = 0; l.fx.push(['m', `${k.name} stopped the final delivery! +$200`]); }
@@ -682,6 +700,8 @@ function respawn(l, p) {
   p.prot = SPAWN_PROT_S * (p.griefProt ? 2 : 1); p.griefProt = false;
   p.killerId = 0; p.dis = 0; p.boostT = 0; p.queue = []; p.shieldDelay = 0; p.charge = 0; p.lockId = 0;
   p.lastHitBy = 0; fullDrones(p);
+  p.underdog = (p.dryDeaths || 0) >= 3 ? 2 : (p.dryDeaths || 0) >= 2 ? 1 : 0;
+  if (p.underdog) p.hull = p.maxHull * UNDERDOG[p.underdog].hull; // extra hull (over max) until it's shot off
 }
 function enemyOf(team, p) { return p.alive && p.team !== team; }
 // Everything that can be shot: living ships plus holo decoys
@@ -841,6 +861,7 @@ function fireWeapons(l, p) {
   const firing = am >= 0.7;
   if (p.weapon === 'drones') { if (firing && p.prot > 0) p.prot = 0; dronesTick(l, p, firing); return; }
   if (p.weapon === 'sniper' && !firing) p.charge = Math.max(0, p.charge - DT * 2);
+  if (p.weapon === 'laser' && !firing) p.charge = Math.max(0, p.charge - DT * WEAPONS.laser.coolDown);
   if (!firing) return;
   if (p.prot > 0) p.prot = 0;
   const w = WEAPONS[p.weapon], a = p.aim, dx = Math.cos(a), dy = Math.sin(a);
@@ -932,7 +953,12 @@ function laserTick(l, p, dx, dy, w) {
   const r = castRay(l, p, dx, dy, w.range);
   const best = r.dist, hit = r.hit;
   p.beamLen = Math.max(20, best);
-  const amt = w.dps * p.dmgMul * DT;
+  let onDrone = false;
+  dronesOnLine(l, p.team, p.x, p.y, dx, dy, best, 2, () => { onDrone = true; });
+  // heat builds while the beam is on something, cools when it slips off
+  if (hit || onDrone) p.charge = Math.min(1, p.charge + DT / w.heatUp);
+  else p.charge = Math.max(0, p.charge - DT * w.coolDown);
+  const amt = w.dps * (w.cold + (w.hot - w.cold) * p.charge * p.charge) * p.dmgMul * DT;
   dronesOnLine(l, p.team, p.x, p.y, dx, dy, best, 2, (q, i) => hurtDrone(l, q, i, amt, p));
   if (hit === 'f') damageFreighter(l, amt, p);
   else if (hit) damage(l, hit, amt, p);
@@ -1528,7 +1554,7 @@ function tickMatch(l) {
             l.fx.push(['d', Math.round(p.x), Math.round(p.y), Math.round(pts), p.id]);
             p.cargo = { units: 0, value: 0, ti: 0 };
           }
-          p.hull = Math.min(p.maxHull, p.hull + p.maxHull * 0.4 * DT);
+          if (p.hull < p.maxHull) p.hull = Math.min(p.maxHull, p.hull + p.maxHull * 0.4 * DT); // never trims underdog hull
         }
       } else if (d < b.r * 1.35 && p.prot <= 0) {
         const t = (b.intr.get(p.id) || 0) + DT;
@@ -1621,7 +1647,7 @@ function sendSnapshots(l) {
     const lb = [...l.players.values()].map(p => [p.id, Math.round(p.score), p.kills, p.deaths]);
     const ev = l.events.map(e => [e.id, EVENT_TYPES.indexOf(e.type), Math.round(e.x), Math.round(e.y), e.r,
       Math.max(0, Math.ceil((e.state === 'warn' ? e.startsAt : e.endsAt) - l.t)), e.state === 'warn' ? 1 : 0]);
-    g = `,"g":${JSON.stringify({ tl: Math.max(0, Math.ceil(MATCH_SECONDS - l.t)), lb, ev, ts: l.mode === 'team' ? ts.map(Math.round) : 0, fin: FINAL_SECONDS, fd: l.fdId ? [l.fdId, l.fdVal] : 0 })}`;
+    g = `,"g":${JSON.stringify({ tl: Math.max(0, Math.ceil(MATCH_SECONDS - l.t)), lb, ev, ts: l.mode === 'team' ? ts.map(Math.round) : 0, fin: FINAL_SECONDS, fd: l.fdId ? [l.fdId, l.fdVal] : 0, bty: leaderBounty(l) })}`;
   }
   const common = `"st":${r2(l.t)},"mt":${JSON.stringify(mt)},"sh":${ships},"ad":${JSON.stringify(ad)},"bs":${bases},"fr":${fr},"fx":${JSON.stringify(l.fx)}${g}`;
   l.fx = [];
@@ -1649,6 +1675,7 @@ function sendSnapshots(l) {
       al: p.alive ? 1 : 0, rs: p.alive ? 0 : Math.max(0, Math.ceil(p.respawnAt - l.t)), k: p.killerId, dk: p.dock ? 1 : 0,
       own: [...p.owned].map(x => WEAPON_IDS.indexOf(x)), cm: r2(p.catchup), stk: p.streak, dc: p.decoys,
       w: WEAPON_IDS.indexOf(p.weapon), sl: p.slots.map(x => x ? WEAPON_IDS.indexOf(x) : -1), act: p.active, lk: p.lockId, u: UPGRADES.map(k => p.upg[k]), mr: Math.round(p.mineRange), tm: p.team,
+      rv: p.revengeOn || 0, ud: p.underdog || 0,
     };
     send(p.ws, `{"t":"s","a":${p.lastSeq},"me":${JSON.stringify(me)},"pj":${JSON.stringify(pj)},"lt":${JSON.stringify(lt)},"pk":${JSON.stringify(pk)},${common}}`);
   }
