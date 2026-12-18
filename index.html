@@ -366,7 +366,7 @@
 <div id="menu" class="screen">
   <div class="card">
     <h1>ASTEROID<br>ARENA</h1>
-    <div class="sub">Mine. Haul. Steal. 15 minutes.</div>
+    <div class="sub">Collect asteroids and bring them back to your base.<br><span style="color:var(--accent)">(And kill your friends in the process lol)</span></div>
     <input id="nameInput" maxlength="12" placeholder="Your name" autocomplete="off" spellcheck="false">
     <button id="createBtn" disabled>Create lobby</button>
     <div class="split"><button class="ghost" id="menuHowBtn">How to play</button><button class="ghost" id="practiceBtn" disabled>Practice vs bots</button></div>
@@ -608,19 +608,24 @@ function drawIcon(name, x, y, px, color) {
   ctx.fillStyle = color;
   rows.forEach((row, iy) => { for (let ix = 0; ix < row.length; ix++) if (row[ix] === '#') ctx.fillRect(x + ix * px, y + iy * px, px, px); });
 }
-// Ship sprite (points right). B body, D dark body, H highlight, g/G metal, C cockpit, W glint, E engine
+// Ship sprite (points right): heavy gunship, gunmetal hull with the player's color on the core, stripes and engines.
+// K dark metal, M metal, L light metal, A player color, a dark player color, C cockpit, W glint, E engine glow
 const SHIP_ART = [
-  '..gg.........',
-  '.gBBD........',
-  '.gDBBD.......',
-  '..gDBBBHH....',
-  'EggDBBBBBHH..',
-  'EgDBBBCCWBBHH',
-  'EggDBBBBBHH..',
-  '..gDBBBHH....',
-  '.gDBBD.......',
-  '.gBBD........',
-  '..gg.........',
+  '...KKK...........',
+  '..KMLMK..........',
+  '.KMMAMMKKKKKKK...',
+  'EKMMAMMLLLLLLLK..',
+  '.KMMMMMKKKKKKK...',
+  '..KMMMMLLLK......',
+  'EKMMaAAAMLLLLK...',
+  'EKMaAAACCWLLLLLK.',
+  'EKMMaAAAMLLLLK...',
+  '..KMMMMLLLK......',
+  '.KMMMMMKKKKKKK...',
+  'EKMMAMMLLLLLLLK..',
+  '.KMMAMMKKKKKKK...',
+  '..KMLMK..........',
+  '...KKK...........',
 ];
 const shipSprites = new Map();
 function mixHex(hex, to, k) {
@@ -633,7 +638,7 @@ function shipSprite(color) {
   const h = SHIP_ART.length, w = SHIP_ART[0].length, c = document.createElement('canvas');
   c.width = w + 2; c.height = h + 2;
   const g = c.getContext('2d');
-  const pal = { B: color, D: mixHex(color, '#0c0a26', 0.45), H: mixHex(color, '#ffffff', 0.5), g: '#4a4f86', G: '#8a8fc8', C: '#0c0a26', W: '#c4fdff', E: '#ff9f43' };
+  const pal = { K: '#2a2850', M: '#545680', L: '#9699c8', A: color, a: mixHex(color, '#0c0a26', 0.45), C: '#0c0a26', W: '#c4fdff', E: mixHex(color, '#ffffff', 0.55) };
   const filled = (x, y) => y >= 0 && y < h && x >= 0 && x < w && SHIP_ART[y][x] !== '.';
   g.fillStyle = '#0c0a26'; // outline: any empty pixel touching the ship
   for (let y = -1; y <= h; y++) for (let x = -1; x <= w; x++) {
@@ -1992,7 +1997,8 @@ function drawShip(s, isMe) {
     const boost = s.flags & 4;
     const fl = (10 + Math.random() * 9) * Math.min(1, speed / 340) * (boost ? 2 : 1);
     ctx.fillStyle = boost ? 'rgba(125,249,255,0.95)' : 'rgba(255,190,100,0.9)';
-    ctx.beginPath(); ctx.moveTo(-8 * k, 5 * k); ctx.lineTo((-8 - fl) * k, 0); ctx.lineTo(-8 * k, -5 * k); ctx.closePath(); ctx.fill();
+    const bx = -9 * PIX; // flame comes out of the back of the sprite
+    ctx.beginPath(); ctx.moveTo(bx, 5 * PIX); ctx.lineTo(bx - fl * k * 1.4, 0); ctx.lineTo(bx, -5 * PIX); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
   glow(sx, sy, 22 * k + 6, color, 0.35);
@@ -2647,7 +2653,7 @@ function drawMenuShips(dt) {
     const c1 = MENU_COLORS[Math.floor(Math.random() * 6)];
     let c2 = MENU_COLORS[Math.floor(Math.random() * 6)]; if (c2 === c1) c2 = MENU_COLORS[(MENU_COLORS.indexOf(c1) + 2) % 6];
     menuShips.push({ x, y, vx, vy, c: c1, t: 0, wob: Math.random() * 6 });
-    menuShips.push({ x: x - Math.sign(vx) * 70, y: y + 10, vx, vy, c: c2, t: 0, wob: Math.random() * 6, chase: true, shot: 0.3 });
+    menuShips.push({ x: x - Math.sign(vx) * 90, y: y + 10, vx, vy, c: c2, t: 0, wob: Math.random() * 6, chase: true, shot: 0.3 });
   }
   for (let i = menuShips.length - 1; i >= 0; i--) {
     const m = menuShips[i];
