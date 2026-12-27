@@ -1,0 +1,92 @@
+# Asteroid Arena: team plan
+
+Status: **waiting for Christian's OK.** No teammates run and no dashboard is built until then.
+This file replaces the older team files (`.team/HOW_WE_WORK.md`, the owner list in `BACKLOG.md`). They stay as history.
+
+## What I found
+
+- **No split needed.** The game is already in 26 code files under `src/`. `npm run build` turns them into the single `index.html` and `server.js` that Render needs.
+- **It runs.** Checked today: it builds, 31 of 31 rule tests pass, and a real browser plays a match on phone size and PC size (60 fps on this machine, not a real phone).
+- **First tasks 1, 2 and 3 are already in the game, and on `main`** (the branch I take to be live). Their tests pass:
+  - Sniper: hold to charge about 1.3 s, let go to fire, full charge kills in one hit, a tap does nothing.
+  - Bubble shield: $400 in the shop or found on the map, hold 1, blocks one whole hit, even a full sniper shot.
+  - Boost: a full bar lasts about 1.6 s, refills when released, locks for a moment if you run it dry.
+- **Not live yet:** Christian's own words from last round (GET RECKT and friends, Tera's flirty lines, his bot names) and the bigger PC display are finished in `src/` but were never copied to the files Render serves.
+- **Found by reading, not yet confirmed in play:** in Teams mode a Blue win probably says "Red wins!".
+
+## File layout
+
+| Place | What it is |
+|---|---|
+| `src/shared/step.js` | Ship physics, one copy used by both the phone and the server |
+| `src/server/` | The server: network, lobbies, match loop, weapons, bots, events |
+| `src/client/` | The game in the browser: drawing, menus, controls, sound, words |
+| `scripts/`, `tests/` | Build, bot matches, load test, automatic checks |
+| `dist/` | The finished build. Only the Leader writes it, after a Judge PASS |
+| `index.html`, `server.js` in the main folder | What Render serves from the live branch. Changed only with Christian's OK |
+| `team/` | This plan, contracts, chat, dashboard. Never deployed |
+
+## Who owns what (one owner per file)
+
+| Agent | Files |
+|---|---|
+| **Leader** | `team/PLAN.md`, `team/tasks.json`, `team/dashboard/`, `team/say.js`, `team/status.js`, `scripts/build.js`, `package.json`, `CLAUDE.md`, `dist/`, the live files, all git and servers |
+| **Judge** | Nothing in the game. Reads changes, plays, says PASS or FAIL with reasons |
+| **UI** | `src/client/`: `index.html`, `styles.css`, `fonts.css`, `ui.js`, `render-hud.js`, `input.js`, `strings.js` |
+| **Gameplay** | `src/shared/step.js`; `src/server/`: `weapons.js`, `combat.js`, `config.js`, `bots.js`, `shop.js`, `director.js` (map events) |
+| **Server** | `src/server/`: `net.js`, `lobby.js`, `main.js`, `world.js`, `util.js`, `assets.js`; `src/client/net.js` |
+| **Art** | `src/client/`: `art.js`, `fx.js`, `render-world.js`, `audio.js`, `assets.js`, `state.js`, `main.js`; the 4 music files |
+| **Tester** | `tests/`, `scripts/` except `build.js`, `team/BUGS.md` |
+
+**Shared files, where people are most likely to collide**
+
+| File | Owner | Others ask for |
+|---|---|---|
+| `src/client/strings.js` (every word in the game) | UI | New text |
+| `src/server/config.js` (prices, damage, timings) | Gameplay | Changed numbers |
+| `src/client/state.js` (shared data in the browser) | Art | New shared values |
+| `src/client/net.js` and `src/server/net.js` (messages between phone and server) | Server | New messages |
+| `team/CONTRACTS.md` | Leader writes down what two owners agree | |
+
+## Tasks
+
+### First round
+
+| # | Task | Owner | Depends on | Done when |
+|---|---|---|---|---|
+| 1 | **Sniper charge**: check it against Christian's description on a phone screen, fix what is off | Gameplay | | Judge has seen a tap, a half charge and a full charge in play. Damage grows with charge, a full charge kills a maxed ship, the target sees the aim line |
+| 2 | **Bubble shield**: same check | Gameplay | 1 | Judge has bought one and picked one up on the map, it blocked a full sniper shot, and a second one could not be held |
+| 3 | **Boost bar**: same check | Gameplay | 2 | Judge has seen it drain, run dry, lock and refill, and the phone ship does not jump around at 120 ms lag |
+| 4 | **Full phone playtest**: menu to rematch, all three modes, landscape touch | Tester | | `team/BUGS.md` lists the 10 biggest problems, each with steps and a picture |
+
+UI, Server and Art fix whatever tasks 1 to 4 turn up in their files. If nothing does, they stay idle rather than invent work.
+Then I **stop** and give Christian a short summary and how to try it.
+
+### Waiting for Christian's OK, not started
+
+| # | Task | Notes |
+|---|---|---|
+| 5 | **Party Mode**: a PC on the TV shows the match like a live sports broadcast | Full design in `.team/PARTY_MODE.md`: join by QR code, automatic camera, instant replays, leaderboard, Tera as commentator, awards, automatic rematch. All new code |
+| 6 | Fix the 10 problems from the playtest | |
+| 7 | Put Christian's finished words and the PC display live | Needs his OK to deploy |
+
+## Rules
+
+1. Edit only files you own. Need something elsewhere? Message the owner with exactly what you need.
+2. Shared files have one owner, named above. Nobody else touches them.
+3. When two agents' code must connect, agree names and data format in `team/CONTRACTS.md` before coding.
+4. One task at a time per agent. Don't start a task that depends on unfinished work.
+5. Only the Leader runs git. Work stays on `team-work`. No push to `main` and no deploy without Christian's OK.
+6. Only the Leader starts or stops servers. Others use the running ones. The automatic tests start and stop their own short-lived server; that is allowed for Judge and Tester.
+7. Done means the Judge said PASS. FAIL goes back to the owner. After 3 FAILs the Leader decides or asks Christian.
+
+**Chat:** post with `team/say.js` when you start, finish, get stuck, disagree or message a teammate. Short, plain English, only real work. Update `team/status.js` when your task, file or status changes.
+
+## How a task moves
+
+To do -> In progress -> With Judge -> Done. The owner messages the Judge, the Judge plays it and reads the change, then answers PASS or FAIL. On PASS the Leader commits it.
+
+## Dashboard
+
+As ordered: `team/dashboard/`, port 4000, 127.0.0.1 only, with group chat, pixel office and task board. Built and checked before anyone is spawned.
+**Problem:** this session runs on a cloud computer, so `http://localhost:4000` opens there, not on Christian's. See the question in chat.
