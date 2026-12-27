@@ -1,8 +1,12 @@
+// Phones get a smaller particle budget and less shake; past the cap new particles replace old ones
+const LOWFX = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+const MAX_PARTICLES = LOWFX ? 260 : 480;
+let pRing = 0;
 function addParticle(x, y, vx, vy, life, color, size, extra) {
-  if (particles.length > 600) particles.shift();
   const p = { x, y, vx, vy, life, max: life, color, size };
   if (extra) Object.assign(p, extra);
-  particles.push(p);
+  if (particles.length < MAX_PARTICLES) particles.push(p);
+  else particles[pRing = (pRing + 1) % MAX_PARTICLES] = p;
 }
 // Ships blow apart: flash, shockwave, hull shards in the ship's color, fire and smoke
 function shipExplosion(x, y, vid) {
@@ -60,16 +64,38 @@ function neonLine(x1, y1, x2, y2, color, width, alpha = 1) {
   ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 0.95 * alpha; ctx.lineWidth = Math.max(1, width * 0.45); strokeLine(x1, y1, x2, y2);
   ctx.restore();
 }
+// Glows and soft discs are drawn once into small sprites and stamped from then on (no per-frame gradients or shadowBlur)
+const sprites = new Map();
+function radialSprite(key, stops, size = 64) {
+  let c = sprites.get(key);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'), h = size / 2, gr = g.createRadialGradient(h, h, 0, h, h, h);
+  for (const [at, col] of stops) gr.addColorStop(at, col);
+  g.fillStyle = gr; g.fillRect(0, 0, size, size);
+  sprites.set(key, c);
+  return c;
+}
 function glow(x, y, r, color, alpha = 1) {
-  if (r <= 0) return;
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, `rgba(255,255,255,${0.9 * alpha})`);
-  g.addColorStop(0.25, rgba(color, 0.75 * alpha));
-  g.addColorStop(1, rgba(color, 0));
-  ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
-  ctx.restore();
+  if (r <= 0 || alpha <= 0 || x + r < 0 || y + r < 0 || x - r > W || y - r > H) return;
+  const spr = sprites.get(color) || radialSprite(color, [[0, 'rgba(255,255,255,0.9)'], [0.25, rgba(color, 0.75)], [1, rgba(color, 0)]]);
+  const op = ctx.globalCompositeOperation, ga = ctx.globalAlpha;
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = ga * Math.min(1, alpha);
+  ctx.drawImage(spr, x - r, y - r, r * 2, r * 2);
+  ctx.globalCompositeOperation = op; ctx.globalAlpha = ga;
+}
+// screen-edge tint (hurt, golden minutes): one cached picture per color and screen size
+function vignette(color, inner, outer, alpha) {
+  const w = pixCanvas.width, h = pixCanvas.height, key = 'v' + color + w + 'x' + h;
+  let c = sprites.get(key);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * inner, w / 2, h / 2, Math.max(w, h) * outer);
+    gr.addColorStop(0, rgba(color, 0)); gr.addColorStop(1, rgba(color, 1));
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    sprites.set(key, c);
+  }
+  ctx.globalAlpha = Math.min(1, alpha); ctx.drawImage(c, 0, 0, W, H); ctx.globalAlpha = 1;
 }
 function drawBeams(list) {
   for (const s of list) {
@@ -224,21 +250,18 @@ function drawScreenEffects(dt) {
       a = Math.max(a, (0.12 + 0.3 * beat) * (0.5 + 0.5 * k));
     }
   }
-  if (a > 0.01) {
-    const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.32, W / 2, H / 2, Math.max(W, H) * 0.7);
-    g.addColorStop(0, 'rgba(255,30,30,0)'); g.addColorStop(1, `rgba(255,30,30,${a})`);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  }
+  if (a > 0.01) vignette('#ff1e1e', 0.32, 0.7, a);
 }
 function updateParticles(dt) {
-  const keep = [];
-  for (const p of particles) {
+  let n = 0;
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i];
     p.life -= dt;
     if (p.life <= 0) continue;
     p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96; p.vy *= 0.96;
-    keep.push(p);
+    particles[n++] = p;
   }
-  particles = keep;
+  particles.length = n;
   for (const f of floaters) { f.life -= dt; f.y -= 30 * dt; }
   floaters = floaters.filter(f => f.life > 0);
 }

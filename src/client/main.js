@@ -116,11 +116,7 @@ function frame(now) {
     drawHitFeedback(dt);
     cam.x -= shX; cam.y -= shY;
     drawScreenEffects(dt);
-    if (activeType('golden')) {
-      const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.45, W / 2, H / 2, Math.max(W, H) * 0.75);
-      g.addColorStop(0, 'rgba(255,209,102,0)'); g.addColorStop(1, 'rgba(255,209,102,0.16)');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    }
+    if (activeType('golden')) vignette('#ffd166', 0.45, 0.75, 0.16);
     if (info && !info.al) { ctx.fillStyle = 'rgba(12,10,38,0.4)'; ctx.fillRect(0, 0, W, H); }
     endWorld();
     drawMinimap(list.concat(renderMe ? [] : []));

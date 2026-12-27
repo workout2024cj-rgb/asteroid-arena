@@ -24,9 +24,9 @@ function drawBackground() {
   for (const n of bgNebulae) {
     if (!onScreen(n.x, n.y, n.r)) continue;
     const sx = SX(n.x), sy = SY(n.y), r = n.r * scale;
-    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
-    g.addColorStop(0, `rgba(${n.c},${n.a})`); g.addColorStop(1, `rgba(${n.c},0)`);
-    ctx.fillStyle = g; ctx.fillRect(sx - r, sy - r, r * 2, r * 2);
+    ctx.globalAlpha = n.a;
+    ctx.drawImage(radialSprite('bg' + n.c, [[0, `rgba(${n.c},1)`], [1, `rgba(${n.c},0)`]], 128), sx - r, sy - r, r * 2, r * 2);
+    ctx.globalAlpha = 1;
   }
   const T = 1024, P = PIX; // P = one game pixel
   for (const L of starLayers) {
@@ -82,9 +82,8 @@ function drawEvents() {
     } else if (type === 'blackhole') {
       ctx.strokeStyle = 'rgba(199,125,255,0.18)'; ctx.lineWidth = 1.5;
       ctx.setLineDash([6, 12]); circle(sx, sy, rr); ctx.stroke(); ctx.setLineDash([]);
-      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, 260 * scale);
-      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.3, 'rgba(10,0,25,0.95)'); g.addColorStop(0.55, 'rgba(120,60,220,0.25)'); g.addColorStop(1, 'rgba(120,60,220,0)');
-      ctx.fillStyle = g; circle(sx, sy, 260 * scale); ctx.fill();
+      const hr = 260 * scale;
+      ctx.drawImage(radialSprite('hole', [[0, 'rgba(0,0,0,1)'], [0.3, 'rgba(10,0,25,0.95)'], [0.55, 'rgba(120,60,220,0.25)'], [1, 'rgba(120,60,220,0)']], 128), sx - hr, sy - hr, hr * 2, hr * 2);
       ctx.strokeStyle = 'rgba(210,170,255,0.5)'; ctx.lineWidth = 2;
       for (let i = 0; i < 4; i++) {
         const a0 = time * (1.5 + i * 0.3) + i * 1.6, rad = (110 + i * 40) * scale;
@@ -116,8 +115,8 @@ function drawGates() {
   for (const g of world.gates) {
     if (!onScreen(g[0], g[1], 60)) continue;
     const sx = SX(g[0]), sy = SY(g[1]);
+    glow(sx, sy, 52 * scale, '#c77dff', 0.4);
     ctx.save();
-    ctx.shadowColor = '#c77dff'; ctx.shadowBlur = 16;
     ctx.strokeStyle = 'rgba(199,125,255,0.9)'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(sx, sy, 38 * scale, time * 2, time * 2 + Math.PI * 1.5); ctx.stroke();
     ctx.strokeStyle = 'rgba(125,249,255,0.7)'; ctx.lineWidth = 2;
@@ -157,14 +156,14 @@ function drawAsteroids(myMine) {
     const rr = astR(a);
     if (!onScreen(a.x, a.y, rr + 10)) continue;
     const sx = SX(a.x), sy = SY(a.y), c = ORE_COLORS[a.ti], sr = rr * scale;
+    if (a.ti >= 4) glow(sx, sy, sr * 1.6, c.spec, a.r > 70 ? 0.5 : 0.35);
     ctx.save();
     ctx.translate(sx, sy); ctx.rotate(a.shape.rot + time * 0.05 * ((a.id % 2) ? 1 : -1));
-    if (a.ti >= 4) { ctx.shadowColor = c.spec; ctx.shadowBlur = a.r > 70 ? 30 : 16; }
     ctx.fillStyle = c.fill; ctx.strokeStyle = c.edge; ctx.lineWidth = 2;
     ctx.beginPath();
     for (const p of a.shape.pts) ctx.lineTo(p[0] * p[2] * sr, p[1] * p[2] * sr);
     ctx.closePath(); ctx.fill();
-    ctx.shadowBlur = 0; ctx.stroke();
+    ctx.stroke();
     ctx.fillStyle = c.spec;
     for (const s of a.shape.specks) { circle(s[0] * sr, s[1] * sr, Math.max(1.5, s[2] * sr)); ctx.fill(); }
     ctx.restore();
@@ -192,7 +191,7 @@ function drawLoot() {
     const bob = Math.sin(time * 3 + x) * 2;
     ctx.save();
     ctx.globalAlpha = can ? 1 : 0.4;
-    ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.fillStyle = col;
+    glow(sx, sy + bob, s * 2.2, col, 0.55); ctx.fillStyle = col;
     ctx.beginPath(); ctx.moveTo(sx, sy - s + bob); ctx.lineTo(sx + s * 0.7, sy + bob); ctx.lineTo(sx, sy + s + bob); ctx.lineTo(sx - s * 0.7, sy + bob); ctx.closePath(); ctx.fill();
     ctx.restore();
     if (!can) { ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; circle(sx, sy, s + 5); ctx.stroke(); }
@@ -321,8 +320,9 @@ function drawFinalDelivery(list) {
   const c = id === myId ? renderMe : list.find(s => s.id === id && (s.flags & 1));
   if (!c) return;
   const sx = SX(c.x), sy = SY(c.y), r = (30 + 4 * Math.sin(time * 8)) * scale + 6;
-  ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 14;
-  circle(sx, sy, r); ctx.stroke(); ctx.shadowBlur = 0;
+  glow(sx, sy, r * 1.4, '#ffd166', 0.3);
+  ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3;
+  circle(sx, sy, r); ctx.stroke();
   ctx.font = '400 12px "Jersey 10", monospace'; ctx.textAlign = 'center';
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.9)';
   const t = id === myId ? `YOU HAVE THE FINAL DELIVERY: $${val}. BANK IT!` : `FINAL DELIVERY $${val}`;
@@ -336,7 +336,7 @@ function drawReticle(list, ip) {
   if (!t) return;
   const x = SX(t.x), y = SY(t.y), r = 26 * scale + 8, col = info.w === W_MISSILES ? '#ff4d4d' : '#7df9ff';
   ctx.save(); ctx.translate(x, y); ctx.rotate(time * 1.5);
-  ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.shadowColor = col; ctx.shadowBlur = 10;
+  ctx.strokeStyle = col; ctx.lineWidth = 2;
   for (let i = 0; i < 4; i++) { ctx.rotate(Math.PI / 2); ctx.beginPath(); ctx.arc(0, 0, r, -0.35, 0.35); ctx.stroke(); }
   ctx.restore();
   ctx.font = '400 10px "Jersey 10", monospace'; ctx.textAlign = 'center'; ctx.fillStyle = col;
@@ -457,18 +457,14 @@ function drawNebulae() {
   for (const n of world.neb) {
     if (!onScreen(n[0], n[1], n[2])) continue;
     const sx = SX(n[0]), sy = SY(n[1]), r = n[2] * scale;
-    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
-    g.addColorStop(0, 'rgba(120,90,220,0.45)'); g.addColorStop(0.7, 'rgba(70,120,200,0.25)'); g.addColorStop(1, 'rgba(70,120,200,0)');
-    ctx.fillStyle = g; circle(sx, sy, r); ctx.fill();
+    ctx.drawImage(radialSprite('neb', [[0, 'rgba(120,90,220,0.45)'], [0.7, 'rgba(70,120,200,0.25)'], [1, 'rgba(70,120,200,0)']], 128), sx - r, sy - r, r * 2, r * 2);
   }
 }
 function drawCore() {
   if (!onScreen(0, 0, CORE_R + 40)) return;
   const sx = SX(0), sy = SY(0), r = CORE_R * scale, warn = coreFlare < 3;
-  const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
   const heat = warn ? 0.1 + 0.12 * (0.5 + 0.5 * Math.sin(time * 18)) : 0.04;
-  g.addColorStop(0, `rgba(255,140,60,${heat + 0.03})`); g.addColorStop(1, `rgba(255,90,40,${heat * 0.4})`);
-  ctx.fillStyle = g; circle(sx, sy, r); ctx.fill();
+  ctx.fillStyle = `rgba(255,115,50,${heat * 0.7})`; circle(sx, sy, r); ctx.fill();
   ctx.strokeStyle = warn ? 'rgba(255,80,60,0.85)' : 'rgba(255,140,60,0.35)'; ctx.lineWidth = warn ? 3 : 1.5;
   ctx.setLineDash([12, 10]); ctx.lineDashOffset = time * 12; circle(sx, sy, r); ctx.stroke(); ctx.setLineDash([]);
   ctx.textAlign = 'center'; ctx.font = '400 12px "Jersey 10", monospace';
