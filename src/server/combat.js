@@ -8,6 +8,7 @@ function damage(l, v, amt, att, opts = {}) {
   }
   if (!v.alive || v.prot > 0) return;
   if (att && att.underdog && UNDERDOG[att.underdog]) amt *= UNDERDOG[att.underdog].dmg;
+  if (opts.kill && !v.decoy) amt = v.shield + v.hull + 1; // full sniper charge
   if (opts.ion) { v.shield = Math.max(0, v.shield - opts.ion.drain); v.dis = Math.max(v.dis, opts.ion.dis); }
   let rest = amt;
   if (!opts.hullOnly && v.shield > 0) { const s = Math.min(v.shield, rest); v.shield -= s; rest -= s; }
@@ -41,7 +42,7 @@ function killPlayer(l, v, k) {
   v.alive = false; v.hull = 0; v.shield = 0; v.streak = 0;
   if (k) { v.dryDeaths = (v.dryDeaths || 0) + 1; v.revengeOn = k.id; } // revenge target = who killed you last
   v.respawnAt = l.t + RESPAWN_S; v.deaths++;
-  v.mineTarget = 0; v.beamLen = 0; v.dock = false;
+  v.mineTarget = 0; v.beamLen = 0; v.dock = false; v.charge = 0; setSlow(v, 0);
   v.killerId = k ? k.id : 0;
   dropLoot(l, v.x, v.y, v.cargo.units, v.cargo.value, v.cargo.ti, k ? k.team : null, v.team);
   v.cargo = { units: 0, value: 0, ti: 0 };
@@ -78,7 +79,7 @@ function respawn(l, p) {
   spawnAtBase(l, p);
   p.alive = true; p.hull = p.maxHull; p.shield = p.maxShield;
   p.prot = SPAWN_PROT_S * (p.griefProt ? 2 : 1); p.griefProt = false;
-  p.killerId = 0; p.dis = 0; p.boostT = 0; p.boostRun = 0; p.en = 1; p.bl = 0; p.bd = 0; p.queue = []; p.shieldDelay = 0; p.charge = 0; p.lockId = 0;
+  p.killerId = 0; p.dis = 0; p.boostT = 0; p.boostRun = 0; p.en = 1; p.bl = 0; p.bd = 0; p.queue = []; p.shieldDelay = 0; p.charge = 0; p.lockId = 0; setSlow(p, 0);
   p.lastHitBy = 0; fullDrones(p);
   p.underdog = (p.dryDeaths || 0) >= 3 ? 2 : (p.dryDeaths || 0) >= 2 ? 1 : 0;
   if (p.underdog) p.hull = p.maxHull * UNDERDOG[p.underdog].hull; // extra hull (over max) until it's shot off

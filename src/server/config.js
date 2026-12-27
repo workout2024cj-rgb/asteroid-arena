@@ -61,7 +61,10 @@ const WEAPONS = {
   chain:    { price: 2200, cd: 0.75, dmg: 22,  range: 450, jump: 250, jumps: 3, falloff: 0.75, coneBase: 40, coneGrow: 0.12 },
   // Gravity Well: big pull, a ring of orbiting debris that grinds anyone caught in it, then a huge blast
   gravity:  { price: 2400, cd: 2.8,  dmg: 38,  speed: 520,  range: 1150, pull: 340, pullForce: 1300, blast: 180, debrisR: 110, debrisDps: 18 },
-  sniper:   { price: 2600, charge: 0.75, cd: 1.3, dmg: 85, range: 1200 },                       // Sniper Beam
+  // Sniper: hold to charge (seconds), let go to fire. Below minCharge = nothing. Damage grows from minDmg to maxDmg;
+  // a FULL charge destroys any ship (bubble shield blocks it) and does fullDmg to the freighter and drones.
+  // cd = wait after a full shot (partial shots wait less). slow = your top speed while charging.
+  sniper:   { price: 2600, charge: 1.3, minCharge: 0.15, minDmg: 25, maxDmg: 90, fullDmg: 160, cd: 2.4, slow: 0.6, range: 1200 },
   ion:      { price: 2800, cd: 2.0,  dmg: 24,  speed: 1250, range: 900, drain: 50, disable: 1 },
 };
 const MISSILE_LOCK_RANGE = 1000;

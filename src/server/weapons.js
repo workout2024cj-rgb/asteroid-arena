@@ -129,26 +129,13 @@ function fireWeapons(l, p) {
   } else p.lockId = 0;
   const firing = am >= 0.7;
   if (p.weapon === 'drones') { if (firing && p.prot > 0) p.prot = 0; dronesTick(l, p, firing); return; }
-  if (p.weapon === 'sniper' && !firing) p.charge = Math.max(0, p.charge - DT * 2);
+  if (p.weapon === 'sniper') { sniperTick(l, p, firing); return; }
+  setSlow(p, 0);
   if (p.weapon === 'laser' && !firing) p.charge = Math.max(0, p.charge - DT * WEAPONS.laser.coolDown);
   if (!firing) return;
   if (p.prot > 0) p.prot = 0;
   const w = WEAPONS[p.weapon], a = p.aim, dx = Math.cos(a), dy = Math.sin(a);
   if (p.weapon === 'laser') { laserTick(l, p, dx, dy, w); return; }
-  if (p.weapon === 'sniper') {
-    if (p.fireCd > 0) return;
-    p.charge += DT / w.charge;
-    if (p.charge < 1) return;
-    p.charge = 0; p.fireCd = w.cd * p.cdMul;
-    const r = castRay(l, p, dx, dy, w.range);
-    dronesOnLine(l, p.team, p.x, p.y, dx, dy, r.dist, 3, (q, i) => hurtDrone(l, q, i, w.dmg * p.dmgMul, p));
-    if (r.hit === 'f') damageFreighter(l, w.dmg * p.dmgMul, p);
-    else if (r.hit) damage(l, r.hit, w.dmg * p.dmgMul, p, { w: 'sniper' });
-    const ex = p.x + dx * r.dist, ey = p.y + dy * r.dist;
-    l.fx.push(['sn', Math.round(p.x), Math.round(p.y), Math.round(ex), Math.round(ey), p.id]);
-    if (r.hit) l.fx.push(['h', Math.round(ex), Math.round(ey), 7]);
-    return;
-  }
   if (p.fireCd > 0) return;
   p.fireCd = w.cd * p.cdMul;
   const sx = p.x + dx * 20, sy = p.y + dy * 20, spd = w.speed * p.pspdMul, life = w.range / w.speed;
@@ -174,6 +161,40 @@ function fireWeapons(l, p) {
   } else if (p.weapon === 'ion') {
     addProj(l, { ...base, kind: 'i', vx: dx * spd, vy: dy * spd, life, r: 7, ion: { drain: w.drain, dis: w.disable } });
   }
+}
+// Slows a ship to `mul` of its top speed (0 = back to normal). The phone gets the new speed in `me`, so prediction agrees.
+function setSlow(p, mul) {
+  const slowed = p.slowSpd !== undefined && p.spd === p.slowSpd; // an upgrade bought meanwhile resets spd by itself
+  if (mul && !slowed) { p.fastSpd = p.spd; p.spd = p.slowSpd = p.spd * mul; }
+  else if (!mul && slowed) { p.spd = p.fastSpd; p.slowSpd = undefined; }
+}
+// Sniper: holding the stick charges, letting go fires along the last direction you were holding.
+function sniperTick(l, p, firing) {
+  const w = WEAPONS.sniper;
+  // a dropped or badly lagging player must not fire by accident
+  if (!p.bot && (!p.ws || (p.lastSeq > 0 && p.lastInput.seq === undefined))) { p.charge = 0; setSlow(p, 0); return; }
+  if (firing) {
+    if (p.prot > 0) p.prot = 0;
+    if (p.fireCd <= 0) { p.charge = Math.min(1, p.charge + DT / w.charge); p.holdAim = Math.atan2(p.lastInput.ay, p.lastInput.ax); }
+  } else if (p.charge > 0) {
+    if (p.charge >= w.minCharge) sniperShot(l, p, p.holdAim);
+    p.charge = 0;
+  }
+  setSlow(p, p.charge > 0 ? w.slow : 0);
+  // while charging, beamLen tells every phone how long to draw the warning laser
+  if (p.charge > 0) p.beamLen = Math.max(20, castRay(l, p, Math.cos(p.holdAim), Math.sin(p.holdAim), w.range).dist);
+}
+function sniperShot(l, p, aim) {
+  const w = WEAPONS.sniper, c = p.charge, full = c >= 0.99, dx = Math.cos(aim), dy = Math.sin(aim);
+  const dmg = (full ? w.fullDmg : w.minDmg + (w.maxDmg - w.minDmg) * c * c) * p.dmgMul;
+  p.fireCd = w.cd * (0.35 + 0.65 * c) * p.cdMul;
+  const r = castRay(l, p, dx, dy, w.range);
+  dronesOnLine(l, p.team, p.x, p.y, dx, dy, r.dist, 3, (q, i) => hurtDrone(l, q, i, dmg, p));
+  if (r.hit === 'f') damageFreighter(l, dmg, p);
+  else if (r.hit) damage(l, r.hit, dmg, p, { w: 'sniper', kill: full });
+  const ex = p.x + dx * r.dist, ey = p.y + dy * r.dist;
+  l.fx.push(['sn', Math.round(p.x), Math.round(p.y), Math.round(ex), Math.round(ey), p.id, full ? 10 : Math.min(9, Math.round(c * 10))]);
+  if (r.hit) l.fx.push(['h', Math.round(ex), Math.round(ey), 7]);
 }
 // Chain Lightning: zaps the enemy closest to your aim, then arcs to nearby enemies
 function chainLightning(l, p, sx, sy, dx, dy, w) {

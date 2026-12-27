@@ -81,6 +81,38 @@ function steer(p, tx, ty, stop, inp) {
   }
   return d;
 }
+// Sniper bots hold until their chosen charge and a clear line, then let go (which fires).
+function botSniper(l, p, tg, d, inp) {
+  const ai = p.ai, sk = BOT_SKILL[p.diff], clear = lineClear(l, p.x, p.y, tg.x, tg.y);
+  if (p.charge <= 0) {
+    ai.want = [rand(0.4, 0.8), rand(0.6, 1), 1][p.diff]; ai.holdT = 0;
+    if (p.fireCd > 0 || d > WEAPONS.sniper.range * 0.95 || !clear) { inp.ax *= 0.5; inp.ay *= 0.5; }
+    return;
+  }
+  if (p.charge > ai.want - 0.3) { // line the shot up carefully just before letting go
+    if (p.charge < 0.7 || ai.err === undefined) ai.err = rand(-sk.err, sk.err) * 0.25;
+    const a = Math.atan2(tg.y - p.y, tg.x - p.x) + ai.err;
+    ai.aimX = inp.ax = Math.cos(a); ai.aimY = inp.ay = Math.sin(a);
+  }
+  if (p.charge >= ai.want - 0.001) {
+    ai.holdT += DT;
+    if (clear || ai.holdT > 2) { inp.ax = 0; inp.ay = 0; }
+  }
+}
+// Step out of the way of an enemy's charging sniper laser (easy bots do not notice it)
+function dodgeSniper(l, p, inp) {
+  if (p.diff < 1) return;
+  for (const q of l.players.values()) {
+    if (!q.alive || q.team === p.team || q.weapon !== 'sniper' || q.charge < (p.diff === 2 ? 0.45 : 0.65)) continue;
+    const a = q.holdAim, dx = Math.cos(a), dy = Math.sin(a), rx = p.x - q.x, ry = p.y - q.y;
+    const fwd = rx * dx + ry * dy, side = ry * dx - rx * dy;
+    if (fwd < 0 || fwd > WEAPONS.sniper.range || Math.abs(side) > 75) continue;
+    const s = side >= 0 ? 1 : -1;
+    inp.mx = -dy * s; inp.my = dx * s;
+    if (q.charge > 0.75) inp.b = 1;
+    return;
+  }
+}
 function botThink(l, p) {
   const ai = p.ai, sk = BOT_SKILL[p.diff];
   const inp = { mx: 0, my: 0, ax: 0, ay: 0, b: 0 };
@@ -133,7 +165,8 @@ function botThink(l, p) {
       }
       const range = WEAPONS[p.weapon].range;
       inp.ax = ai.aimX; inp.ay = ai.aimY;
-      if (d > range * 1.05) { inp.ax *= 0.5; inp.ay *= 0.5; }
+      if (p.weapon === 'sniper') botSniper(l, p, tg, d, inp);
+      else if (d > range * 1.05) { inp.ax *= 0.5; inp.ay *= 0.5; }
     }
   }
   ai.decoyCd = (ai.decoyCd || 0) - DT;
@@ -152,6 +185,7 @@ function botThink(l, p) {
     const d = Math.hypot(p.x - bh.x, p.y - bh.y);
     if (d < 330) { inp.mx = (p.x - bh.x) / d; inp.my = (p.y - bh.y) / d; if (d < 200) inp.b = 1; }
   }
+  dodgeSniper(l, p, inp);
   // unstick
   const thrust = Math.hypot(inp.mx, inp.my), sp = Math.hypot(p.vx, p.vy);
   if (ai.jitterT > 0) { ai.jitterT -= DT; inp.mx = ai.jx; inp.my = ai.jy; }
