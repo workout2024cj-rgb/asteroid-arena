@@ -387,7 +387,7 @@ function drawParticles() {
       p.rot += p.vr * 0.016;
       ctx.globalAlpha = Math.min(1, a * 2);
       ctx.save(); ctx.translate(SX(p.x), SY(p.y)); ctx.rotate(p.rot); ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(shipSprite(p.color), p.cx, p.cy, 6, 5, -3 * PIX, -2.5 * PIX, 6 * PIX, 5 * PIX);
+      ctx.drawImage(shipSprite(p.color), p.cx + 3, p.cy + 4, 6, 5, -3 * PIX, -2.5 * PIX, 6 * PIX, 5 * PIX);
       ctx.restore();
     } else if (p.shard) {
       p.rot += p.vr * 0.016;

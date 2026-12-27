@@ -99,9 +99,9 @@ function hangarTail(g, base, w, h, t) {
 const CHASERS = ['#5ff2f2', '#ff5c7a', '#ffd166', '#b79dff', '#3ee8a0', '#ff8cf0'];
 function chase(g, t, x0, y0, w, h) {
   t += 14; // the first frame (and the still one) already has them in view
-  const n = t / 48 | 0, f = t % 48, dir = n & 1 ? -1 : 1, lane = y0 + Math.round(h * 0.55 + n * 37 % Math.max(1, h * 0.32)) /* low enough to pass under the game name */, dies = n % 3 === 2, boom = 20;
+  const n = t / 48 | 0, f = t % 48, dir = n & 1 ? -1 : 1, lane = y0 + Math.round(h * 0.72 + n * 37 % Math.max(1, h * 0.18)) /* low enough to pass under the name and pitch */, dies = n % 3 === 2, boom = 20;
   const at = (i, back) => { const u = i * 8 - 16 - back; return [Math.round(dir > 0 ? x0 + u : x0 + w - u), lane + Math.round(Math.sin((i - back / 8) / 3 + n) * 5)]; };
-  const ship = (p, color) => { g.save(); g.translate(p[0], p[1]); g.scale(dir, 1); g.drawImage(shipSprite(color), -10, -9); g.restore(); g.fillStyle = f & 1 ? PAL.y : PAL.o; g.fillRect(p[0] - dir * 11 - 1, p[1] - 1, 3, 2); };
+  const ship = (p, color) => { g.drawImage(shipSprite(color, 0, dir > 0 ? 0 : 16), p[0] - 12, p[1] - 12); g.fillStyle = f & 1 ? PAL.y : PAL.o; g.fillRect(p[0] - dir * 12 - 1, p[1] - 1, 3, 2); };
   const lead = CHASERS[n % 6], tail = CHASERS[(n + 2 + n % 3) % 6];
   if (!dies || f < boom) ship(at(f, 0), lead);
   else if (f < boom + 9) { // it blows up: a flash, then bits flying apart
@@ -124,13 +124,17 @@ function hangarScene(w, h, d) {
   if (d.ship !== false) { floorShadow(p, 56, h - 27, 104); p.put(shipSide(d.color, d.paint), 58, h - 66); }
   p.put(crate(30, 24, 1), 10, h - 44).put(crate(20, 17), 14, h - 60); p.put(new Pix(16, 8).str(0, 0, CAT), 17, h - 67);
   barrel(p, 168, h - 46); p.line(160, h - 24, 190, h - 20, 'k', 2).line(190, h - 20, 214, h - 26, 'k', 2);
-  const rocks = [[6, 14, 44, 9], [3, 90, 40, 5], [9, 150, wh + 8, 14], [4, 40, 46, 7], [2, 190, 64, 3]].map(([r, x, y, sp]) => ({ c: rock(r).canvas(), x, y: Math.max(2, Math.min(wh - r * 2 - 4, y)), sp }));
+  const rocks = [[6, 14, 44, 9], [3, 90, 40, 5], [9, 150, wh + 8, 14], [4, 40, 46, 7], [2, 190, 64, 3]].map(([r, x, y, sp]) => ({ c: rock(r).canvas(), far: r < 5, x, y: Math.max(2, Math.min(wh - r * 2 - 4, y)), sp }));
+  const planet = v.canvas();
   const bars = [1, 2, 3].map(i => wx + ww * i / 4 | 0);
   return {
     base: p, anchors: { ship: [58, h - 66, 96, 46], window: [wx, wy, ww, wh], floorY: fy },
     frame: t => t, draw(g, t, base) {
       g.save(); g.beginPath(); g.rect(wx, wy, ww, wh); g.clip();
-      for (const [i, r] of rocks.entries()) { if (i === 2) chase(g, t, wx, wy, ww, wh); g.drawImage(r.c, wx + ((r.x + (t * r.sp / 40 | 0)) % (ww + 24)) - 20, wy + r.y); } // some rocks behind the ships, some in front
+      const put = r => g.drawImage(r.c, wx + ((r.x + (t * r.sp / 40 | 0)) % (ww + 24)) - 20, wy + r.y);
+      for (const r of rocks) if (r.far) put(r);
+      g.drawImage(planet, wx, wy); chase(g, t, wx, wy, ww, wh); // small rocks are far behind the planet, big ones pass in front
+      for (const r of rocks) if (!r.far) put(r);
       g.restore();
       for (const x of bars) { g.fillStyle = PAL.k; g.fillRect(x, wy, 2, wh); g.fillStyle = PAL.S; g.fillRect(x - 1, wy, 1, wh); }
       hangarTail(g, base, w, h, t);

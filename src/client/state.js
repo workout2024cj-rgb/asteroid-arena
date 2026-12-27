@@ -68,25 +68,27 @@ function drawIcon(name, x, y, px, color) {
   ctx.fillStyle = color;
   rows.forEach((row, iy) => { for (let ix = 0; ix < row.length; ix++) if (row[ix] === '#') ctx.fillRect(x + ix * px, y + iy * px, px, px); });
 }
-// Ship sprite (points right): heavy gunship, gunmetal hull with the player's color on the core, stripes and engines.
-// K dark metal, M metal, L light metal, A player color, a dark player color, C cockpit, W glint, E engine glow
-const SHIP_ART = [
-  '...AAA...........',
-  '..AAAAA..........',
-  '.KMAAAMKKKKKKK...',
-  'EKMAAAAAAAALLLK..',
-  '.KMMMMMKKKKKKK...',
-  '..KMMMMLLLK......',
-  'EKMMaAAAMLLLLK...',
-  'EKMaAAACCWLLLLLK.',
-  'EKMMaAAAMLLLLK...',
-  '..KMMMMLLLK......',
-  '.KMMMMMKKKKKKK...',
-  'EKMAAAAAAAALLLLK.',
-  '.KMAAAMKKKKKKK...',
-  '..AAAAA..........',
-  '...AAA...........',
-];
+// The gunship seen from above (the same ship that stands in the hangar): long nose, teal cockpit, two guns,
+// player-colored fins and stripe, two engines. It is a few flat shapes, drawn straight into pixels at each of
+// 32 directions, so no angle turns into pixel mush. x = forward, y = to the right, in game pixels.
+const both = p => [p, p.map(([x, y]) => [x, -y])]; // a part and its mirror image
+const box = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+const SHIP_SHAPES = [ // later ones lie on top
+  ['G', both(box(-2, 3.6, 5.5, 5.6))], ['A', both([[-2, 3], [-9, 9.5], [-11.5, 9.5], [-8, 3]])],
+  ['K', both(box(-10, 0.8, -7, 3.6))], ['F', both(box(-11.8, 1.2, -10, 3.2))],
+  ['H', [[[-8, -4.4], [0, -4.4], [12.5, -0.8], [12.5, 0.8], [0, 4.4], [-8, 4.4]]]],
+  ['A', [box(-5, -4.4, -2, 4.4)]],
+  ['C', [Array.from({ length: 14 }, (_, i) => [2.2 + Math.cos(i * 0.4488) * 3.4, Math.sin(i * 0.4488) * 2.3])]], ['c', [box(2.5, -1.7, 4.8, -0.2)]],
+].flatMap(([ch, parts]) => parts.map(p => [ch, p.map(([x, y]) => [x * 0.9, y * 0.9])]));
+function insideShape(p, x, y) {
+  let r = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const [a, b] = p[i], [c, d] = p[j];
+    if ((b > y) !== (d > y) && x < (c - a) * (y - b) / (d - b) + a) r = !r;
+  }
+  return r;
+}
+const SHIP_N = 25; // sprite canvas size; the ship is centred in it
 const shipSprites = new Map();
 function mixHex(hex, to, k) {
   const a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16);
@@ -106,39 +108,54 @@ function paintPixel(paint, ch, x, y, color) {
   if (paint === 7) return k ? '#6440b0' : (x * 5 + y * 11) % 17 === 0 ? '#fff4ff' : light ? '#b88cff' : '#8a58e0';
   return null;
 }
-function shipSprite(color, paint = 0) {
-  const key = paint ? color + paint : color;
-  if (shipSprites.has(key)) return shipSprites.get(key);
-  const h = SHIP_ART.length, w = SHIP_ART[0].length, c = document.createElement('canvas');
-  c.width = w + 2; c.height = h + 2;
-  const g = c.getContext('2d');
-  // light hull, brighter on the upper half, so a ship stands out from space; a rim in the player's color
-  const pal = { K: '#85839a', M: '#b9b6c6', L: '#e6e3ea', A: color, a: mixHex(color, '#191320', 0.25), C: mixHex(color, '#ffffff', 0.6), W: '#ffffff', E: mixHex(color, '#ffffff', 0.55) };
-  const filled = (x, y) => y >= 0 && y < h && x >= 0 && x < w && SHIP_ART[y][x] !== '.';
-  const rim = color, rimLow = mixHex(color, '#191320', 0.28); // outline: any empty pixel touching the ship
-  for (let y = -1; y <= h; y++) for (let x = -1; x <= w; x++) {
-    if (filled(x, y)) continue;
-    if (filled(x + 1, y) || filled(x - 1, y) || filled(x, y + 1) || filled(x, y - 1)) { g.fillStyle = y < 7 ? rim : rimLow; g.fillRect(x + 1, y + 1, 1, 1); }
+const shipGrids = []; // which part covers each pixel, worked out once per direction
+function shipGrid(dir) {
+  if (shipGrids[dir]) return shipGrids[dir];
+  const N = SHIP_N, m = N / 2, cs = Math.cos(dir * Math.PI / 16), sn = Math.sin(dir * Math.PI / 16), grid = shipGrids[dir] = [];
+  for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) { // a pixel belongs to the shape that covers most of it
+    if (Math.hypot(px + 0.5 - m, py + 0.5 - m) > 14) continue;
+    const count = {}; let hit = 0, best = '';
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+      const x = px + (i + 0.5) / 4 - m, y = py + (j + 0.5) / 4 - m, u = x * cs + y * sn, v = y * cs - x * sn;
+      for (let k = SHIP_SHAPES.length - 1; k >= 0; k--) if (insideShape(SHIP_SHAPES[k][1], u, v)) {
+        const ch = SHIP_SHAPES[k][0]; count[ch] = (count[ch] || 0) + 1; hit++;
+        if (!best || count[ch] > count[best]) best = ch;
+        break;
+      }
+    }
+    if (hit >= 7) grid[py * N + px] = best;
   }
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const ch = SHIP_ART[y][x];
-    if (ch === '.') continue;
-    g.fillStyle = (paint && paintPixel(paint, ch, x, y, color)) || pal[ch]; g.fillRect(x + 1, y + 1, 1, 1);
-    if (y > 7 && 'KML'.includes(ch)) { g.fillStyle = 'rgba(25,19,32,0.24)'; g.fillRect(x + 1, y + 1, 1, 1); } // shadow side
+  return grid;
+}
+function shipSprite(color, paint = 0, dir = 0) {
+  const key = color + paint + ':' + dir;
+  let c = shipSprites.get(key);
+  if (c) return c;
+  const N = SHIP_N, m = N / 2, cs = Math.cos(dir * Math.PI / 16), sn = Math.sin(dir * Math.PI / 16), grid = shipGrid(dir);
+  c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d'), shade = mixHex(color, '#191320', 0.25), rimLow = mixHex(color, '#191320', 0.28);
+  for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) {
+    const ch = grid[py * N + px], low = px + py - N + 1 > 3; // light falls from the top left whichever way it points
+    let col = null;
+    if (ch) {
+      col = { H: low ? '#b9b6c6' : '#e6e3ea', G: '#8b899c', K: '#4a4760', F: '#efb144', A: low ? shade : color, C: '#2f6f73', c: '#86c9a4' }[ch];
+      if (paint && ch === 'H') { // paint jobs follow the ship as it turns
+        const x = px + 0.5 - m, y = py + 0.5 - m;
+        col = paintPixel(paint, low ? 'M' : 'L', Math.floor((x * cs + y * sn + 9) / 1.6), Math.floor(y * cs - x * sn + 7.5), color) || col;
+      }
+    } else if ((px < N - 1 && grid[py * N + px + 1]) || (px && grid[py * N + px - 1]) || grid[(py + 1) * N + px] || grid[(py - 1) * N + px]) col = low ? rimLow : color; // rim in the player's color
+    if (col) { g.fillStyle = col; g.fillRect(px, py, 1, 1); }
   }
   shipSprites.set(key, c);
   return c;
 }
-// draw the sprite centred at screen (sx,sy) rotated by angle, snapped to 32 directions and to the pixel grid
+// draw the ship centred at screen (sx,sy), snapped to 32 directions and to the pixel grid
 function drawShipSprite(color, sx, sy, angle, alpha, paint = 0) {
-  const spr = shipSprite(color, paint), step = Math.PI / 16;
-  const a = Math.round(angle / step) * step;
+  const spr = shipSprite(color, paint, ((Math.round(angle / (Math.PI / 16)) % 32) + 32) % 32), half = SHIP_N / 2 * PIX;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   ctx.globalAlpha *= alpha;
-  ctx.translate(Math.round(sx / PIX) * PIX, Math.round(sy / PIX) * PIX);
-  ctx.rotate(a);
-  ctx.drawImage(spr, -spr.width / 2 * PIX, -spr.height / 2 * PIX, spr.width * PIX, spr.height * PIX);
+  ctx.drawImage(spr, Math.round(sx / PIX) * PIX - half, Math.round(sy / PIX) * PIX - half, half * 2, half * 2);
   ctx.restore();
 }
 
