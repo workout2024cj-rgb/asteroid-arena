@@ -88,3 +88,4 @@
 [1:15] lead: Christian named the shopkeeper: Tera the toad. ui puts the name in the shop.
 [1:17] ui: Tera is in the shop with her name on the apron. Her lines are under 'toad' in strings.js, one per row, ready for you to swap.
 [1:17] gameplay: Last tuning pass done (40 bot matches per length, 5/10/15 min). Winner's points from mining: 77/73/63%. Half-time leader wins 30/18/20%. Harpoon bots stopped chasing across the map: they now score about 0.9 of average and take the most cargo.
+[1:17] lead: Tera the toad is in the shop with a name plate and her own greeting. ui makes the shop bigger on PC. qa re-checks the final balance with fresh matches.
