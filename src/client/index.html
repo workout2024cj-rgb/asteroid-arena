@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05070d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Asteroids">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Asteroid Arena</title>
+<style>
+/*@CSS*/
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="ui" class="hidden">
+  <button id="lbBtn" aria-label="Leaderboard"></button>
+  <button id="fsBtn" aria-label="Full screen" class="hidden"></button>
+  <button id="shopBtn" class="hidden">SHOP <span class="key pcOnly hidden">(B)</span></button>
+  <div id="tut" class="hidden">
+    <div class="step" id="tutStep">HOW TO PLAY · 1/3</div>
+    <div class="txt" id="tutText"></div>
+    <div class="split"><button class="ghost" id="tutSkip">Skip</button><button id="tutNext">Next</button></div>
+  </div>
+  <button id="boostBtn">BOOST<br><span class="key pcOnly hidden">SPACE</span></button>
+  <button id="decoyBtn" class="hidden">DECOY<br><span id="decoyCount">1</span><br><span class="key pcOnly hidden">R</span></button>
+  <button id="swapBtn" class="hidden"><span id="swapIcon"></span><br><span id="swapName">-</span><br><span class="key pcOnly hidden">Q</span></button>
+  <div id="toast"></div>
+  <div id="banner" class="hidden"><div class="b0" id="bannerTop"></div><div class="b1" id="bannerMain"></div><div class="b2" id="bannerSub"></div></div>
+  <div id="death" class="hidden"><div class="t1" id="deathT1">DESTROYED</div><div class="t2" id="deathT2"></div></div>
+  <div id="shop" class="hidden">
+    <div class="head">
+      <span class="cash" id="shopCash">$0</span>
+      <div class="seg"><button id="tabUp" class="on">Upgrades</button><button id="tabWp">Weapons</button></div>
+      <button class="ghost" id="shopClose">Close</button>
+    </div>
+    <div class="list" id="shopList"></div>
+  </div>
+  <div id="board" class="hidden">
+    <div class="head" style="display:flex;justify-content:space-between;align-items:center;font-weight:700">
+      <span>LEADERBOARD <small id="boardCode" style="color:var(--dim);font-family:'Press Start 2P',monospace;font-size:9px;margin-left:6px"></small></span><button class="x" id="boardClose"></button>
+    </div>
+    <div id="boardTeams" class="teams hidden"></div>
+    <div id="boardRows" style="margin-top:6px"></div>
+    <div class="split"><button class="ghost" id="howBtn">How to play</button><button class="ghost" id="quitBtn">Leave match</button></div>
+  </div>
+</div>
+
+<button id="muteBtn" aria-label="Sound"></button>
+<div id="crt"></div>
+<div id="volPanel" class="hidden">
+  <label>Music <span id="volMv"></span><input id="volM" type="range" min="0" max="100" step="5"></label>
+  <label>Effects <span id="volSv"></span><input id="volS" type="range" min="0" max="100" step="5"></label>
+  <label class="chk"><input id="crtChk" type="checkbox"> Scanlines</label>
+</div>
+<div id="reconn" class="hidden"><div>RECONNECTING…</div><div class="t2" id="reconnT">Your ship is waiting with shields up</div></div>
+<div id="menu" class="screen">
+  <div class="card">
+    <h1>ASTEROID<br>ARENA</h1>
+    <div class="sub">Collect asteroids and bring them back to your base.<br><span style="color:var(--accent)">(And kill your friends in the process lol)</span></div>
+    <input id="nameInput" maxlength="12" placeholder="Your name" autocomplete="off" spellcheck="false">
+    <button id="createBtn" disabled>Create lobby</button>
+    <div class="split"><button class="ghost" id="menuHowBtn">How to play</button><button class="ghost" id="practiceBtn" disabled>Practice vs bots</button></div>
+    <div class="or">OR JOIN WITH A CODE</div>
+    <div class="row">
+      <input id="codeInput" maxlength="6" inputmode="numeric" pattern="[0-9]*" placeholder="6-digit code" autocomplete="off">
+      <button id="joinBtn" disabled>Join</button>
+    </div>
+    <div class="status" id="menuStatus">Connecting…</div>
+    <div class="iosTip hidden" id="iosTip">On iPhone, play full screen: tap <b>Share</b> <span id="shareIcon"></span> in Safari, choose <b>Add to Home Screen</b>, then open Asteroid Arena from your home screen.</div>
+  </div>
+</div>
+
+<div id="howto" class="screen hidden">
+  <div class="card">
+    <h1 style="font-size:18px">HOW TO PLAY</h1>
+    <div class="howGrid">
+      <div>
+        <h3>GOAL</h3>
+        <p>Bank the most points in 15 minutes. Points come from <b>delivering ore</b> to your base, and from <b>stealing</b> them in kills.</p>
+        <h3 id="ctrlTitle">CONTROLS</h3>
+        <div class="touchOnly">
+          <p><b>Left thumb</b>: drag to fly. <b>Right thumb</b>: drag to aim, <b>push to the edge to fire</b>. <b>BOOST</b> dashes, <b>&#8646;</b> swaps weapons. <b>Tap an asteroid</b> to mine it.</p>
+        </div>
+        <div class="pcOnly hidden">
+          <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly &middot; <b>mouse</b> aims &middot; <b>hold left click</b> to fire</p>
+          <p><kbd>Space</kbd> boost &middot; <kbd>Q</kbd> or <b>scroll</b> swap weapons</p>
+          <p><b>Right-click an asteroid</b> or <kbd>E</kbd> to mine &middot; <kbd>B</kbd> shop at base</p>
+          <p><kbd>R</kbd> holo decoy &middot; <kbd>Tab</kbd> scores &middot; <kbd>F</kbd> full screen &middot; <kbd>Esc</kbd> close menus</p>
+        </div>
+        <h3>MINING</h3>
+        <p>Common ore is near the edge. <b>Rare ore is only in the core</b>, inside the debris ring. Everyone wants it, so expect a fight.</p>
+      </div>
+      <div>
+        <h3>BANKING &amp; SHOP</h3>
+        <p>Follow the <b>H</b> arrow home. Cargo turns into points and cash. Spend cash in the <b>SHOP</b> at base. Weapons you buy are yours to keep; equip any two.</p>
+        <h3>COMBAT</h3>
+        <p>A kill drops their cargo (yours for 5s) and <b>steals some of their points</b>: the leader (&#9819;) loses the most, last place the least. Killing the leader pays a <b>big bounty</b>.</p>
+        <p style="margin-top:4px"><b>Missiles</b> lose their lock if you <b>boost</b> or duck behind an asteroid. A <b>Holo Decoy</b> (from derelict crates, or $300 in the shop) sends out a fake copy of your ship that fools enemies and missiles.</p>
+        <h3>COMEBACKS</h3>
+        <p>Players who are behind earn <b>up to +50%</b> per delivery. The <b>last 3 minutes score double</b>, and huge rare-ore drops land in the core. In the <b>last 30 seconds</b>, whoever carries the richest cargo is revealed to everyone: bank it for a big bonus, or hunt it down.</p>
+      </div>
+    </div>
+    <div class="split" style="margin-top:6px"><button class="ghost" id="howBack">Back</button><button id="howPractice">Practice vs bots</button></div>
+  </div>
+</div>
+
+<div id="installHelp" class="help hidden">
+  <div class="card">
+    <div class="label">FULL SCREEN ON IPHONE</div>
+    <ol>
+      <li>Tap the <b>Share</b> button in Safari (square with an arrow).</li>
+      <li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+      <li>Open <b>Asteroid Arena</b> from your home screen. No tabs or bars.</li>
+    </ol>
+    <div class="small">iPhone Safari doesn't let websites go full screen by themselves, so this is the way to do it.</div>
+    <button id="installOk">Got it</button>
+  </div>
+</div>
+
+<div id="lobby" class="screen hidden">
+  <div class="card">
+    <div class="lobbyGrid">
+      <div>
+        <div class="label">LOBBY CODE</div>
+        <div class="code" id="lobbyCode">------</div>
+        <div class="label" id="lobbyCount">1/8 ships</div>
+        <div class="seg"><button id="modeFfa" class="on">Free-for-All</button><button id="modeTeam">Teams</button></div>
+        <button id="teamBtn" class="ghost hidden">Switch team</button>
+        <div id="botBox">
+          <div class="seg" id="diffSeg"><button data-d="0">Easy</button><button data-d="1" class="on">Normal</button><button data-d="2">Hard</button></div>
+          <button id="addBotBtn" class="ghost">Add bot</button>
+        </div>
+        <button id="startBtn" class="hidden">Start match</button>
+        <div class="status" id="waitMsg">Waiting for the host to start…</div>
+        <div class="split"><button id="shareBtn" class="ghost">Invite</button><button id="leaveBtn" class="ghost">Leave</button></div>
+        <div class="status" id="lobbyStatus"></div>
+      </div>
+      <div><ul id="playerList"></ul></div>
+    </div>
+  </div>
+</div>
+
+<div id="end" class="screen hidden">
+  <div class="card">
+    <div class="label">MATCH OVER</div>
+    <div id="endTitle"></div>
+    <div id="endTeams" class="teams hidden"></div>
+    <div class="endGrid">
+      <div id="endRows" style="margin-top:4px"></div>
+      <div>
+        <div id="endAwards"></div>
+        <button id="againBtn" class="hidden">Play again</button>
+        <div class="status" id="endWait">Waiting for the host…</div>
+        <button id="endLeaveBtn" class="ghost">Leave</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="rotate">Turn your phone sideways to play</div>
+
+<script>
+/*@JS*/
+</script>
+</body>
+</html>

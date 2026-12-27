@@ -1,0 +1,1871 @@
+'use strict';
+// Asteroid Arena - game server (full game)
+// Serves index.html and runs every match. Phones send only their inputs;
+// the server decides everything that happens.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { WebSocketServer } = require('ws');
+
+// ===================== TUNING (safe to edit) =====================
+const PORT = process.env.PORT || 3000;
+const MATCH_SECONDS = Number(process.env.MATCH_SECONDS) || 15 * 60;
+const TICK_HZ = 20;
+const DT = 1 / TICK_HZ;
+const MAP_R = 2000;          // map radius
+const BASE_RING = 1750;     // bases sit on this ring
+const MAX_SHIPS = 8;        // players + bots
+const RESPAWN_S = 3;
+const SPAWN_PROT_S = 3;
+const LOOT_CLAIM_S = 5;     // killer's private pickup window
+const LOOT_LIFE_S = 45;
+const SHIELD_DELAY_S = 4;
+const KILL_BOUNTY = 75;     // cash for every kill (cash only, not points)
+// Comebacks
+const REVENGE_CASH = 250, REVENGE_STEAL = 0.5;          // killing whoever last killed you: +$250 and 50% more points stolen
+const UNDERDOG = [null, { dmg: 1.2, hull: 1.25 }, { dmg: 1.35, hull: 1.5 }]; // after 2 / 3+ deaths in a row without a kill
+// Leader bounty grows with the leader's lead over 2nd place
+function leaderBounty(l) {
+  const r = [...l.players.values()].sort((a, b) => b.score - a.score);
+  if (!r[0] || r[0].score <= 0) return 0;
+  const lead = r[0].score - (r[1] ? r[1].score : 0);
+  return Math.min(2500, Math.round((300 + lead * 0.12 + r[0].score * 0.02) / 25) * 25);
+}
+const VIEW_R = 1400;        // bullets/loot are only sent to phones within this range
+const SIM_SPEED = Number(process.env.SIM_SPEED) || 1; // testing only: runs the game faster
+
+const ORE_TYPES = ['iron', 'copper', 'ice', 'gold', 'plasma', 'void'];
+const ORE = {
+  iron:   { value: 2,  mine: 1.2, min: 40, max: 70, count: 34, zone: [1250, 1950] },
+  copper: { value: 4,  mine: 1.0, min: 35, max: 60, count: 26, zone: [800, 1450] },
+  ice:    { value: 6,  mine: 1.0, min: 30, max: 50, count: 20, zone: [650, 1250] },
+  // Rare ore lives only in the core (inside the debris ring)
+  gold:   { value: 10, mine: 0.8, min: 25, max: 40, count: 8,  zone: [150, 420] },
+  plasma: { value: 18, mine: 0.7, min: 20, max: 35, count: 5,  zone: [120, 400] },
+  void:   { value: 40, mine: 0.45, min: 12, max: 20, count: 3, zone: [40, 250] },
+};
+const CORE_R = 420;              // the rich core
+const KILL_LOSS_TOP = 0.15, KILL_LOSS_LAST = 0.03; // share of points a killed player loses, by rank
+const CATCHUP_MAX = 0.5;        // last place earns +50% per delivery
+const FINAL_SECONDS = 180;      // final phase: deliveries score double + big core events
+const UPGRADES = ['cargo', 'mining', 'engines', 'shields', 'hull', 'dmg', 'sys'];
+const UPGRADE_COST = [150, 300, 550, 900, 1400];
+const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'sniper', 'drones', 'gravity', 'chain'];
+const WEAPONS = {
+  pulse:    { price: 0,    cd: 0.18, dmg: 15,  speed: 1200, range: 800 },
+  scatter:  { price: 1200, cd: 0.6,  dmg: 10,  speed: 880,  range: 420, pellets: 6, spread: 0.32 },
+  // Heat Laser: damage climbs the longer the beam stays on a target (heatUp s to max), cools off fast when it slips
+  laser:    { price: 1400, dps: 80, range: 400, cold: 0.6, hot: 3.0, heatUp: 1.2, coolDown: 1.6 },
+  missiles: { price: 1800, cd: 1.3,  dmg: 20,  speed: 650,  range: 1300, count: 3, turn: 3.8 },
+  drones:   { price: 2000, cd: 0.45, dmg: 9,   speed: 1250, range: 500, focusRange: 680, orbit: 46 },
+  // Chain Lightning: lock cone = coneBase + coneGrow x distance on each side of your aim; asteroids/walls block the lock
+  chain:    { price: 2200, cd: 0.75, dmg: 22,  range: 450, jump: 250, jumps: 3, falloff: 0.75, coneBase: 40, coneGrow: 0.12 },
+  // Gravity Well: big pull, a ring of orbiting debris that grinds anyone caught in it, then a huge blast
+  gravity:  { price: 2400, cd: 2.8,  dmg: 38,  speed: 520,  range: 1150, pull: 340, pullForce: 1300, blast: 180, debrisR: 110, debrisDps: 18 },
+  sniper:   { price: 2600, charge: 0.75, cd: 1.3, dmg: 85, range: 1200 },                       // Sniper Beam
+  ion:      { price: 2800, cd: 2.0,  dmg: 24,  speed: 1250, range: 900, drain: 50, disable: 1 },
+};
+const MISSILE_LOCK_RANGE = 1000;
+const TURRET = { dmg: 30, speed: 520, cdSolo: 1.2, cdTeam: 0.6, warnS: 3 };
+const EVENT_TYPES = ['ore2x', 'shower', 'giant', 'rush', 'freighter', 'blackhole', 'golden', 'derelict', 'meteor'];
+const LOCATION_EVENTS = new Set(['ore2x', 'shower', 'giant', 'freighter', 'blackhole', 'derelict', 'meteor']);
+// Match Director: calm start, events ramp up mid-match, rewards grow. Times are for a 15-minute match.
+const DIRECTOR = [
+  { until: 180, gap: [95, 110], pool: { ore2x: 3, rush: 2, shower: 2, derelict: 1 } },
+  { until: 360, gap: [80, 90],  pool: { derelict: 3, shower: 2, freighter: 2, ore2x: 2, meteor: 2 } },
+  { until: 540, gap: [65, 75],  pool: { derelict: 3, meteor: 3, blackhole: 2, shower: 2, freighter: 2, giant: 1, rush: 1 } },
+  { until: 900, gap: [55, 65],  pool: { meteor: 3, blackhole: 3, derelict: 3, giant: 2, freighter: 2, rush: 1 } },
+];
+const FINAL_DELIVERY_S = 30;   // last 30s: the richest unbanked cargo is revealed to everyone
+const DECOY = { price: 300, max: 2, life: 6, hp: 25 };
+const DECOY_BASE = 100000;     // decoy ids start here so they never clash with player ids
+const METEOR = { every: 0.3, warn: 1.4, radius: 75, dmg: 28 };
+const FFA_COLORS = ['#4fc3ff', '#ff6b6b', '#ffd166', '#06d6a0', '#c77dff', '#ff9f1c', '#f15bb5', '#9ef01a'];
+const TEAM_COLORS = ['#4fc3ff', '#ff6b6b'];
+const TEAM_NAMES = ['Blue Team', 'Red Team'];
+const BOT_NAMES = ['Nova', 'Rook', 'Vega', 'Orion', 'Juno', 'Kestrel', 'Rigel', 'Talon', 'Lyra', 'Cobalt', 'Halley', 'Ember'];
+const PROJ_KINDS = ['p', 's', 'm', 'i', 't', 'g', 'd'];
+const KIND_WEAPON = { p: 'pulse', s: 'scatter', m: 'missiles', i: 'ion', t: 'turret', g: 'gravity', d: 'drones' };
+// ===== Shared physics: this is the only copy, the build puts it in both client and server =====
+const BOOST_T = 0.5, BOOST_CD = 4, SHIP_R = 14;
+function step(s, inp, dt, walls, rocks) {
+  let mx = inp.mx, my = inp.my;
+  const m = Math.hypot(mx, my);
+  if (m > 1) { mx /= m; my /= m; }
+  const dis = s.dis > 0;
+  if (dis) { mx = 0; my = 0; }
+  if (inp.b && s.boostCd <= 0 && !dis) { s.boostT = BOOST_T; s.boostCd = BOOST_CD; }
+  const boosting = s.boostT > 0;
+  if (boosting && m < 0.15) { mx = Math.cos(s.angle); my = Math.sin(s.angle); }
+  const acc = s.acc * (boosting ? 2.5 : 1), maxSp = s.spd * (boosting ? 1.7 : 1);
+  s.vx += mx * acc * dt; s.vy += my * acc * dt;
+  const damp = Math.pow(0.4, dt);
+  s.vx *= damp; s.vy *= damp;
+  const sp = Math.hypot(s.vx, s.vy);
+  if (sp > maxSp) { const k = Math.max(maxSp / sp, 1 - 3 * dt); s.vx *= k; s.vy *= k; }
+  s.x += s.vx * dt; s.y += s.vy * dt;
+  for (const w of walls) {
+    const dx = w.x2 - w.x1, dy = w.y2 - w.y1, L2 = dx * dx + dy * dy;
+    let t = ((s.x - w.x1) * dx + (s.y - w.y1) * dy) / L2;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const cx = w.x1 + dx * t, cy = w.y1 + dy * t;
+    let ox = s.x - cx, oy = s.y - cy;
+    const min = w.r + SHIP_R;
+    if (ox * ox + oy * oy < min * min) {
+      if (Math.abs(ox) + Math.abs(oy) < 0.001) { ox = -dy; oy = dx; }
+      const L = Math.hypot(ox, oy), nx = ox / L, ny = oy / L;
+      s.x = cx + nx * min; s.y = cy + ny * min;
+      const vn = s.vx * nx + s.vy * ny;
+      if (vn < 0) { s.vx -= vn * nx * 1.3; s.vy -= vn * ny * 1.3; }
+    }
+  }
+  // asteroids are solid: ships bump off them instead of hiding inside
+  if (rocks) {
+    for (const k of rocks) {
+      const ox = s.x - k.x, oy = s.y - k.y, min = k.r + SHIP_R;
+      if (Math.abs(ox) > min || Math.abs(oy) > min) continue;
+      const dd = Math.hypot(ox, oy);
+      if (dd >= min) continue;
+      const nx = dd > 0.001 ? ox / dd : 1, ny = dd > 0.001 ? oy / dd : 0;
+      s.x = k.x + nx * min; s.y = k.y + ny * min;
+      const vn = s.vx * nx + s.vy * ny;
+      if (vn < 0) { s.vx -= vn * nx * 1.4; s.vy -= vn * ny * 1.4; }
+    }
+  }
+  const d = Math.hypot(s.x, s.y);
+  if (d > MAP_R) {
+    const nx = s.x / d, ny = s.y / d;
+    s.x = nx * MAP_R; s.y = ny * MAP_R;
+    const out = s.vx * nx + s.vy * ny;
+    if (out > 0) { s.vx -= out * nx; s.vy -= out * ny; }
+  }
+  s.boostT = Math.max(0, s.boostT - dt);
+  s.boostCd = Math.max(0, s.boostCd - dt);
+  s.dis = Math.max(0, s.dis - dt);
+  if (m > 0.15) s.angle = Math.atan2(inp.my, inp.mx);
+  const am = Math.hypot(inp.ax, inp.ay);
+  s.aim = am > 0.25 ? Math.atan2(inp.ay, inp.ax) : s.angle;
+}
+// ====================================================================
+
+// ---------- small helpers ----------
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const r1 = v => Math.round(v * 10) / 10;
+const r2 = v => Math.round(v * 100) / 100;
+function angDiff(a, b) { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; }
+function rayCircle(ox, oy, dx, dy, len, cx, cy, r) {
+  const fx = ox - cx, fy = oy - cy;
+  const c = fx * fx + fy * fy - r * r;
+  if (c <= 0) return 0;
+  const b = fx * dx + fy * dy;
+  if (b > 0) return Infinity;
+  const disc = b * b - c;
+  if (disc < 0) return Infinity;
+  const t = -b - Math.sqrt(disc);
+  return t <= len ? t : Infinity;
+}
+function segDist(px, py, w) {
+  const dx = w.x2 - w.x1, dy = w.y2 - w.y1, L2 = dx * dx + dy * dy;
+  let t = ((px - w.x1) * dx + (py - w.y1) * dy) / L2;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  return Math.hypot(px - (w.x1 + dx * t), py - (w.y1 + dy * t));
+}
+function rayWall(ox, oy, dx, dy, len, w, pad) {
+  for (let t = 0; t <= len + 0.01; t += 8) {
+    if (segDist(ox + dx * t, oy + dy * t, w) < w.r + pad) return t;
+  }
+  return Infinity;
+}
+function astRadius(a) { return a.r * (0.55 + 0.45 * Math.sqrt(Math.max(0, a.amount) / a.max)); }
+// App icon and manifest, so the game can be added to a phone's home screen and open fullscreen
+const ICON = Buffer.from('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', 'base64');
+// ---------- HTTP + WebSocket ----------
+const INDEX = fs.readFileSync(path.join(__dirname, 'index.html'));
+const MANIFEST = JSON.stringify({
+  name: 'Asteroid Arena', short_name: 'Asteroids', start_url: '/', display: 'fullscreen', orientation: 'landscape',
+  background_color: '#05070d', theme_color: '#05070d',
+  icons: [{ src: '/icon.png', sizes: '192x192', type: 'image/png', purpose: 'any' }],
+});
+const server = http.createServer((req, res) => {
+  let pathname = '/';
+  try { pathname = new URL(req.url, 'http://localhost').pathname; } catch (e) { /* default */ }
+  if (pathname === '/' || pathname === '/index.html') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+    res.end(INDEX);
+  } else if (pathname === '/icon.png' || pathname === '/apple-touch-icon.png' || pathname === '/favicon.ico') {
+    res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' });
+    res.end(ICON);
+  } else if (pathname === '/manifest.json') {
+    res.writeHead(200, { 'Content-Type': 'application/manifest+json' });
+    res.end(MANIFEST);
+  } else if (/^\/music-(menu|match|final|end)\.mp3$/.test(pathname)) {
+    const file = findMusic()[pathname.slice(7, -4)];
+    if (!file) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found'); }
+    serveAudio(req, res, file);
+  } else if (pathname === '/music-check') { // open this page to see which music files the server found
+    const found = findMusic(true), all = listMp3s();
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' });
+    res.end(['menu', 'match', 'final', 'end'].map(k => `${k}: ${found[k] ? path.relative(__dirname, found[k]) : 'MISSING'}`).join('\n') +
+      `\n\nAll mp3 files in the repo (${all.length}):\n` + (all.map(f => path.relative(__dirname, f)).join('\n') || '(none)'));
+  } else if (pathname === '/healthz') {
+    res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('ok');
+  } else {
+    res.writeHead(404, { 'Content-Type': 'text/plain' }); res.end('Not found');
+  }
+});
+// Music: the server looks through the whole repo for the four tracks, so exact names and folders don't matter.
+// It matches the names music-menu/match/final/end.mp3, or words from ElevenLabs' download names.
+const MUSIC_WORDS = {
+  menu: [/music[-_ ]?menu/i, /chill/i, /menu/i, /lobby/i],
+  match: [/music[-_ ]?match/i, /steady/i, /match/i, /groove/i],
+  final: [/music[-_ ]?final/i, /intense/i, /final/i],
+  end: [/music[-_ ]?end/i, /triumph/i, /victory/i, /\bend\b/i],
+};
+function listMp3s() {
+  const out = [];
+  const walk = (dir, depth) => {
+    let items = [];
+    try { items = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    for (const it of items) {
+      if (it.name === 'node_modules' || it.name.startsWith('.')) continue;
+      const f = path.join(dir, it.name);
+      if (it.isDirectory() && depth < 4) walk(f, depth + 1);
+      else if (it.isFile() && /\.mp3$/i.test(it.name)) out.push(f);
+    }
+  };
+  walk(__dirname, 0);
+  return out;
+}
+let musicCache = null, musicAt = 0;
+function findMusic(fresh) {
+  if (!fresh && musicCache && Date.now() - musicAt < 60000) return musicCache;
+  const files = listMp3s(), found = {}, used = new Set();
+  for (const k of ['menu', 'match', 'final', 'end']) {
+    for (const re of MUSIC_WORDS[k]) {
+      const f = files.find(x => !used.has(x) && re.test(path.basename(x)));
+      if (f) { found[k] = f; used.add(f); break; }
+    }
+  }
+  musicCache = found; musicAt = Date.now();
+  return found;
+}
+// Music files are served with range requests, which iPhone audio needs. Range requests are needed for iPhone audio.
+function serveAudio(req, res, file) {
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found'); }
+    const head = { 'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes', 'Cache-Control': 'max-age=604800' };
+    const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+    if (m && (m[1] || m[2])) {
+      let start = m[1] ? Number(m[1]) : st.size - Number(m[2]);
+      let end = m[1] && m[2] ? Number(m[2]) : st.size - 1;
+      start = Math.max(0, start); end = Math.min(st.size - 1, end);
+      if (start > end) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); return res.end(); }
+      res.writeHead(206, { ...head, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
+      if (req.method === 'HEAD') return res.end();
+      fs.createReadStream(file, { start, end }).pipe(res);
+    } else {
+      res.writeHead(200, { ...head, 'Content-Length': st.size });
+      if (req.method === 'HEAD') return res.end();
+      fs.createReadStream(file).pipe(res);
+    }
+  });
+}
+const wss = new WebSocketServer({ server, maxPayload: 1024 });
+const lobbies = new Map();
+const REJOIN_MS = 30000; // how long a dropped player's ship waits for them
+const newToken = () => require('crypto').randomBytes(12).toString('hex');
+let nextPlayerId = 1;
+
+function send(ws, obj) {
+  if (ws && ws.readyState === 1) ws.send(typeof obj === 'string' ? obj : JSON.stringify(obj));
+}
+function cleanName(n) {
+  n = String(n || '').replace(/[^\p{L}\p{N} _\-.]/gu, '').trim().slice(0, 12);
+  return n || 'Pilot';
+}
+function clampIn(v) { v = Number(v); return Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0; }
+function newCode() {
+  for (let i = 0; i < 50; i++) {
+    const c = String(100000 + Math.floor(Math.random() * 900000));
+    if (!lobbies.has(c)) return c;
+  }
+  return null;
+}
+const humans = l => [...l.players.values()].filter(p => !p.bot);
+
+function sendSnapshots(l) {
+  const ships = JSON.stringify([...l.players.values()].map(p => {
+    let flags = 0;
+    if (p.alive) flags |= 1;
+    if (p.prot > 0) flags |= 2;
+    if (p.boostT > 0) flags |= 4;
+    if (p.dis > 0) flags |= 32;
+    if (!p.bot && !p.ws) flags |= 64; // reconnecting
+    if (l.world.nebulae.some(n => Math.hypot(n.x - p.x, n.y - p.y) < n.r)) flags |= 16;
+    return [p.id, r1(p.x), r1(p.y), r1(p.vx), r1(p.vy), r2(p.angle), r2(p.aim), flags, Math.round(p.beamLen),
+      p.mineTarget || 0, Math.round(100 * Math.max(0, p.hull) / p.maxHull), Math.round(100 * p.shield / p.maxShield),
+      Math.round(10 * p.cargo.units / p.cap), WEAPON_IDS.indexOf(p.weapon), Math.round(p.charge * 10), droneBits(p), 0];
+  }).concat(l.decoys.map(d => [d.id, r1(d.x), r1(d.y), r1(d.vx), r1(d.vy), r2(d.angle), r2(d.aim), 1, 0, 0, 100, 100, d.cargo, d.w, 0, d.dn, d.owner])));
+  const ad = [];
+  for (const id of l.astChanged) { const a = l.world.asteroids.get(id); ad.push(a ? astArr(a) : [id]); }
+  l.astChanged.clear();
+  const bases = JSON.stringify([...l.bases.values()].map(b => [b.key, Math.round(b.x), Math.round(b.y), b.r, b.alarm, b.color, b.name]));
+  const f = l.freighter;
+  const fr = f ? JSON.stringify([Math.round(f.x), Math.round(f.y), r2(f.kind === 'derelict' ? f.ang : Math.atan2(f.vy, f.vx)), Math.round(100 * f.hull / f.max), f.kind === 'derelict' ? 1 : 0]) : '0';
+  const mt = [];
+  for (const e of l.events) if (e.type === 'meteor' && e.meteors) for (const m of e.meteors) mt.push([Math.round(m.x), Math.round(m.y), Math.round(m.t * 10)]);
+  let g = '';
+  if (l.tick % 5 === 1) {
+    const ts = [0, 0];
+    for (const p of l.players.values()) ts[p.teamIdx] += p.score;
+    const lb = [...l.players.values()].map(p => [p.id, Math.round(p.score), p.kills, p.deaths]);
+    const ev = l.events.map(e => [e.id, EVENT_TYPES.indexOf(e.type), Math.round(e.x), Math.round(e.y), e.r,
+      Math.max(0, Math.ceil((e.state === 'warn' ? e.startsAt : e.endsAt) - l.t)), e.state === 'warn' ? 1 : 0]);
+    g = `,"g":${JSON.stringify({ tl: Math.max(0, Math.ceil(MATCH_SECONDS - l.t)), lb, ev, ts: l.mode === 'team' ? ts.map(Math.round) : 0, fin: FINAL_SECONDS, fd: l.fdId ? [l.fdId, l.fdVal] : 0, bty: leaderBounty(l) })}`;
+  }
+  const common = `"st":${r2(l.t)},"mt":${JSON.stringify(mt)},"sh":${ships},"ad":${JSON.stringify(ad)},"bs":${bases},"fr":${fr},"fx":${JSON.stringify(l.fx)}${g}`;
+  l.fx = [];
+  for (const p of l.players.values()) {
+    if (!p.ws) continue;
+    let cx = p.x, cy = p.y;
+    if (!p.alive) { const k = l.players.get(p.killerId); if (k && k.alive) { cx = k.x; cy = k.y; } }
+    const pj = [];
+    for (const b of l.proj) {
+      if (Math.abs(b.x - cx) < VIEW_R && Math.abs(b.y - cy) < VIEW_R) pj.push([b.id, PROJ_KINDS.indexOf(b.kind), Math.round(b.x), Math.round(b.y), b.owner]);
+    }
+    const lt = [];
+    for (const c of l.loot) {
+      if (Math.abs(c.x - cx) < VIEW_R && Math.abs(c.y - cy) < VIEW_R) {
+        const can = !c.claimTeam || c.claimTeam === p.team || l.t >= c.claimUntil;
+        lt.push([c.id, Math.round(c.x), Math.round(c.y), Math.max(1, Math.round(c.units)), c.ti, can ? 1 : 0, c.crate ? 1 : 0]);
+      }
+    }
+    const pk = [];
+    for (const k of l.pickups) if (Math.abs(k.x - cx) < VIEW_R && Math.abs(k.y - cy) < VIEW_R) pk.push([k.id, Math.round(k.x), Math.round(k.y)]);
+    const me = {
+      c: Math.floor(p.cash), sc: Math.round(p.score), cu: r1(p.cargo.units), cv: Math.round(p.cargo.value), cap: p.cap,
+      h: Math.ceil(Math.max(0, p.hull)), mh: Math.round(p.maxHull), s: Math.ceil(p.shield), ms: Math.round(p.maxShield),
+      acc: r1(p.acc), spd: r1(p.spd), bt: r2(p.boostT), bc: r2(p.boostCd), dis: r2(p.dis), pr: r1(p.prot),
+      al: p.alive ? 1 : 0, rs: p.alive ? 0 : Math.max(0, Math.ceil(p.respawnAt - l.t)), k: p.killerId, dk: p.dock ? 1 : 0,
+      own: [...p.owned].map(x => WEAPON_IDS.indexOf(x)), cm: r2(p.catchup), stk: p.streak, dc: p.decoys,
+      w: WEAPON_IDS.indexOf(p.weapon), sl: p.slots.map(x => x ? WEAPON_IDS.indexOf(x) : -1), act: p.active, lk: p.lockId, u: UPGRADES.map(k => p.upg[k]), mr: Math.round(p.mineRange), tm: p.team,
+      rv: p.revengeOn || 0, ud: p.underdog || 0,
+    };
+    send(p.ws, `{"t":"s","a":${p.lastSeq},"me":${JSON.stringify(me)},"pj":${JSON.stringify(pj)},"lt":${JSON.stringify(lt)},"pk":${JSON.stringify(pk)},${common}}`);
+  }
+}
+
+// ---------- Messages ----------
+function handle(ws, m) {
+  if (!m || typeof m.t !== 'string') return;
+  const l = ws.lobby, p = ws.player;
+  const isHost = l && p && l.hostId === p.id;
+  switch (m.t) {
+    case 'create': {
+      if (l) return;
+      const code = newCode();
+      if (!code) return send(ws, { t: 'error', msg: 'Server is busy, try again.' });
+      const lobby = { code, players: new Map(), hostId: null, state: 'lobby', mode: 'ffa', emptySince: null, bases: new Map() };
+      lobbies.set(code, lobby);
+      addHuman(ws, lobby, m.name);
+      if (m.practice) { // practice: three easy bots, start right away
+        for (let i = 0; i < 3; i++) addBot(lobby, 0);
+        startMatch(lobby);
+      }
+      break;
+    }
+    case 'resume':
+      if (l) return;
+      resume(ws, m.code, m.tok);
+      break;
+    case 'join': {
+      if (l) return;
+      const code = String(m.code || '').replace(/\D/g, '');
+      const lobby = lobbies.get(code);
+      if (!lobby) return send(ws, { t: 'error', msg: 'No lobby with that code.' });
+      if (lobby.players.size >= MAX_SHIPS) {
+        const bot = [...lobby.players.values()].find(q => q.bot);
+        if (!bot) return send(ws, { t: 'error', msg: 'That lobby is full (8 ships).' });
+        removePlayer(lobby, bot);
+      }
+      addHuman(ws, lobby, m.name);
+      break;
+    }
+    case 'mode':
+      if (!isHost || l.state !== 'lobby') return;
+      l.mode = m.m === 'team' ? 'team' : 'ffa';
+      if (l.mode === 'team') { let i = 0; for (const q of l.players.values()) q.teamIdx = i++ % 2; }
+      recolor(l); broadcastLobby(l);
+      break;
+    case 'addbot':
+      if (!isHost || l.state !== 'lobby' || l.players.size >= MAX_SHIPS) return;
+      addBot(l, Math.max(0, Math.min(2, Number(m.d) | 0)));
+      broadcastLobby(l);
+      break;
+    case 'kick': {
+      if (!isHost || l.state !== 'lobby') return;
+      const q = l.players.get(Number(m.id));
+      if (q && q.bot) removePlayer(l, q);
+      break;
+    }
+    case 'team': {
+      if (!l || l.state !== 'lobby' || l.mode !== 'team') return;
+      const want = 1 - p.teamIdx;
+      const count = [...l.players.values()].filter(q => q.teamIdx === want).length;
+      if (count >= 4) return;
+      p.teamIdx = want; recolor(l); broadcastLobby(l);
+      break;
+    }
+    case 'start':
+      if (!isHost || l.state !== 'lobby') return;
+      startMatch(l);
+      break;
+    case 'again':
+      if (!isHost || l.state !== 'ended') return;
+      l.state = 'lobby';
+      for (const q of l.players.values()) resetForMatch(q);
+      broadcastLobby(l);
+      break;
+    case 'i': {
+      if (!l || l.state !== 'playing') return;
+      const q = Math.floor(Number(m.q));
+      if (!Number.isFinite(q) || q <= p.lastSeq) return;
+      p.queue.push({ seq: q, mx: clampIn(m.mx), my: clampIn(m.my), ax: clampIn(m.ax), ay: clampIn(m.ay), b: m.b ? 1 : 0 });
+      if (p.queue.length > 10) p.queue.shift();
+      break;
+    }
+    case 'm': { // lock or unlock mining laser
+      if (!l || l.state !== 'playing' || !p.alive) return;
+      const id = Number(m.id) | 0;
+      if (!id) { p.mineTarget = 0; return; }
+      const a = l.world.asteroids.get(id);
+      if (a && !a.dead && dist(p, a) < p.mineRange + astRadius(a) + 60) p.mineTarget = id;
+      break;
+    }
+    case 'dc': // deploy a holo decoy
+      if (!l || l.state !== 'playing' || !p.alive || p.decoys <= 0 || l.t < (p.decoyAt || 0)) return;
+      p.decoys--; p.decoyAt = l.t + 1;
+      spawnDecoy(l, p);
+      break;
+    case 'buy':
+      if (!l || l.state !== 'playing') return;
+      if (m.d) { if (p.dock && p.alive && p.decoys < DECOY.max && p.cash >= DECOY.price) { p.cash -= DECOY.price; p.decoys++; } return; }
+      if (m.u) buyUpgrade(p, String(m.u));
+      else if (m.w) buyWeapon(p, String(m.w));
+      break;
+    case 'sw':
+      if (l && l.state === 'playing') swapWeapon(p);
+      break;
+    case 'eq':
+      if (l && l.state === 'playing' && p.dock) equipWeapon(p, String(m.w));
+      break;
+    case 'p':
+      send(ws, { t: 'P', c: m.c });
+      break;
+    case 'leave':
+      leave(ws);
+      break;
+  }
+}
+
+wss.on('connection', ws => {
+  ws.isAlive = true; ws.msgs = 0;
+  ws.on('pong', () => { ws.isAlive = true; });
+  ws.on('message', raw => {
+    if (++ws.msgs > 60) return;
+    let m;
+    try { m = JSON.parse(raw); } catch (e) { return; }
+    try { handle(ws, m); } catch (e) { console.error('handle error', e); }
+  });
+  ws.on('close', () => dropped(ws));
+  ws.on('error', () => {});
+});
+// ---------- Lobby ----------
+function teamKey(l, p) { return l.mode === 'team' ? 't' + p.teamIdx : 'p' + p.id; }
+function recolor(l) {
+  for (const p of l.players.values()) {
+    p.color = l.mode === 'team' ? TEAM_COLORS[p.teamIdx] : FFA_COLORS[p.slot];
+    p.team = teamKey(l, p);
+  }
+}
+function smallerTeam(l, exclude) {
+  const c = [0, 0];
+  for (const p of l.players.values()) if (p !== exclude) c[p.teamIdx]++;
+  return c[0] <= c[1] ? 0 : 1;
+}
+function lobbyMsg(l) {
+  return JSON.stringify({
+    t: 'lobby', code: l.code, hostId: l.hostId, state: l.state, mode: l.mode,
+    players: [...l.players.values()].map(p => ({
+      id: p.id, name: p.name, color: p.color, slot: p.slot, ti: p.teamIdx, bot: p.bot ? 1 : 0, diff: p.diff, away: !p.bot && !p.ws ? 1 : 0,
+    })),
+    results: l.state === 'ended' ? l.results : null,
+  });
+}
+function broadcastLobby(l) {
+  const msg = lobbyMsg(l);
+  for (const p of l.players.values()) send(p.ws, msg);
+}
+function freeSlot(l) {
+  const used = new Set([...l.players.values()].map(p => p.slot));
+  let s = 0; while (used.has(s)) s++;
+  return s;
+}
+function makePlayer(l, name, ws, bot, diff) {
+  const names = new Set([...l.players.values()].map(p => p.name));
+  if (names.has(name)) {
+    const base = name.slice(0, 10); let i = 2;
+    while (names.has(base + i)) i++;
+    name = base + i;
+  }
+  const p = {
+    id: nextPlayerId++, name, ws, bot: !!bot, tok: bot ? null : newToken(), awayAt: 0, diff: diff || 0, slot: freeSlot(l), teamIdx: 0,
+    queue: [], lastSeq: 0, lastInput: { mx: 0, my: 0, ax: 0, ay: 0, b: 0 }, lastInputAt: 0,
+  };
+  p.teamIdx = smallerTeam(l, p);
+  l.players.set(p.id, p);
+  recolor(l);
+  resetForMatch(p);
+  return p;
+}
+function addHuman(ws, l, rawName) {
+  const p = makePlayer(l, cleanName(rawName), ws, false, 0);
+  l.emptySince = null;
+  if (l.hostId === null) l.hostId = p.id;
+  ws.player = p; ws.lobby = l;
+  send(ws, { t: 'welcome', id: p.id, code: l.code, tok: p.tok });
+  if (l.state === 'playing') joinMidMatch(l, p);
+  broadcastLobby(l);
+  if (l.state === 'playing') sendWorld(l, p);
+}
+function addBot(l, diff) {
+  const used = new Set([...l.players.values()].map(p => p.name));
+  const name = BOT_NAMES.find(n => !used.has(n)) || 'Bot';
+  const p = makePlayer(l, name, null, true, diff);
+  if (l.state === 'playing') joinMidMatch(l, p);
+  return p;
+}
+function removePlayer(l, p) {
+  l.players.delete(p.id);
+  if (l.state === 'playing') {
+    if (l.mode !== 'team') l.bases.delete(p.team);
+    for (const q of l.players.values()) if (q.killerId === p.id) q.killerId = 0;
+  }
+  if (l.hostId === p.id) {
+    const h = humans(l)[0];
+    l.hostId = h ? h.id : null;
+  }
+  if (humans(l).length === 0) {
+    l.players.clear();
+    l.state = 'lobby';
+    l.emptySince = Date.now();
+  } else {
+    broadcastLobby(l);
+  }
+}
+function leave(ws) {
+  const l = ws.lobby, p = ws.player;
+  ws.lobby = null; ws.player = null;
+  if (l && p) removePlayer(l, p);
+}
+// Connection dropped without pressing Leave: keep the ship for REJOIN_MS so the player can come back
+function dropped(ws) {
+  const l = ws.lobby, p = ws.player;
+  ws.lobby = null; ws.player = null;
+  if (!l || !p || p.ws !== ws) return;
+  p.ws = null; p.awayAt = Date.now(); p.queue = []; p.mineTarget = 0;
+  p.lastInput = { mx: 0, my: 0, ax: 0, ay: 0, b: 0 };
+  if (l.hostId === p.id) { // hand host to someone still connected
+    const h = humans(l).find(q => q.ws);
+    if (h) l.hostId = h.id;
+  }
+  broadcastLobby(l);
+}
+function resume(ws, code, tok) {
+  const l = lobbies.get(String(code || ''));
+  const p = l && tok ? [...l.players.values()].find(q => !q.bot && q.tok === String(tok)) : null;
+  if (!p) return send(ws, { t: 'resumeFail' });
+  if (p.ws && p.ws !== ws) { // an old socket that never closed properly
+    const old = p.ws; old.player = null; old.lobby = null;
+    try { old.terminate(); } catch (e) { /* ignore */ }
+  }
+  p.ws = ws; p.awayAt = 0; p.queue = []; p.lastSeq = 0;
+  ws.player = p; ws.lobby = l;
+  if (l.hostId === null || !l.players.has(l.hostId)) l.hostId = p.id;
+  send(ws, { t: 'welcome', id: p.id, code: l.code, tok: p.tok, resumed: 1 });
+  broadcastLobby(l);
+  if (l.state === 'playing') sendWorld(l, p);
+}
+// ---------- World ----------
+function resetForMatch(p) {
+  p.upg = { cargo: 0, mining: 0, engines: 0, shields: 0, hull: 0, dmg: 0, sys: 0 };
+  p.cash = 0; p.score = 0; p.kills = 0; p.deaths = 0; p.mined = 0; p.stolen = 0;
+  p.weapon = 'pulse'; p.slots = ['pulse', null]; p.active = 0; p.owned = new Set(['pulse']);
+  p.streak = 0; p.catchup = 1; p.decoys = 0; p.dryDeaths = 0; p.underdog = 0; p.revengeOn = 0;
+  p.charge = 0; p.lockId = 0; p.droneCd = []; fullDrones(p);
+  p.cargo = { units: 0, value: 0, ti: 0 };
+  p.maxShield = 0; p.maxHull = 0;
+  applyStats(p, true);
+  p.x = 0; p.y = 0; p.vx = 0; p.vy = 0; p.angle = 0; p.aim = 0;
+  p.boostT = 0; p.boostCd = 0; p.dis = 0;
+  p.alive = true; p.respawnAt = 0; p.prot = SPAWN_PROT_S; p.killerId = 0;
+  p.shieldDelay = 0; p.fireCd = 0; p.beamLen = 0; p.mineTarget = 0;
+  p.dock = false; p.warpCd = 0; p.grief = new Map(); p.griefProt = false;
+  p.lastHitBy = 0; p.lastHitAt = -99; p.queue = [];
+  p.ai = { think: Math.random() * 0.5, goal: 'mine', tgt: null, react: 0, aimX: 0, aimY: 0, strafe: 1, strafeT: 0,
+    stuckT: 0, jitterT: 0, jx: 0, jy: 0, shopT: 0, wish: null };
+}
+function applyStats(p, full) {
+  const u = p.upg;
+  p.cap = Math.round(60 * (1 + 0.2 * u.cargo));
+  p.mineRate = 2.5 * (1 + 0.15 * u.mining);
+  p.mineRange = 180 * (1 + 0.1 * u.mining);
+  p.spd = 340 * (1 + 0.08 * u.engines);
+  p.acc = 700 * (1 + 0.12 * u.engines);
+  const ms = 40 * (1 + 0.15 * u.shields), mh = 75 * (1 + 0.12 * u.hull);
+  if (full) { p.shield = ms; p.hull = mh; }
+  else { p.shield += ms - p.maxShield; p.hull += mh - p.maxHull; }
+  p.maxShield = ms; p.maxHull = mh;
+  p.shRegen = 14 * (1 + 0.1 * u.shields);
+  p.dmgMul = 1 + 0.12 * u.dmg;
+  p.cdMul = Math.pow(0.9, u.sys);
+  p.pspdMul = 1 + 0.1 * u.sys;
+}
+
+function farFromBases(l, x, y, min) {
+  for (const b of l.bases.values()) if (Math.hypot(b.x - x, b.y - y) < min) return false;
+  return true;
+}
+function makeWorld(l) {
+  const w = { asteroids: new Map(), walls: [], nebulae: [], gates: [] };
+  l.world = w;
+  const ga = Math.random() * Math.PI * 2;
+  w.gates = [{ x: Math.cos(ga) * 650, y: Math.sin(ga) * 650 }, { x: -Math.cos(ga) * 650, y: -Math.sin(ga) * 650 }];
+  // Broken debris ring around the core: 6 walls with gaps = chokepoints
+  const ro = Math.random() * Math.PI;
+  for (let i = 0; i < 6; i++) {
+    const a = ro + i * Math.PI / 3, cx = Math.cos(a) * 480, cy = Math.sin(a) * 480, o = a + Math.PI / 2;
+    w.walls.push({ x1: cx - Math.cos(o) * 100, y1: cy - Math.sin(o) * 100, x2: cx + Math.cos(o) * 100, y2: cy + Math.sin(o) * 100, r: 12 });
+  }
+  for (let i = 0, tries = 0; i < 4 && tries < 200; tries++) {
+    const a = Math.random() * Math.PI * 2, r = rand(800, 1450);
+    const cx = Math.cos(a) * r, cy = Math.sin(a) * r;
+    if (w.walls.some(o => Math.hypot((o.x1 + o.x2) / 2 - cx, (o.y1 + o.y2) / 2 - cy) < 450)) continue;
+    if (w.gates.some(g => Math.hypot(g.x - cx, g.y - cy) < 300)) continue;
+    const o = Math.random() * Math.PI, len = rand(200, 300);
+    w.walls.push({ x1: cx - Math.cos(o) * len / 2, y1: cy - Math.sin(o) * len / 2, x2: cx + Math.cos(o) * len / 2, y2: cy + Math.sin(o) * len / 2, r: 12 });
+    i++;
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + rand(-0.4, 0.4), r = rand(600, 1300);
+    w.nebulae.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, r: rand(220, 300) });
+  }
+}
+function placeAsteroid(l, a, cx, cy, spread) {
+  const w = l.world;
+  for (let i = 0; i < 25; i++) {
+    let x, y;
+    if (cx !== undefined) {
+      const ang = Math.random() * Math.PI * 2, d = Math.random() * spread;
+      x = cx + Math.cos(ang) * d; y = cy + Math.sin(ang) * d;
+    } else {
+      const z = ORE[a.type].zone, ang = Math.random() * Math.PI * 2, d = rand(z[0], z[1]);
+      x = Math.cos(ang) * d; y = Math.sin(ang) * d;
+    }
+    if (Math.hypot(x, y) > MAP_R - a.r) continue;
+    if (!farFromBases(l, x, y, 260 + a.r)) continue;
+    if (w.walls.some(wl => segDist(x, y, wl) < wl.r + a.r + 30)) continue;
+    if (w.gates.some(g => Math.hypot(g.x - x, g.y - y) < 110 + a.r)) continue;
+    let ok = true;
+    for (const o of w.asteroids.values()) {
+      if (o === a || o.dead) continue;
+      if (Math.hypot(o.x - x, o.y - y) < o.r + a.r + 15) { ok = false; break; }
+    }
+    if (!ok && i < 24) continue;
+    a.x = x; a.y = y;
+    return;
+  }
+}
+function spawnAsteroid(l, type, opts = {}) {
+  const o = ORE[type];
+  const max = opts.amount || Math.round(rand(o.min, o.max));
+  const a = {
+    id: l.nextId++, type, ti: ORE_TYPES.indexOf(type), x: 0, y: 0, amount: max, max,
+    r: opts.r || Math.round(16 + Math.sqrt(max) * 4.5), value: opts.value || o.value, mineMul: opts.mineMul || 1,
+    event: opts.event || 0, dead: false, respawnAt: 0,
+  };
+  l.world.asteroids.set(a.id, a);
+  placeAsteroid(l, a, opts.x, opts.y, opts.spread || 0);
+  l.astChanged.add(a.id);
+  return a;
+}
+function respawnAsteroid(l, a) {
+  const o = ORE[a.type];
+  a.max = Math.round(rand(o.min, o.max)); a.amount = a.max;
+  a.r = Math.round(16 + Math.sqrt(a.max) * 4.5);
+  a.dead = false;
+  placeAsteroid(l, a);
+  l.astChanged.add(a.id);
+}
+function depleteAsteroid(l, a) {
+  a.dead = true; a.amount = 0;
+  l.fx.push(['x', Math.round(a.x), Math.round(a.y), 1, a.ti]);
+  for (const p of l.players.values()) if (p.mineTarget === a.id) p.mineTarget = 0;
+  if (a.event) l.world.asteroids.delete(a.id);
+  else a.respawnAt = l.t + rand(60, 120);
+  l.astChanged.add(a.id);
+}
+function astArr(a) { return [a.id, a.ti, Math.round(a.x), Math.round(a.y), a.r, a.dead ? 0 : r1(a.amount), a.max]; }
+
+function makeBase(l, team, color, name, x, y, r) {
+  const b = { key: team, team, color, name, x, y, r, turretCd: 0, alarm: 0, intr: new Map() };
+  l.bases.set(team, b);
+  return b;
+}
+function ffaBaseSpot(l, preferAngle) {
+  for (let i = 0; i < 60; i++) {
+    const a = i === 0 && preferAngle !== undefined ? preferAngle : Math.random() * Math.PI * 2;
+    const x = Math.cos(a) * BASE_RING, y = Math.sin(a) * BASE_RING;
+    if (farFromBases(l, x, y, 500)) return { x, y };
+  }
+  const a = Math.random() * Math.PI * 2;
+  return { x: Math.cos(a) * BASE_RING, y: Math.sin(a) * BASE_RING };
+}
+function makeBases(l) {
+  l.bases = new Map();
+  if (l.mode === 'team') {
+    makeBase(l, 't0', TEAM_COLORS[0], TEAM_NAMES[0], -BASE_RING + 20, 0, 130);
+    makeBase(l, 't1', TEAM_COLORS[1], TEAM_NAMES[1], BASE_RING - 20, 0, 130);
+  } else {
+    for (const p of l.players.values()) {
+      const s = ffaBaseSpot(l, p.slot * Math.PI / 4);
+      makeBase(l, p.team, p.color, p.name, s.x, s.y, 95);
+    }
+  }
+}
+function relocateBase(l, p) {
+  const b = l.bases.get(p.team);
+  if (!b) return;
+  for (let i = 0; i < 60; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const x = Math.cos(a) * BASE_RING, y = Math.sin(a) * BASE_RING;
+    if (Math.hypot(x - b.x, y - b.y) < 1200) continue;
+    let ok = true;
+    for (const o of l.bases.values()) if (o !== b && Math.hypot(o.x - x, o.y - y) < 450) ok = false;
+    if (!ok) continue;
+    b.x = x; b.y = y; b.intr.clear();
+    return;
+  }
+}
+function spawnAtBase(l, p) {
+  const b = l.bases.get(p.team);
+  const a = Math.random() * Math.PI * 2;
+  p.x = (b ? b.x : 0) + Math.cos(a) * 40; p.y = (b ? b.y : 0) + Math.sin(a) * 40;
+  p.vx = 0; p.vy = 0;
+  p.angle = Math.atan2(-p.y, -p.x); p.aim = p.angle;
+}
+function joinMidMatch(l, p) {
+  recolor(l);
+  resetForMatch(p);
+  if (l.mode !== 'team') {
+    const s = ffaBaseSpot(l);
+    makeBase(l, p.team, p.color, p.name, s.x, s.y, 95);
+  }
+  spawnAtBase(l, p);
+}
+
+function startMatch(l) {
+  l.state = 'playing';
+  l.t = 0; l.tick = 0; l.nextId = 1;
+  l.proj = []; l.loot = []; l.events = []; l.fx = []; l.astChanged = new Set();
+  l.nextEventAt = 60 * MATCH_SECONDS / 900; l.lastEvent = null; l.goldenStarted = false; l.finalGiant = false; l.freighter = null;
+  l.decoys = []; l.pickups = []; l.fdId = 0; l.fdVal = 0; l.fdStarted = false; l.phase = 0; l.rocks = [];
+  l.results = null;
+  recolor(l);
+  for (const p of l.players.values()) resetForMatch(p);
+  makeBases(l);
+  makeWorld(l);
+  for (const t of ORE_TYPES) for (let i = 0; i < ORE[t].count; i++) spawnAsteroid(l, t);
+  for (const p of l.players.values()) spawnAtBase(l, p);
+  broadcastLobby(l);
+  for (const p of l.players.values()) sendWorld(l, p);
+}
+function sendWorld(l, p) {
+  if (!p.ws) return;
+  const w = l.world;
+  send(p.ws, {
+    t: 'world', mode: l.mode, mapR: MAP_R, dur: MATCH_SECONDS,
+    ast: [...w.asteroids.values()].map(astArr),
+    walls: w.walls.map(o => [Math.round(o.x1), Math.round(o.y1), Math.round(o.x2), Math.round(o.y2), o.r]),
+    neb: w.nebulae.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.r)]),
+    gates: w.gates.map(g => [Math.round(g.x), Math.round(g.y)]),
+  });
+}
+// ---------- Combat ----------
+function damage(l, v, amt, att, opts = {}) {
+  if (v.decoy) { // decoys show hit markers like a real ship, then pop
+    if (att && att.ws) l.fx.push(['hm', att.id, Math.round(v.x), Math.round(v.y), r1(amt), 1]);
+    v.hp -= amt;
+    if (v.hp <= 0) popDecoy(l, v);
+    return;
+  }
+  if (!v.alive || v.prot > 0) return;
+  if (att && att.underdog && UNDERDOG[att.underdog]) amt *= UNDERDOG[att.underdog].dmg;
+  if (opts.ion) { v.shield = Math.max(0, v.shield - opts.ion.drain); v.dis = Math.max(v.dis, opts.ion.dis); }
+  let rest = amt;
+  if (!opts.hullOnly && v.shield > 0) { const s = Math.min(v.shield, rest); v.shield -= s; rest -= s; }
+  if (rest > 0) v.hull -= rest;
+  if (!opts.hullOnly) {
+    v.shieldDelay = SHIELD_DELAY_S;
+    if (v.shield <= 0 && v.mineTarget) v.mineTarget = 0;
+  }
+  if (att && att.id !== v.id) {
+    v.lastHitBy = att.id; v.lastHitAt = l.t;
+    if (att.ws) l.fx.push(['hm', att.id, Math.round(v.x), Math.round(v.y), r1(amt), rest > 0 ? 1 : 0]);
+  }
+  if (v.hull <= 0) killPlayer(l, v, att);
+}
+function dropLoot(l, x, y, units, value, ti, claimTeam, fromTeam, pieces, opts = {}) {
+  if (units < 0.5) return;
+  const n = pieces || Math.max(1, Math.min(6, Math.ceil(units / 12)));
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, s = opts.speed ? rand(opts.speed[0], opts.speed[1]) : rand(40, 100);
+    l.loot.push({
+      id: l.nextId++, x: x + Math.cos(a) * 10, y: y + Math.sin(a) * 10, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+      units: units / n, value: value / n, ti, claimTeam, claimUntil: claimTeam ? l.t + LOOT_CLAIM_S : 0,
+      expire: l.t + LOOT_LIFE_S, from: fromTeam, crate: !!opts.crate,
+    });
+  }
+}
+function killPlayer(l, v, k) {
+  if (!v.alive) return;
+  if ((!k || k === v) && v.lastHitBy && l.t - v.lastHitAt < 4) k = l.players.get(v.lastHitBy) || null;
+  if (k === v) k = null;
+  v.alive = false; v.hull = 0; v.shield = 0; v.streak = 0;
+  if (k) { v.dryDeaths = (v.dryDeaths || 0) + 1; v.revengeOn = k.id; } // revenge target = who killed you last
+  v.respawnAt = l.t + RESPAWN_S; v.deaths++;
+  v.mineTarget = 0; v.beamLen = 0; v.dock = false;
+  v.killerId = k ? k.id : 0;
+  dropLoot(l, v.x, v.y, v.cargo.units, v.cargo.value, v.cargo.ti, k ? k.team : null, v.team);
+  v.cargo = { units: 0, value: 0, ti: 0 };
+  l.fx.push(['x', Math.round(v.x), Math.round(v.y), 3, -1, v.id]);
+  l.fx.push(['k', k ? k.id : 0, v.id]);
+  if (k) {
+    k.kills++;
+    k.streak++;
+    // Points move from victim to killer. The higher the victim ranks, the more they lose.
+    const ranked = [...l.players.values()].sort((a, b) => b.score - a.score);
+    const rank = ranked.indexOf(v), n = ranked.length;
+    const leader = rank === 0 && v.score > 0;
+    const frac = n > 1 ? KILL_LOSS_TOP - (KILL_LOSS_TOP - KILL_LOSS_LAST) * rank / (n - 1) : KILL_LOSS_TOP;
+    const killerLeads = ranked[0] === k && k.score > 0; // the leader steals half as much, to stop snowballing
+    const revenge = k.revengeOn === v.id;
+    const bounty = leader ? leaderBounty(l) : 0; // read before points move
+    const stolen = Math.min(v.score, Math.round(v.score * frac * (killerLeads ? 0.5 : 1) * (revenge ? 1 + REVENGE_STEAL : 1)));
+    v.score -= stolen; k.score += stolen;
+    const cash = (leader ? bounty : KILL_BOUNTY) + (revenge ? REVENGE_CASH : 0);
+    k.cash += cash;
+    if (revenge) { k.revengeOn = 0; l.fx.push(['m', `REVENGE! ${k.name} got back at ${v.name} (+$${REVENGE_CASH})`]); }
+    if (k.underdog) l.fx.push(['m', `${k.name} is back in the fight!`]);
+    k.dryDeaths = 0; k.underdog = 0;
+    l.fx.push(['kb', k.id, v.id, cash, stolen, leader ? 1 : 0, k.streak]);
+    if (leader) l.fx.push(['m', `${k.name} took down the leader ${v.name}!`]);
+    if (l.fdId === v.id) { k.cash += 200; l.fdId = 0; l.fx.push(['m', `${k.name} stopped the final delivery! +$200`]); }
+    const log = (v.grief.get(k.id) || []).filter(t => l.t - t < 120);
+    log.push(l.t);
+    if (log.length >= 3) { v.griefProt = true; v.grief.set(k.id, []); } else v.grief.set(k.id, log);
+  }
+  if (l.mode !== 'team') relocateBase(l, v);
+}
+function respawn(l, p) {
+  spawnAtBase(l, p);
+  p.alive = true; p.hull = p.maxHull; p.shield = p.maxShield;
+  p.prot = SPAWN_PROT_S * (p.griefProt ? 2 : 1); p.griefProt = false;
+  p.killerId = 0; p.dis = 0; p.boostT = 0; p.queue = []; p.shieldDelay = 0; p.charge = 0; p.lockId = 0;
+  p.lastHitBy = 0; fullDrones(p);
+  p.underdog = (p.dryDeaths || 0) >= 3 ? 2 : (p.dryDeaths || 0) >= 2 ? 1 : 0;
+  if (p.underdog) p.hull = p.maxHull * UNDERDOG[p.underdog].hull; // extra hull (over max) until it's shot off
+}
+function enemyOf(team, p) { return p.alive && p.team !== team; }
+// Everything that can be shot: living ships plus holo decoys
+function combatants(l) {
+  const out = [];
+  for (const q of l.players.values()) if (q.alive) out.push(q);
+  for (const d of l.decoys) out.push(d);
+  return out;
+}
+function findTarget(l, id) {
+  if (id === -1) return l.freighter;
+  if (id >= DECOY_BASE) return l.decoys.find(d => d.id === id) || null;
+  return l.players.get(id) || null;
+}
+function spawnDecoy(l, p) {
+  const sp = Math.max(Math.hypot(p.vx, p.vy), 230), a = p.angle;
+  const d = {
+    id: DECOY_BASE + l.nextId++, decoy: true, owner: p.id, team: p.team, alive: true, prot: 0, hp: DECOY.hp, life: DECOY.life,
+    x: p.x + Math.cos(a) * 6, y: p.y + Math.sin(a) * 6, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, angle: a, aim: p.aim, heading: a,
+    boostT: 0, boostCd: 99, dis: 0, acc: p.acc, spd: Math.max(p.spd, sp), w: WEAPON_IDS.indexOf(p.weapon), dn: droneBits(p),
+    cargo: Math.round(10 * p.cargo.units / p.cap), wob: Math.random() * 6,
+  };
+  l.decoys.push(d);
+  // missiles chasing you get fooled by the decoy
+  for (const b of l.proj) if (b.kind === 'm' && b.target === p.id && dist(b, p) < 700) b.target = d.id;
+}
+function popDecoy(l, d) {
+  if (!d.alive) return;
+  d.alive = false;
+  l.fx.push(['dp', Math.round(d.x), Math.round(d.y), d.owner]);
+}
+function updateDecoys(l) {
+  for (const d of l.decoys) {
+    d.wob += DT;
+    d.heading += Math.sin(d.wob * 1.7) * 0.6 * DT;
+    const inp = { mx: Math.cos(d.heading), my: Math.sin(d.heading), ax: 0, ay: 0, b: 0 };
+    step(d, inp, DT, l.world.walls, l.rocks);
+    d.aim = d.angle;
+    d.life -= DT;
+    if (d.life <= 0) popDecoy(l, d);
+  }
+  l.decoys = l.decoys.filter(d => d.alive);
+}
+function addProj(l, o) { o.id = l.nextId++; l.proj.push(o); }
+
+const droneCount = p => 2 + (p.upg.sys >= 2 ? 1 : 0) + (p.upg.sys >= 4 ? 1 : 0);
+// Drones can be shot down. Each has DRONE_HP; a wrecked drone is rebuilt after DRONE_REBUILD_S, one at a time.
+const DRONE_HP = 20, DRONE_REBUILD_S = 5, DRONE_R = 11;
+const droneUp = (p, i) => !(p.droneHp && p.droneHp[i] !== undefined && p.droneHp[i] <= 0);
+function fullDrones(p) { p.droneHp = [DRONE_HP, DRONE_HP, DRONE_HP, DRONE_HP]; p.droneReb = 0; }
+// count in the low 3 bits, which drones are alive in the bits above (for the snapshot)
+function droneBits(p) {
+  const n = droneCount(p); let m = 0;
+  for (let i = 0; i < n; i++) if (droneUp(p, i)) m |= 1 << i;
+  return n | (m << 3);
+}
+function rebuildDrones(p) {
+  if (!p.droneHp) fullDrones(p);
+  const n = droneCount(p), down = [];
+  for (let i = 0; i < n; i++) if (p.droneHp[i] <= 0) down.push(i);
+  if (!down.length) { p.droneReb = 0; return; }
+  if (p.droneReb <= 0) p.droneReb = DRONE_REBUILD_S;
+  p.droneReb -= DT;
+  if (p.droneReb <= 0) { p.droneHp[down[0]] = DRONE_HP; p.droneReb = down.length > 1 ? DRONE_REBUILD_S : 0; }
+}
+function hurtDrone(l, q, i, amt, att) {
+  if (!droneUp(q, i)) return;
+  q.droneHp[i] -= amt;
+  const pos = dronePos(l, q, i, droneCount(q));
+  if (att && att.ws) l.fx.push(['hm', att.id, Math.round(pos.x), Math.round(pos.y), r1(amt), 0]);
+  if (q.droneHp[i] <= 0) l.fx.push(['dk', Math.round(pos.x), Math.round(pos.y), q.id]);
+}
+// Enemy drones along a line from (x,y) in direction (dx,dy) for len units: calls fn(owner, index) for each
+function dronesOnLine(l, team, x, y, dx, dy, len, rad, fn) {
+  for (const q of l.players.values()) {
+    if (!q.alive || q.weapon !== 'drones' || !enemyOf(team, q)) continue;
+    if (Math.abs(q.x - x) > len + 80 && Math.abs(q.x - (x + dx * len)) > 80) continue;
+    const n = droneCount(q);
+    for (let i = 0; i < n; i++) {
+      if (!droneUp(q, i)) continue;
+      const pos = dronePos(l, q, i, n);
+      if (rayCircle(x, y, dx, dy, len, pos.x, pos.y, DRONE_R + rad) < len) fn(q, i);
+    }
+  }
+}
+function dronePos(l, p, i, n) {
+  const a = l.t * 2.2 + i * Math.PI * 2 / n;
+  return { x: p.x + Math.cos(a) * WEAPONS.drones.orbit, y: p.y + Math.sin(a) * WEAPONS.drones.orbit };
+}
+// The enemy closest to where this ship is aiming (used by missile lock and drone focus)
+// Is the straight line between two points free of walls and asteroids?
+function lineClear(l, x1, y1, x2, y2) {
+  const len = Math.hypot(x2 - x1, y2 - y1);
+  if (len < 1) return true;
+  const dx = (x2 - x1) / len, dy = (y2 - y1) / len, end = len - 20; // ignore the last bit (the target itself)
+  for (const wl of l.world.walls) if (rayWall(x1, y1, dx, dy, end, wl, 2) < end) return false;
+  for (const a of l.world.asteroids.values()) {
+    if (a.dead || Math.abs(a.x - (x1 + x2) / 2) > len / 2 + a.r || Math.abs(a.y - (y1 + y2) / 2) > len / 2 + a.r) continue;
+    if (rayCircle(x1, y1, dx, dy, end, a.x, a.y, astRadius(a)) < end) return false;
+  }
+  return true;
+}
+// opts: { base, grow } narrows the lock cone; { los: true } skips targets behind rocks/walls
+function aimTarget(l, p, maxD, opts) {
+  const dx = Math.cos(p.aim), dy = Math.sin(p.aim);
+  const base = opts && opts.base !== undefined ? opts.base : 120, grow = opts && opts.grow !== undefined ? opts.grow : 0.35;
+  let best = 0, bs = Infinity;
+  const consider = (id, x, y) => {
+    const rx = x - p.x, ry = y - p.y, fwd = rx * dx + ry * dy;
+    if (fwd < 0 || fwd > maxD) return;
+    const perp = Math.abs(rx * dy - ry * dx);
+    if (perp > base + fwd * grow) return;
+    if (opts && opts.los && !lineClear(l, p.x, p.y, x, y)) return;
+    const sc = perp + fwd * 0.08;
+    if (sc < bs) { bs = sc; best = id; }
+  };
+  for (const q of combatants(l)) if (enemyOf(p.team, q) && q.prot <= 0) consider(q.id, q.x, q.y);
+  if (l.freighter) consider(-1, l.freighter.x, l.freighter.y);
+  return best;
+}
+function castRay(l, p, dx, dy, range) {
+  let best = range, hit = null;
+  for (const wl of l.world.walls) { const t = rayWall(p.x, p.y, dx, dy, best, wl, 2); if (t < best) { best = t; hit = null; } }
+  for (const a of l.world.asteroids.values()) {
+    if (a.dead || Math.abs(a.x - p.x) > best + a.r || Math.abs(a.y - p.y) > best + a.r) continue;
+    const t = rayCircle(p.x, p.y, dx, dy, best, a.x, a.y, astRadius(a));
+    if (t < best) { best = t; hit = null; }
+  }
+  for (const q of combatants(l)) {
+    if (!enemyOf(p.team, q) || q.prot > 0) continue;
+    const t = rayCircle(p.x, p.y, dx, dy, best, q.x, q.y, SHIP_R * 1.5);
+    if (t < best) { best = t; hit = q; }
+  }
+  if (l.freighter) {
+    const t = rayCircle(p.x, p.y, dx, dy, best, l.freighter.x, l.freighter.y, 42);
+    if (t < best) { best = t; hit = 'f'; }
+  }
+  return { dist: best, hit };
+}
+function dronesTick(l, p, firing) {
+  const w = WEAPONS.drones, n = droneCount(p);
+  let target = null;
+  if (firing && p.lockId) target = findTarget(l, p.lockId);
+  if (target && target.alive === false) target = null;
+  if (!target && (p.prot <= 0 || firing)) {
+    let bd = w.range;
+    for (const q of combatants(l)) {
+      if (!enemyOf(p.team, q) || q.prot > 0) continue;
+      const d = dist(p, q);
+      if (d < bd) { bd = d; target = q; }
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    if (p.droneCd[i] === undefined) p.droneCd[i] = rand(0, w.cd);
+    p.droneCd[i] -= DT;
+    if (!droneUp(p, i) || !target || p.droneCd[i] > 0) continue;
+    const pos = dronePos(l, p, i, n);
+    if (Math.hypot(target.x - pos.x, target.y - pos.y) > w.focusRange) continue;
+    const spd = w.speed * p.pspdMul, tt = Math.hypot(target.x - pos.x, target.y - pos.y) / spd;
+    const a = Math.atan2(target.y + (target.vy || 0) * tt - pos.y, target.x + (target.vx || 0) * tt - pos.x);
+    addProj(l, { kind: 'd', owner: p.id, team: p.team, x: pos.x, y: pos.y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+      life: w.focusRange / w.speed + 0.1, dmg: w.dmg * p.dmgMul, r: 3 });
+    p.droneCd[i] = w.cd * p.cdMul * rand(0.9, 1.1);
+  }
+}
+function fireWeapons(l, p) {
+  p.fireCd -= DT; p.beamLen = 0;
+  const inp = p.lastInput, am = Math.hypot(inp.ax, inp.ay);
+  if (p.weapon === 'missiles' || p.weapon === 'drones') {
+    p.lockId = am > 0.25 ? aimTarget(l, p, p.weapon === 'missiles' ? MISSILE_LOCK_RANGE : WEAPONS.drones.focusRange) : 0;
+  } else p.lockId = 0;
+  const firing = am >= 0.7;
+  if (p.weapon === 'drones') { if (firing && p.prot > 0) p.prot = 0; dronesTick(l, p, firing); return; }
+  if (p.weapon === 'sniper' && !firing) p.charge = Math.max(0, p.charge - DT * 2);
+  if (p.weapon === 'laser' && !firing) p.charge = Math.max(0, p.charge - DT * WEAPONS.laser.coolDown);
+  if (!firing) return;
+  if (p.prot > 0) p.prot = 0;
+  const w = WEAPONS[p.weapon], a = p.aim, dx = Math.cos(a), dy = Math.sin(a);
+  if (p.weapon === 'laser') { laserTick(l, p, dx, dy, w); return; }
+  if (p.weapon === 'sniper') {
+    if (p.fireCd > 0) return;
+    p.charge += DT / w.charge;
+    if (p.charge < 1) return;
+    p.charge = 0; p.fireCd = w.cd * p.cdMul;
+    const r = castRay(l, p, dx, dy, w.range);
+    dronesOnLine(l, p.team, p.x, p.y, dx, dy, r.dist, 3, (q, i) => hurtDrone(l, q, i, w.dmg * p.dmgMul, p));
+    if (r.hit === 'f') damageFreighter(l, w.dmg * p.dmgMul, p);
+    else if (r.hit) damage(l, r.hit, w.dmg * p.dmgMul, p, { w: 'sniper' });
+    const ex = p.x + dx * r.dist, ey = p.y + dy * r.dist;
+    l.fx.push(['sn', Math.round(p.x), Math.round(p.y), Math.round(ex), Math.round(ey), p.id]);
+    if (r.hit) l.fx.push(['h', Math.round(ex), Math.round(ey), 7]);
+    return;
+  }
+  if (p.fireCd > 0) return;
+  p.fireCd = w.cd * p.cdMul;
+  const sx = p.x + dx * 20, sy = p.y + dy * 20, spd = w.speed * p.pspdMul, life = w.range / w.speed;
+  const base = { owner: p.id, team: p.team, x: sx, y: sy, dmg: w.dmg * p.dmgMul };
+  if (p.weapon === 'pulse') {
+    addProj(l, { ...base, kind: 'p', vx: dx * spd + p.vx * 0.3, vy: dy * spd + p.vy * 0.3, life, r: 4 });
+  } else if (p.weapon === 'gravity') {
+    addProj(l, { ...base, kind: 'g', vx: dx * spd + p.vx * 0.3, vy: dy * spd + p.vy * 0.3, life, r: 10, pull: w.pull, pullForce: w.pullForce, blast: w.blast, debrisR: w.debrisR, debrisDps: w.debrisDps * p.dmgMul });
+  } else if (p.weapon === 'chain') {
+    chainLightning(l, p, sx, sy, dx, dy, w);
+  } else if (p.weapon === 'scatter') {
+    for (let i = 0; i < w.pellets; i++) {
+      const ang = a + (i / (w.pellets - 1) - 0.5) * 2 * w.spread + rand(-0.04, 0.04);
+      const s = spd * rand(0.9, 1.05);
+      addProj(l, { ...base, kind: 's', vx: Math.cos(ang) * s + p.vx * 0.3, vy: Math.sin(ang) * s + p.vy * 0.3, life, r: 3 });
+    }
+  } else if (p.weapon === 'missiles') {
+    const target = p.lockId || 0; // locked: the enemy closest to where you aim
+    for (let i = 0; i < w.count; i++) {
+      const ang = a + (i - 1) * 0.25;
+      addProj(l, { ...base, kind: 'm', vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life, r: 5, target, turn: w.turn });
+    }
+  } else if (p.weapon === 'ion') {
+    addProj(l, { ...base, kind: 'i', vx: dx * spd, vy: dy * spd, life, r: 7, ion: { drain: w.drain, dis: w.disable } });
+  }
+}
+// Chain Lightning: zaps the enemy closest to your aim, then arcs to nearby enemies
+function chainLightning(l, p, sx, sy, dx, dy, w) {
+  const pts = [Math.round(sx), Math.round(sy)];
+  const first = aimTarget(l, p, w.range, { base: w.coneBase, grow: w.coneGrow, los: true });
+  if (!first) { // fizzle: the bolt stops at the first rock/wall in the way
+    const r = castRay(l, p, dx, dy, w.range * 0.6);
+    pts.push(Math.round(p.x + dx * r.dist), Math.round(p.y + dy * r.dist));
+    l.fx.push(['ch', p.id, ...pts]);
+    return;
+  }
+  let cur = findTarget(l, first);
+  const hit = new Set();
+  let dmg = w.dmg * p.dmgMul;
+  for (let j = 0; j <= w.jumps && cur; j++) {
+    pts.push(Math.round(cur.x), Math.round(cur.y));
+    hit.add(cur);
+    if (cur === l.freighter) damageFreighter(l, dmg, p); else damage(l, cur, dmg, p, { w: 'chain' });
+    dmg *= w.falloff;
+    let next = null, bd = w.jump;
+    for (const q of combatants(l)) {
+      if (!enemyOf(p.team, q) || q.prot > 0 || hit.has(q)) continue;
+      const d = Math.hypot(q.x - cur.x, q.y - cur.y);
+      if (d < bd) { bd = d; next = q; }
+    }
+    cur = next;
+  }
+  l.fx.push(['ch', p.id, ...pts]);
+}
+// Gravity Well detonation: damage falls off from the center
+function gravityBlast(l, b) {
+  const att = l.players.get(b.owner) || null;
+  for (const q of combatants(l)) {
+    if (!enemyOf(b.team, q) || q.prot > 0) continue;
+    const d = Math.hypot(q.x - b.x, q.y - b.y);
+    if (d < b.blast) damage(l, q, b.dmg * (1 - 0.5 * d / b.blast), att, { w: 'gravity' });
+  }
+  if (l.freighter && Math.hypot(l.freighter.x - b.x, l.freighter.y - b.y) < b.blast + 40) damageFreighter(l, b.dmg, att);
+  for (const q of l.players.values()) {
+    if (!q.alive || q.weapon !== 'drones' || !enemyOf(b.team, q)) continue;
+    const n = droneCount(q);
+    for (let i = 0; i < n; i++) { const pos = dronePos(l, q, i, n); if (Math.hypot(pos.x - b.x, pos.y - b.y) < b.blast) hurtDrone(l, q, i, b.dmg, att); }
+  }
+  l.fx.push(['gx', Math.round(b.x), Math.round(b.y), b.owner]);
+}
+function laserTick(l, p, dx, dy, w) {
+  const r = castRay(l, p, dx, dy, w.range);
+  const best = r.dist, hit = r.hit;
+  p.beamLen = Math.max(20, best);
+  let onDrone = false;
+  dronesOnLine(l, p.team, p.x, p.y, dx, dy, best, 2, () => { onDrone = true; });
+  // heat builds while the beam is on something, cools when it slips off
+  if (hit || onDrone) p.charge = Math.min(1, p.charge + DT / w.heatUp);
+  else p.charge = Math.max(0, p.charge - DT * w.coolDown);
+  const amt = w.dps * (w.cold + (w.hot - w.cold) * p.charge * p.charge) * p.dmgMul * DT;
+  dronesOnLine(l, p.team, p.x, p.y, dx, dy, best, 2, (q, i) => hurtDrone(l, q, i, amt, p));
+  if (hit === 'f') damageFreighter(l, amt, p);
+  else if (hit) damage(l, hit, amt, p, { w: 'laser' });
+  if (hit && l.tick % 3 === 0) l.fx.push(['h', Math.round(p.x + dx * best), Math.round(p.y + dy * best)]);
+}
+function updateProjectiles(l) {
+  const keep = [];
+  for (const b of l.proj) {
+    if (b.kind === 'm' && b.target) {
+      const tg = findTarget(l, b.target);
+      // Counterplay: boosting, or an asteroid between missile and target, breaks the lock
+      if (!tg || tg.alive === false || tg.boostT > 0) b.target = 0;
+      else {
+        const ox = tg.x - b.x, oy = tg.y - b.y, dd = Math.hypot(ox, oy);
+        if (dd > 1) for (const k of l.rocks) {
+          if (Math.abs(k.x - b.x) > dd + k.r || Math.abs(k.y - b.y) > dd + k.r) continue;
+          if (rayCircle(b.x, b.y, ox / dd, oy / dd, dd, k.x, k.y, k.r) < dd) { b.target = 0; break; }
+        }
+      }
+      if (b.target) {
+        const want = Math.atan2(tg.y - b.y, tg.x - b.x), cur = Math.atan2(b.vy, b.vx);
+        const d = angDiff(cur, want), turn = Math.max(-b.turn * DT, Math.min(b.turn * DT, d));
+        const sp = Math.hypot(b.vx, b.vy), na = cur + turn;
+        b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp;
+      }
+    }
+    if (b.kind === 'g') {
+      for (const q of combatants(l)) {
+        if (!enemyOf(b.team, q) || q.prot > 0) continue;
+        const ox = b.x - q.x, oy = b.y - q.y, d = Math.hypot(ox, oy);
+        if (d < b.pull && d > 1) { const a = b.pullForce * (1 - d / b.pull) + 250; q.vx += ox / d * a * DT; q.vy += oy / d * a * DT; }
+        if (d < b.debrisR) damage(l, q, b.debrisDps * DT, l.players.get(b.owner) || null, { w: 'gravity' }); // orbiting debris grinds you
+      }
+      for (const c of l.loot) {
+        const ox = b.x - c.x, oy = b.y - c.y, d = Math.hypot(ox, oy);
+        if (d < b.pull && d > 1) { c.vx += ox / d * 300 * DT; c.vy += oy / d * 300 * DT; }
+      }
+      // The orb drifts through asteroids and ships, slowing down so it lingers, and stops at walls.
+      const k = Math.pow(0.35, DT);
+      b.vx *= k; b.vy *= k;
+      const nx = b.x + b.vx * DT, ny = b.y + b.vy * DT;
+      if (l.world.walls.some(wl => segDist(nx, ny, wl) < wl.r + b.r) || Math.hypot(nx, ny) > MAP_R) { b.vx = 0; b.vy = 0; }
+      else { b.x = nx; b.y = ny; }
+      b.life -= DT;
+      if (b.life <= 0) gravityBlast(l, b); else keep.push(b);
+      continue;
+    }
+    const sp = Math.hypot(b.vx, b.vy), len = sp * DT, dx = b.vx / sp, dy = b.vy / sp;
+    let best = len, hit = null;
+    for (const wl of l.world.walls) { const t = rayWall(b.x, b.y, dx, dy, best, wl, b.r); if (t < best) { best = t; hit = 'wall'; } }
+    for (const a of l.world.asteroids.values()) {
+      if (a.dead || Math.abs(a.x - b.x) > a.r + len + 10 || Math.abs(a.y - b.y) > a.r + len + 10) continue;
+      const t = rayCircle(b.x, b.y, dx, dy, best, a.x, a.y, astRadius(a) + b.r);
+      if (t < best) { best = t; hit = 'ast'; }
+    }
+    for (const q of combatants(l)) {
+      if (!enemyOf(b.team, q) || q.prot > 0) continue;
+      if (Math.abs(q.x - b.x) > len + 40 || Math.abs(q.y - b.y) > len + 40) continue;
+      const t = rayCircle(b.x, b.y, dx, dy, best, q.x, q.y, SHIP_R * 1.5 + b.r);
+      if (t < best) { best = t; hit = q; }
+    }
+    if (l.freighter && b.team !== 'npc') {
+      const t = rayCircle(b.x, b.y, dx, dy, best, l.freighter.x, l.freighter.y, 42 + b.r);
+      if (t < best) { best = t; hit = 'f'; }
+    }
+    if (b.kind !== 'g' && b.team !== 'npc') { // shots chew through enemy drones on the way (and keep going)
+      const att = l.players.get(b.owner) || null;
+      dronesOnLine(l, b.team, b.x, b.y, dx, dy, best, b.r, (q, i) => {
+        const key = q.id * 8 + i;
+        if (!b.droneHits) b.droneHits = new Set();
+        if (b.droneHits.has(key)) return;
+        b.droneHits.add(key); hurtDrone(l, q, i, b.dmg, att);
+      });
+    }
+    if (hit && b.kind === 'g') { b.x += dx * best; b.y += dy * best; gravityBlast(l, b); continue; }
+    if (hit) {
+      const hx = b.x + dx * best, hy = b.y + dy * best;
+      const att = l.players.get(b.owner) || null;
+      if (hit === 'f') damageFreighter(l, b.dmg, att);
+      else if (typeof hit === 'object') damage(l, hit, b.dmg, att, { ion: b.ion, w: KIND_WEAPON[b.kind] });
+      l.fx.push(['h', Math.round(hx), Math.round(hy), PROJ_KINDS.indexOf(b.kind)]);
+      continue;
+    }
+    b.x += b.vx * DT; b.y += b.vy * DT;
+    b.life -= DT;
+    if (b.kind === 'g' && b.life <= 0) { gravityBlast(l, b); continue; }
+    if (b.life > 0 && Math.hypot(b.x, b.y) < MAP_R + 100) keep.push(b);
+  }
+  l.proj = keep;
+}
+// ---------- Freighter ----------
+function breakDerelict(l, att) {
+  const f = l.freighter;
+  if (!f) return;
+  const value = 650 + 150 * l.phase, n = 10;
+  for (let i = 0; i < n; i++) {
+    dropLoot(l, f.x, f.y, value / n / 15, value / n, pick([2, 3, 3, 4, 4, 5]), null, 'npc', 1, { crate: true, speed: [90, 280] });
+  }
+  for (let i = 0; i < 2; i++) {
+    const a = Math.random() * Math.PI * 2, sp = rand(80, 200);
+    l.pickups.push({ id: l.nextId++, x: f.x, y: f.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, kind: 'decoy', expire: l.t + 45 });
+  }
+  l.fx.push(['x', Math.round(f.x), Math.round(f.y), 5, -1]);
+  l.fx.push(['m', att ? `${att.name} cracked the derelict open! Grab the crates!` : 'The derelict broke apart! Grab the crates!']);
+  const e = l.events.find(ev => ev.id === f.ev);
+  if (e) e.state = 'done';
+  l.freighter = null;
+}
+function damageFreighter(l, amt, att) {
+  const f = l.freighter;
+  if (!f) return;
+  f.hull -= amt;
+  if (f.hull <= 0 && f.kind === 'derelict') { breakDerelict(l, att); return; }
+  if (f.hull <= 0) {
+    const value = 600 + 100 * l.phase, units = value / 20;
+    dropLoot(l, f.x, f.y, units, value, 4, att ? att.team : null, 'npc', 8);
+    l.pickups.push({ id: l.nextId++, x: f.x, y: f.y, vx: rand(-80, 80), vy: rand(-80, 80), kind: 'decoy', expire: l.t + 45 });
+    l.fx.push(['x', Math.round(f.x), Math.round(f.y), 5, -1]);
+    l.fx.push(['m', `${att ? att.name : 'Someone'} destroyed the freighter!`]);
+    const e = l.events.find(ev => ev.id === f.ev);
+    if (e) e.state = 'done';
+    l.freighter = null;
+  }
+}
+
+// ---------- Events ----------
+function eventSpot(l, minR, maxR) {
+  minR = Math.max(minR, CORE_R + 150);
+  for (let i = 0; i < 40; i++) {
+    const a = Math.random() * Math.PI * 2, r = rand(minR, maxR);
+    const x = Math.cos(a) * r, y = Math.sin(a) * r;
+    if (farFromBases(l, x, y, 800)) return { x, y };
+  }
+  const a = Math.random() * Math.PI * 2, r = rand(minR, maxR);
+  return { x: Math.cos(a) * r, y: Math.sin(a) * r };
+}
+function addEvent(l, type, spot) {
+  const e = { id: l.nextId++, type, state: 'warn', x: 0, y: 0, r: 0, startsAt: l.t, endsAt: 0, ast: [] };
+  const loc = LOCATION_EVENTS.has(type);
+  if (loc) e.startsAt = l.t + 10;
+  if (type === 'ore2x') { Object.assign(e, eventSpot(l, 400, 1300)); e.r = 350; }
+  if (type === 'shower') { Object.assign(e, eventSpot(l, 400, 1300)); e.r = 280; }
+  if (type === 'giant') { Object.assign(e, eventSpot(l, 300, 1100)); e.r = 120; }
+  if (type === 'blackhole') { Object.assign(e, eventSpot(l, 450, 1100)); e.r = 750; }
+  if (type === 'derelict') { Object.assign(e, eventSpot(l, 500, 1350)); e.r = 220; }
+  if (type === 'meteor') { Object.assign(e, eventSpot(l, 500, 1350)); e.r = 330; e.meteors = []; e.nextM = 0; }
+  if (type === 'freighter') {
+    const a = Math.random() * Math.PI * 2;
+    e.x = Math.cos(a) * 1600; e.y = Math.sin(a) * 1600;
+    const b = a + Math.PI + rand(-0.5, 0.5);
+    e.ex = Math.cos(b) * 1600; e.ey = Math.sin(b) * 1600;
+    e.r = 60;
+  }
+  if (spot) { e.x = spot.x; e.y = spot.y; if (spot.r) e.r = spot.r; e.big = !!spot.big; }
+  l.events.push(e);
+  l.lastEvent = type;
+  if (!loc) activateEvent(l, e);
+  return e;
+}
+function activateEvent(l, e) {
+  e.state = 'active';
+  const dur = { ore2x: 75, shower: 150, giant: 180, rush: 60, freighter: 140, blackhole: 70, golden: 9999, derelict: 90, meteor: 25 }[e.type];
+  e.endsAt = l.t + dur;
+  if (e.type === 'shower') {
+    const types = e.big ? ['gold', 'gold', 'gold', 'gold', 'plasma', 'plasma', 'plasma', 'void', 'void', 'void']
+      : ['gold', 'gold', 'gold', 'plasma', 'plasma', 'plasma', 'void'];
+    for (const t of types) e.ast.push(spawnAsteroid(l, t, { x: e.x, y: e.y, spread: e.r - 60, event: e.id }).id);
+  }
+  if (e.type === 'giant') {
+    e.ast.push(spawnAsteroid(l, 'void', { x: e.x, y: e.y, spread: 1, amount: 60, r: 78, mineMul: 0.4, event: e.id }).id);
+  }
+  if (e.type === 'blackhole') {
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2, d = rand(230, 330);
+      e.ast.push(spawnAsteroid(l, 'plasma', { x: e.x + Math.cos(a) * d, y: e.y + Math.sin(a) * d, spread: 10, event: e.id }).id);
+    }
+  }
+  if (e.type === 'derelict') {
+    l.freighter = { kind: 'derelict', x: e.x, y: e.y, vx: 0, vy: 0, ang: rand(0, Math.PI * 2), hull: 260, max: 260, ev: e.id };
+    e.breakAt = l.t + 25; // it falls apart by itself if nobody cracks it
+  }
+  if (e.type === 'freighter') {
+    const d = Math.hypot(e.ex - e.x, e.ey - e.y);
+    l.freighter = { x: e.x, y: e.y, vx: (e.ex - e.x) / d * 40, vy: (e.ey - e.y) / d * 40, hull: 700, max: 700, ev: e.id };
+  }
+}
+function endEvent(l, e) {
+  e.state = 'done';
+  for (const id of e.ast) {
+    if (l.world.asteroids.has(id)) {
+      l.world.asteroids.delete(id);
+      l.astChanged.add(id);
+      for (const p of l.players.values()) if (p.mineTarget === id) p.mineTarget = 0;
+    }
+  }
+  if (l.freighter && l.freighter.ev === e.id) l.freighter = null;
+}
+function activeEvent(l, type) { return l.events.find(e => e.type === type && e.state === 'active'); }
+function meteorImpact(l, x, y) {
+  for (const p of l.players.values()) if (p.alive && Math.hypot(p.x - x, p.y - y) < METEOR.radius) damage(l, p, METEOR.dmg, null);
+  for (const a of l.world.asteroids.values()) {
+    if (a.dead || Math.hypot(a.x - x, a.y - y) > astRadius(a) + 45) continue;
+    // the meteor smashes the asteroid open: its ore spills out as loose loot
+    const units = Math.min(a.amount, 30);
+    dropLoot(l, a.x, a.y, units, units * a.value, a.ti, null, 'npc', 3, { speed: [60, 160] });
+    depleteAsteroid(l, a);
+  }
+  if (Math.random() < 0.35) dropLoot(l, x, y, 5, 5 * pick([10, 18]), pick([3, 4]), null, 'npc', 1);
+  l.fx.push(['mi', Math.round(x), Math.round(y)]);
+}
+function directorPhase(l) {
+  const el = l.t * 900 / MATCH_SECONDS;
+  const i = DIRECTOR.findIndex(ph => el < ph.until);
+  return i < 0 ? DIRECTOR.length - 1 : i;
+}
+function pickWeighted(entries) {
+  let total = 0;
+  for (const [, w] of entries) total += w;
+  let r = Math.random() * total;
+  for (const [t, w] of entries) { if ((r -= w) <= 0) return t; }
+  return entries[entries.length - 1][0];
+}
+function updateEvents(l) {
+  const left = MATCH_SECONDS - l.t;
+  if (!l.goldenStarted && left <= FINAL_SECONDS) {
+    l.goldenStarted = true;
+    addEvent(l, 'golden');
+    // a huge rare shower lands in the core
+    addEvent(l, 'shower', { x: 0, y: 0, r: 330, big: true });
+  } else if (!l.finalGiant && left <= 90) {
+    l.finalGiant = true;
+    addEvent(l, 'giant', { x: 0, y: 0 });
+  } else if (l.t >= l.nextEventAt && left > FINAL_SECONDS + 30) {
+    // Match Director: pick from this phase's weighted pool; never repeat, never two location events at once
+    l.phase = directorPhase(l);
+    const ph = DIRECTOR[l.phase], sc = MATCH_SECONDS / 900;
+    const busy = l.events.some(e => LOCATION_EVENTS.has(e.type) && e.state !== 'done');
+    const options = Object.entries(ph.pool).filter(([t]) => t !== l.lastEvent && !(busy && LOCATION_EVENTS.has(t)));
+    if (options.length) { addEvent(l, pickWeighted(options)); l.nextEventAt = l.t + rand(ph.gap[0], ph.gap[1]) * sc; }
+    else l.nextEventAt = l.t + 15 * sc;
+  }
+  // Final Delivery: in the last 30s the richest unbanked cargo is revealed
+  if (left <= FINAL_DELIVERY_S && l.tick % 10 === 0) {
+    if (!l.fdStarted) { l.fdStarted = true; l.fx.push(['m', 'FINAL DELIVERY: the richest cargo is marked. Stop it or bank it!']); }
+    let best = null;
+    for (const p of l.players.values()) if (p.alive && p.cargo.value >= 60 && (!best || p.cargo.value > best.cargo.value)) best = p;
+    if (best && best.id !== l.fdId) l.fx.push(['m', `${best.name} is carrying $${Math.round(best.cargo.value)}: stop them!`]);
+    l.fdId = best ? best.id : 0; l.fdVal = best ? Math.round(best.cargo.value) : 0;
+  }
+  for (const e of l.events) {
+    if (e.state === 'warn' && l.t >= e.startsAt) activateEvent(l, e);
+    if (e.state !== 'active') continue;
+    if (e.type === 'freighter' && l.freighter) {
+      const f = l.freighter;
+      f.x += f.vx * DT; f.y += f.vy * DT;
+      e.x = f.x; e.y = f.y;
+      if (Math.hypot(f.x - e.ex, f.y - e.ey) < 60) { l.fx.push(['m', 'The freighter escaped.']); endEvent(l, e); }
+    }
+    if ((e.type === 'shower' || e.type === 'giant') && !e.ast.some(id => l.world.asteroids.has(id))) endEvent(l, e);
+    if (e.type === 'derelict' && l.freighter && l.freighter.ev === e.id && l.t >= e.breakAt) breakDerelict(l, null);
+    if (e.type === 'meteor') {
+      e.nextM -= DT;
+      if (e.nextM <= 0 && l.t < e.endsAt - METEOR.warn) {
+        e.nextM = METEOR.every;
+        const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * e.r;
+        e.meteors.push({ x: e.x + Math.cos(a) * d, y: e.y + Math.sin(a) * d, t: METEOR.warn });
+      }
+      for (const m of e.meteors) { m.t -= DT; if (m.t <= 0) meteorImpact(l, m.x, m.y); }
+      e.meteors = e.meteors.filter(m => m.t > 0);
+    }
+    if (e.state === 'active' && l.t >= e.endsAt) endEvent(l, e);
+  }
+  l.events = l.events.filter(e => e.state !== 'done');
+}
+// ---------- Bots ----------
+const BOT_SKILL = [
+  { err: 0.44, react: 0.7, chase: 450, lead: false },
+  { err: 0.21, react: 0.4, chase: 750, lead: false },
+  { err: 0.09, react: 0.2, chase: 1100, lead: true },
+];
+function botWishlist(diff) {
+  const core = ['cargo', 'mining', 'engines', 'shields', 'cargo', 'dmg', 'mining', 'hull', 'sys', 'shields', 'cargo', 'engines', 'dmg', 'mining', 'hull', 'sys'];
+  const list = core.slice();
+  if (diff === 2) { list.splice(3, 0, 'w:' + pick(['missiles', 'drones', 'chain', 'gravity'])); list.splice(10, 0, 'w:' + pick(['laser', 'scatter', 'sniper'])); }
+  if (diff === 1) list.splice(5, 0, 'w:' + pick(['scatter', 'drones', 'chain']));
+  return list;
+}
+function bestAsteroid(l, p, near) {
+  const bh = activeEvent(l, 'blackhole');
+  let best = null, bestScore = -1;
+  for (const a of l.world.asteroids.values()) {
+    if (a.dead || a.amount < 2) continue;
+    if (p.diff === 0 && a.ti > 1) continue;
+    if (bh && Math.hypot(a.x - bh.x, a.y - bh.y) < 200) continue;
+    let enemyBase = false;
+    for (const b of l.bases.values()) if (b.team !== p.team && Math.hypot(b.x - a.x, b.y - a.y) < b.r * 2.5) enemyBase = true;
+    if (enemyBase) continue;
+    const ox = near ? near.x : p.x, oy = near ? near.y : p.y;
+    const d = Math.hypot(a.x - ox, a.y - oy);
+    let s = a.value / (d + 400);
+    const z = activeEvent(l, 'ore2x');
+    if (z && Math.hypot(a.x - z.x, a.y - z.y) < z.r) s *= 2;
+    if (s > bestScore) { bestScore = s; best = a; }
+  }
+  return best;
+}
+function chooseGoal(l, p) {
+  const ai = p.ai, sk = BOT_SKILL[p.diff];
+  const hullF = p.hull / p.maxHull, cargoF = p.cargo.units / p.cap;
+  let nearest = null, nd = Infinity;
+  for (const q of l.players.values()) {
+    if (!enemyOf(p.team, q)) continue;
+    const d = dist(p, q);
+    if (d < nd) { nd = d; nearest = q; }
+  }
+  if (hullF < 0.3 && nd < 500) { ai.goal = 'home'; ai.flee = true; return; }
+  ai.flee = false;
+  const attacker = l.players.get(p.lastHitBy);
+  if (attacker && attacker.alive && l.t - p.lastHitAt < 3 && dist(p, attacker) < sk.chase) { ai.goal = 'fight'; ai.tgt = attacker.id; return; }
+  if (p.diff >= 1) {
+    const huntR = p.diff === 2 ? 900 : 350, huntF = p.diff === 2 ? 0.45 : 0.6;
+    for (const q of l.players.values()) {
+      if (!enemyOf(p.team, q) || q.prot > 0) continue;
+      if (dist(p, q) < huntR && q.cargo.units / q.cap > huntF) { ai.goal = 'fight'; ai.tgt = q.id; return; }
+    }
+    if (l.freighter && dist(p, l.freighter) < 1300) { ai.goal = 'fight'; ai.tgt = -1; return; }
+  }
+  if (p.cap - p.cargo.units > 5) {
+    let bl = null, bd = 600;
+    for (const c of l.loot) {
+      if (c.claimTeam && c.claimTeam !== p.team && l.t < c.claimUntil) continue;
+      const d = dist(p, c);
+      if (d < bd) { bd = d; bl = c; }
+    }
+    if (bl) { ai.goal = 'loot'; ai.tgt = bl.id; return; }
+  }
+  const bonus = activeEvent(l, 'rush') || activeEvent(l, 'golden');
+  if (cargoF >= 0.85 || (bonus && cargoF > 0.4)) { ai.goal = 'home'; return; }
+  let near = null;
+  if (p.diff >= 1) {
+    const ev = l.events.find(e => e.state !== 'done' && ['ore2x', 'shower', 'giant'].includes(e.type));
+    if (ev && dist(p, ev) < 1500) near = ev;
+  }
+  const a = bestAsteroid(l, p, near);
+  if (a) { ai.goal = 'mine'; ai.tgt = a.id; } else { ai.goal = 'home'; }
+}
+function steer(p, tx, ty, stop, inp) {
+  const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
+  if (d > stop) {
+    const k = Math.min(1, (d - stop) / 160 + 0.25);
+    inp.mx = dx / d * k; inp.my = dy / d * k;
+  } else {
+    const sp = Math.hypot(p.vx, p.vy);
+    if (sp > 20) { inp.mx = -p.vx / sp * Math.min(1, sp / 150); inp.my = -p.vy / sp * Math.min(1, sp / 150); }
+  }
+  return d;
+}
+function botThink(l, p) {
+  const ai = p.ai, sk = BOT_SKILL[p.diff];
+  const inp = { mx: 0, my: 0, ax: 0, ay: 0, b: 0 };
+  ai.think -= DT;
+  if (ai.think <= 0) { ai.think = 0.5; chooseGoal(l, p); }
+  if (ai.goal !== 'mine' && p.mineTarget) p.mineTarget = 0;
+
+  if (ai.goal === 'mine') {
+    const a = l.world.asteroids.get(ai.tgt);
+    if (!a || a.dead) { ai.think = 0; }
+    else {
+      const rr = astRadius(a), d = dist(p, a);
+      if (d < p.mineRange + rr - 10) { p.mineTarget = a.id; steer(p, p.x, p.y, 999, inp); }
+      else steer(p, a.x, a.y, p.mineRange * 0.6 + rr, inp);
+      if (p.cargo.units >= p.cap - 0.5) ai.think = 0;
+    }
+  } else if (ai.goal === 'home') {
+    const b = l.bases.get(p.team);
+    if (b) steer(p, b.x, b.y, 10, inp);
+    if (ai.flee && p.boostCd <= 0) inp.b = 1;
+  } else if (ai.goal === 'loot') {
+    const c = l.loot.find(o => o.id === ai.tgt);
+    if (!c) ai.think = 0; else steer(p, c.x, c.y, 0, inp);
+  } else if (ai.goal === 'fight') {
+    const tg = ai.tgt === -1 ? l.freighter : l.players.get(ai.tgt);
+    if (!tg || (ai.tgt !== -1 && !tg.alive)) { ai.think = 0; }
+    else {
+      const d = dist(p, tg);
+      if (d > sk.chase * 1.3) ai.think = 0;
+      const want = { laser: 200, scatter: 200, pulse: 360, missiles: 450, ion: 480, sniper: 700, drones: 170, chain: 280, gravity: 380 }[p.weapon];
+      const dx = (tg.x - p.x) / (d || 1), dy = (tg.y - p.y) / (d || 1);
+      ai.strafeT -= DT;
+      if (ai.strafeT <= 0) { ai.strafeT = rand(1.5, 3); ai.strafe = Math.random() < 0.5 ? -1 : 1; }
+      let fwd = d > want + 60 ? 1 : d < want - 60 ? -0.7 : 0;
+      inp.mx = dx * fwd - dy * ai.strafe * 0.6; inp.my = dy * fwd + dx * ai.strafe * 0.6;
+      if (p.diff === 2 && d > 600 && p.boostCd <= 0) inp.b = 1;
+      for (const b of l.bases.values()) {
+        if (b.team !== p.team && Math.hypot(b.x - p.x, b.y - p.y) < b.r * 1.7) { ai.goal = 'home'; ai.think = 2; }
+      }
+      ai.react -= DT;
+      if (ai.react <= 0) {
+        ai.react = sk.react;
+        let tx = tg.x, ty = tg.y;
+        if (sk.lead) {
+          const bs = (WEAPONS[p.weapon].speed || 2000) * p.pspdMul, tt = d / bs;
+          tx += (tg.vx || 0) * tt; ty += (tg.vy || 0) * tt;
+        }
+        const ang = Math.atan2(ty - p.y, tx - p.x) + rand(-sk.err, sk.err);
+        ai.aimX = Math.cos(ang); ai.aimY = Math.sin(ang);
+      }
+      const range = WEAPONS[p.weapon].range;
+      inp.ax = ai.aimX; inp.ay = ai.aimY;
+      if (d > range * 1.05) { inp.ax *= 0.5; inp.ay *= 0.5; }
+    }
+  }
+  ai.decoyCd = (ai.decoyCd || 0) - DT;
+  if (p.decoys > 0 && ai.decoyCd <= 0 && (ai.flee || (l.t - p.lastHitAt < 1 && p.hull / p.maxHull < 0.5))) {
+    p.decoys--; ai.decoyCd = 5; spawnDecoy(l, p);
+  }
+  for (const e of l.events) {
+    if (e.type !== 'meteor' || !e.meteors) continue;
+    for (const m of e.meteors) {
+      const dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy);
+      if (m.t < 1 && d < METEOR.radius + 30 && d > 1) { inp.mx = dx / d; inp.my = dy / d; break; }
+    }
+  }
+  const bh = activeEvent(l, 'blackhole');
+  if (bh) {
+    const d = Math.hypot(p.x - bh.x, p.y - bh.y);
+    if (d < 330) { inp.mx = (p.x - bh.x) / d; inp.my = (p.y - bh.y) / d; if (d < 200 && p.boostCd <= 0) inp.b = 1; }
+  }
+  // unstick
+  const thrust = Math.hypot(inp.mx, inp.my), sp = Math.hypot(p.vx, p.vy);
+  if (ai.jitterT > 0) { ai.jitterT -= DT; inp.mx = ai.jx; inp.my = ai.jy; }
+  else if (thrust > 0.5 && sp < 30) {
+    ai.stuckT += DT;
+    if (ai.stuckT > 1) { ai.stuckT = 0; ai.jitterT = 0.8; const a = Math.random() * Math.PI * 2; ai.jx = Math.cos(a); ai.jy = Math.sin(a); }
+  } else ai.stuckT = 0;
+  if (p.dock) {
+    ai.shopT -= DT;
+    if (ai.shopT <= 0) { ai.shopT = 0.6; botShop(l, p); }
+  }
+  inp.mx = r2(Math.max(-1, Math.min(1, inp.mx))); inp.my = r2(Math.max(-1, Math.min(1, inp.my)));
+  inp.ax = r2(inp.ax); inp.ay = r2(inp.ay);
+  return inp;
+}
+function botShop(l, p) {
+  if (!p.ai.wish) p.ai.wish = botWishlist(p.diff);
+  const next = p.ai.wish[0];
+  if (!next) return;
+  const ok = next.startsWith('w:') ? buyWeapon(p, next.slice(2)) : buyUpgrade(p, next);
+  if (ok || (next.startsWith('w:') ? p.owned.has(next.slice(2)) : p.upg[next] >= 5)) p.ai.wish.shift();
+}
+// ---------- Shop ----------
+function buyUpgrade(p, k) {
+  if (!UPGRADES.includes(k) || !p.dock || !p.alive) return false;
+  const lvl = p.upg[k];
+  if (lvl >= 5 || p.cash < UPGRADE_COST[lvl]) return false;
+  p.cash -= UPGRADE_COST[lvl];
+  p.upg[k]++;
+  applyStats(p, false);
+  return true;
+}
+// Weapons you buy are yours to keep. Two are equipped; a new or re-equipped weapon fills the
+// empty second slot, otherwise it replaces the one in your hands (which stays owned).
+function equipWeapon(p, w) {
+  if (!p.owned.has(w) || !p.alive) return false;
+  const other = 1 - p.active;
+  if (p.slots[p.active] === w) return true;
+  if (p.slots[other] === w) { p.active = other; }
+  else { const slot = p.slots[1] === null ? 1 : p.active; p.slots[slot] = w; p.active = slot; }
+  p.weapon = p.slots[p.active]; p.fireCd = Math.max(p.fireCd, 0.2); p.charge = 0;
+  return true;
+}
+function buyWeapon(p, w) {
+  if (!WEAPONS[w] || !p.dock || !p.alive || p.owned.has(w)) return false;
+  if (p.cash < WEAPONS[w].price) return false;
+  p.cash -= WEAPONS[w].price;
+  p.owned.add(w);
+  return equipWeapon(p, w);
+}
+function swapWeapon(p) {
+  if (!p.alive || !p.slots[1]) return;
+  p.active = 1 - p.active; p.weapon = p.slots[p.active];
+  p.charge = 0; p.fireCd = Math.max(p.fireCd, 0.2);
+}
+// ---------- Main match tick ----------
+function tickMatch(l) {
+  l.t += DT; l.tick++;
+  updateEvents(l);
+  const walls = l.world.walls;
+  const rocks = [];
+  for (const a of l.world.asteroids.values()) if (!a.dead && a.amount > 0) rocks.push({ x: a.x, y: a.y, r: astRadius(a) });
+  l.rocks = rocks;
+  const bh = activeEvent(l, 'blackhole');
+
+  for (const p of l.players.values()) {
+    if (!p.alive) { if (l.t >= p.respawnAt) respawn(l, p); continue; }
+    if (p.bot) { const inp = botThink(l, p); step(p, inp, DT, walls, rocks); p.lastInput = inp; }
+    else {
+      let n = 0;
+      while (p.queue.length && n < 3) {
+        const inp = p.queue.shift();
+        step(p, inp, DT, walls, rocks);
+        p.lastSeq = inp.seq; p.lastInput = inp; p.lastInputAt = l.t; n++;
+      }
+      if (l.t - p.lastInputAt > 0.5) p.lastInput = { mx: 0, my: 0, ax: 0, ay: 0, b: 0 };
+    }
+    // warp gates
+    p.warpCd = Math.max(0, p.warpCd - DT);
+    const g = l.world.gates;
+    for (let i = 0; i < 2 && p.warpCd <= 0; i++) {
+      if (Math.hypot(p.x - g[i].x, p.y - g[i].y) < 40) {
+        const o = g[1 - i], sp = Math.hypot(p.vx, p.vy) || 1;
+        const ox = sp > 20 ? p.vx / sp : -o.x / Math.hypot(o.x, o.y), oy = sp > 20 ? p.vy / sp : -o.y / Math.hypot(o.x, o.y);
+        p.x = o.x + ox * 90; p.y = o.y + oy * 90; p.warpCd = 3;
+        l.fx.push(['w', Math.round(g[i].x), Math.round(g[i].y)], ['w', Math.round(o.x), Math.round(o.y)]);
+      }
+    }
+    // black hole pull and core
+    if (bh) {
+      const dx = bh.x - p.x, dy = bh.y - p.y, d = Math.hypot(dx, dy);
+      if (d < bh.r && d > 1) {
+        const a = 300 * (1 - d / bh.r) + 40;
+        p.vx += dx / d * a * DT; p.vy += dy / d * a * DT;
+      }
+      if (d < 90) damage(l, p, 70 * DT, null, { hullOnly: true });
+    }
+  }
+  updateDecoys(l);
+  for (const p of l.players.values()) if (p.alive) fireWeapons(l, p);
+  updateProjectiles(l);
+  // decoy pickups
+  for (const k of l.pickups) {
+    const f = Math.pow(0.3, DT);
+    k.vx *= f; k.vy *= f; k.x += k.vx * DT; k.y += k.vy * DT;
+    for (const p of l.players.values()) {
+      if (k.taken || !p.alive || p.decoys >= DECOY.max || dist(p, k) > 45) continue;
+      p.decoys++; k.taken = true;
+      if (p.ws) l.fx.push(['pk', p.id]);
+    }
+  }
+  l.pickups = l.pickups.filter(k => !k.taken && l.t < k.expire);
+
+  // mining
+  const z = activeEvent(l, 'ore2x');
+  for (const p of l.players.values()) {
+    if (!p.alive || !p.mineTarget) continue;
+    const a = l.world.asteroids.get(p.mineTarget);
+    if (!a || a.dead || dist(p, a) > p.mineRange + astRadius(a) + 10) { p.mineTarget = 0; continue; }
+    const free = p.cap - p.cargo.units;
+    if (free <= 0.01) continue;
+    const mult = z && Math.hypot(a.x - z.x, a.y - z.y) < z.r ? 2 : 1;
+    const take = Math.min(p.mineRate * ORE[a.type].mine * a.mineMul * DT, a.amount);
+    const gained = Math.min(take * mult, free);
+    a.amount -= gained / mult;
+    p.cargo.units += gained; p.cargo.value += gained * a.value; p.cargo.ti = Math.max(p.cargo.ti, a.ti);
+    p.mined += gained;
+    l.astChanged.add(a.id);
+    if (a.amount <= 0.01) depleteAsteroid(l, a);
+  }
+
+  // catch-up: players (or the team) behind earn more per delivery
+  if (l.tick % 20 === 1) {
+    if (l.mode === 'team') {
+      const ts = [0, 0];
+      for (const p of l.players.values()) ts[p.teamIdx] += p.score;
+      for (const p of l.players.values()) p.catchup = ts[p.teamIdx] < ts[1 - p.teamIdx] - 100 ? 1 + CATCHUP_MAX / 2 : 1;
+    } else {
+      const ranked = [...l.players.values()].sort((a, b) => b.score - a.score), n = ranked.length;
+      ranked.forEach((p, i) => { p.catchup = n > 1 && ranked[0].score > 0 ? 1 + CATCHUP_MAX * i / (n - 1) : 1; });
+    }
+  }
+  // bases: docking, deposits, repairs, turrets
+  const golden = activeEvent(l, 'golden'), rush = activeEvent(l, 'rush');
+  for (const p of l.players.values()) p.dock = false;
+  for (const b of l.bases.values()) {
+    b.alarm = 0;
+    let target = null, best = 0;
+    for (const p of l.players.values()) {
+      if (!p.alive) { b.intr.delete(p.id); continue; }
+      const d = dist(p, b);
+      if (p.team === b.team) {
+        if (d < b.r) {
+          p.dock = true;
+          if (p.cargo.units > 0.5) {
+            const v = p.cargo.value;
+            const fd = l.fdId === p.id ? 1.5 : 1; // banking the final delivery pays extra
+            const pts = v * (golden ? 2 : 1) * (rush ? 1.5 : 1) * p.catchup * fd, cash = v * (rush ? 1.5 : 1) * p.catchup;
+            if (fd > 1) { l.fx.push(['m', `${p.name} banked the final delivery! +${Math.round(pts)} pts`]); l.fdId = 0; }
+            p.score += pts; p.cash += cash;
+            l.fx.push(['d', Math.round(p.x), Math.round(p.y), Math.round(pts), p.id]);
+            p.cargo = { units: 0, value: 0, ti: 0 };
+          }
+          if (p.hull < p.maxHull) p.hull = Math.min(p.maxHull, p.hull + p.maxHull * 0.4 * DT); // never trims underdog hull
+        }
+      } else if (d < b.r * 1.35 && p.prot <= 0) {
+        const t = (b.intr.get(p.id) || 0) + DT;
+        b.intr.set(p.id, t);
+        if (t > 1) b.alarm = 1;
+        if (t > TURRET.warnS && t > best) { best = t; target = p; }
+      } else b.intr.delete(p.id);
+    }
+    b.turretCd -= DT;
+    if (target && b.turretCd <= 0) {
+      b.turretCd = l.mode === 'team' ? TURRET.cdTeam : TURRET.cdSolo;
+      const d = dist(b, target), tt = d / TURRET.speed;
+      const tx = target.x + target.vx * tt, ty = target.y + target.vy * tt;
+      const a = Math.atan2(ty - b.y, tx - b.x);
+      addProj(l, { kind: 't', owner: 0, team: b.team, x: b.x, y: b.y, vx: Math.cos(a) * TURRET.speed, vy: Math.sin(a) * TURRET.speed, life: 2.5, dmg: TURRET.dmg, r: 8 });
+    }
+  }
+
+  // loot
+  const keep = [];
+  for (const c of l.loot) {
+    const k = Math.pow(0.3, DT);
+    c.vx *= k; c.vy *= k;
+    if (bh) {
+      const dx = bh.x - c.x, dy = bh.y - c.y, d = Math.hypot(dx, dy);
+      if (d < bh.r && d > 1) { c.vx += dx / d * 120 * DT; c.vy += dy / d * 120 * DT; }
+      if (d < 60) continue;
+    }
+    c.x += c.vx * DT; c.y += c.vy * DT;
+    for (const k of l.rocks) {
+      const ox = c.x - k.x, oy = c.y - k.y, dd = Math.hypot(ox, oy);
+      if (dd < k.r + 6 && dd > 0.001) { c.x = k.x + ox / dd * (k.r + 6); c.y = k.y + oy / dd * (k.r + 6); }
+    }
+    if (l.t > c.expire) continue;
+    for (const p of l.players.values()) {
+      if (!p.alive || c.units < 0.01) continue;
+      if (c.claimTeam && c.claimTeam !== p.team && l.t < c.claimUntil) continue;
+      const free = p.cap - p.cargo.units;
+      if (free < 0.5 || dist(p, c) > 45) continue;
+      const take = Math.min(c.units, free), frac = take / c.units, val = c.value * frac;
+      p.cargo.units += take; p.cargo.value += val; p.cargo.ti = Math.max(p.cargo.ti, c.ti);
+      if (c.from !== 'npc' && c.from !== p.team) p.stolen += val;
+      c.units -= take; c.value -= val;
+    }
+    if (c.units >= 0.5) keep.push(c);
+  }
+  l.loot = keep;
+
+  // shields, timers
+  for (const p of l.players.values()) {
+    if (!p.alive) continue;
+    p.prot = Math.max(0, p.prot - DT);
+    if (!p.bot && !p.ws) p.prot = Math.max(p.prot, 1); // dropped: shields up until they rejoin
+    rebuildDrones(p);
+    if (p.shieldDelay > 0) p.shieldDelay -= DT;
+    else if (p.dis <= 0) p.shield = Math.min(p.maxShield, p.shield + p.shRegen * DT);
+  }
+  // asteroid respawns
+  for (const a of l.world.asteroids.values()) if (a.dead && !a.event && l.t >= a.respawnAt) respawnAsteroid(l, a);
+
+  if (l.t >= MATCH_SECONDS) endMatch(l);
+  else sendSnapshots(l);
+}
+
+function endMatch(l) {
+  const list = [...l.players.values()].sort((a, b) => b.score - a.score);
+  const ts = [0, 0];
+  for (const p of list) ts[p.teamIdx] += p.score;
+  let winner;
+  if (l.mode === 'team') winner = ts[0] === ts[1] ? 'Draw' : TEAM_NAMES[ts[0] > ts[1] ? 0 : 1];
+  else winner = list[0] ? list[0].name : '';
+  const top = (key, fmt) => {
+    const p = list.slice().sort((a, b) => b[key] - a[key])[0];
+    return p && p[key] > 0 ? [p.name, fmt(p[key])] : ['-', ''];
+  };
+  const surv = list.filter(p => p.score > 0).sort((a, b) => a.deaths - b.deaths || b.score - a.score)[0];
+  l.results = {
+    mode: l.mode, winner,
+    teams: l.mode === 'team' ? ts.map(Math.round) : null,
+    standings: list.map(p => [p.id, p.name, p.color, p.teamIdx, Math.round(p.score), p.kills, p.deaths, p.bot ? 1 : 0]),
+    awards: [
+      ['Top Miner', ...top('mined', v => `${Math.round(v)} ore mined`)],
+      ['Pirate', ...top('stolen', v => `${Math.round(v)} value stolen`)],
+      ['Survivor', surv ? surv.name : '-', surv ? `${surv.deaths} death${surv.deaths === 1 ? '' : 's'}` : ''],
+    ],
+  };
+  l.state = 'ended';
+  l.proj = []; l.loot = []; l.decoys = []; l.pickups = [];
+  broadcastLobby(l);
+}
+
+setInterval(() => {
+  for (const l of lobbies.values()) {
+    if (l.state !== 'playing') continue;
+    try { tickMatch(l); } catch (e) { console.error('tick error', e); }
+  }
+}, 1000 / TICK_HZ / SIM_SPEED);
+setInterval(() => { for (const ws of wss.clients) ws.msgs = 0; }, 1000);
+setInterval(() => { // players who did not come back in time are removed
+  const now = Date.now();
+  for (const l of lobbies.values()) {
+    for (const p of [...l.players.values()]) if (!p.bot && !p.ws && p.awayAt && now - p.awayAt > REJOIN_MS) removePlayer(l, p);
+  }
+}, 1000);
+setInterval(() => {
+  const now = Date.now();
+  for (const [code, l] of lobbies) if (humans(l).length === 0 && l.emptySince && now - l.emptySince > 60000) lobbies.delete(code);
+}, 10000);
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.isAlive) { ws.terminate(); continue; }
+    ws.isAlive = false;
+    try { ws.ping(); } catch (e) { /* ignore */ }
+  }
+}, 25000);
+
+server.listen(PORT, () => console.log(`Asteroid Arena running on port ${PORT}`));

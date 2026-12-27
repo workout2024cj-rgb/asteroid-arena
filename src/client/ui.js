@@ -1,0 +1,326 @@
+// ---------- Screens ----------
+function setMenuStatus(t) { $('menuStatus').textContent = t; }
+function updateButtons() { $('createBtn').disabled = !connected; $('joinBtn').disabled = !connected; $('practiceBtn').disabled = !connected; $('howPractice').disabled = !connected; }
+function hideAll() { for (const id of ['menu', 'lobby', 'end', 'howto']) $(id).classList.add('hidden'); $('ui').classList.add('hidden'); document.body.classList.remove('playing'); }
+function resetGame() {
+  me = null; mePrev = null; info = null; global = null; pending = []; snaps = [];
+  bases = []; loot = []; particles = []; floaters = []; killfeed = []; shots = []; pjSeen.clear();
+  arcs = []; rings = []; hitMarks = []; dmgNums = []; shake = 0; hurt = 0; prevHp = -1; lostPts = 0; multi = 0;
+  world = { ast: new Map(), walls: [], neb: [], gates: [] };
+  seenEvents.clear(); boardOpen = false; shopDismissed = false;
+}
+function showMenu(msg) {
+  phase = 'menu';
+  myId = null; lobbyCode = null; hostId = null; players = new Map();
+  resetGame(); hideAll();
+  $('menu').classList.remove('hidden');
+  setMenuStatus(msg || '');
+}
+function showLobby() {
+  phase = 'lobby'; resetGame(); hideAll();
+  $('lobby').classList.remove('hidden');
+  $('lobbyStatus').textContent = '';
+}
+function enterGame() {
+  phase = 'playing'; resetGame(); hideAll();
+  gameStartAt = performance.now();
+  document.body.classList.add('playing');
+  $('ui').classList.remove('hidden');
+  let seenTut = false;
+  try { seenTut = !!localStorage.getItem('aa_tut'); } catch (_) {}
+  if (!seenTut || forceTut) showTut(0);
+  forceTut = false;
+  if (document.activeElement) document.activeElement.blur();
+}
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function renderLobby() {
+  $('lobbyCode').textContent = lobbyCode || '------';
+  const list = [...players.values()].sort((a, b) => (mode === 'team' ? a.ti - b.ti : 0) || a.slot - b.slot);
+  const isHost = hostId === myId;
+  const ul = $('playerList'); ul.innerHTML = '';
+  for (const p of list) {
+    const li = el('li');
+    const dot = el('span', 'dot'); dot.style.background = p.color;
+    const tags = [];
+    if (p.bot) tags.push(['Easy', 'Normal', 'Hard'][p.diff] + ' bot');
+    if (p.id === hostId) tags.push('host');
+    if (p.id === myId) tags.push('you');
+    if (p.away) tags.push('reconnecting…');
+    li.append(dot, el('span', '', p.name), el('span', 'tag', tags.join(' · ')));
+    if (isHost && p.bot) {
+      const x = el('button', 'x', ''); x.innerHTML = iconSVG('close', 2);
+      x.onclick = () => sendMsg({ t: 'kick', id: p.id });
+      li.append(x);
+    }
+    ul.append(li);
+  }
+  $('lobbyCount').textContent = `${list.length}/8 ships`;
+  $('modeFfa').classList.toggle('on', mode !== 'team');
+  $('modeTeam').classList.toggle('on', mode === 'team');
+  $('modeFfa').disabled = !isHost; $('modeTeam').disabled = !isHost;
+  $('teamBtn').classList.toggle('hidden', mode !== 'team');
+  $('botBox').classList.toggle('hidden', !isHost);
+  $('addBotBtn').disabled = list.length >= 8;
+  $('startBtn').classList.toggle('hidden', !isHost);
+  $('waitMsg').classList.toggle('hidden', isHost);
+}
+function showEnd() {
+  phase = 'ended'; hideAll();
+  $('end').classList.remove('hidden');
+  const r = results;
+  if (!r) return;
+  $('endTitle').textContent = r.winner === 'Draw' ? "It's a draw!" : `${r.winner} wins!`;
+  const teams = $('endTeams');
+  teams.classList.toggle('hidden', !r.teams);
+  teams.innerHTML = '';
+  if (r.teams) {
+    const a = el('span', '', `Blue ${r.teams[0].toLocaleString()}`); a.style.color = '#4fc3ff';
+    const b = el('span', '', `Red ${r.teams[1].toLocaleString()}`); b.style.color = '#ff6b6b';
+    teams.append(a, b);
+  }
+  const rows = $('endRows'); rows.innerHTML = '';
+  r.standings.forEach((s, i) => {
+    const row = el('div', 'lbRow' + (s[0] === myId ? ' me' : ''));
+    const dot = el('span', 'dot'); dot.style.background = s[2];
+    row.append(el('span', 'rk', String(i + 1)), dot, el('span', '', s[1] + (s[7] ? ' (bot)' : '')),
+      el('span', 'sc', s[4].toLocaleString()), el('span', 'kd', `${s[5]}/${s[6]}`));
+    rows.append(row);
+  });
+  const aw = $('endAwards'); aw.innerHTML = '';
+  for (const a of r.awards) {
+    const row = el('div', 'award');
+    const left = el('span'); left.append(el('b', '', a[0]), document.createTextNode('  ' + a[1]));
+    row.append(left, el('span', 'tag', a[2]));
+    aw.append(row);
+  }
+  const isHost = hostId === myId;
+  $('againBtn').classList.toggle('hidden', !isHost);
+  $('endWait').classList.toggle('hidden', isHost);
+}
+
+const IS_IPHONE = /iPhone|iPod/.test(navigator.userAgent);
+const isStandalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+const canFullscreen = () => { const d = document.documentElement; return !!(d.requestFullscreen || d.webkitRequestFullscreen); };
+function lockLandscape() {
+  if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+}
+function goFullscreen() {
+  if (fsElement() || isStandalone()) return;
+  const d = document.documentElement;
+  try {
+    const r = d.requestFullscreen ? d.requestFullscreen({ navigationUI: 'hide' }) : d.webkitRequestFullscreen ? d.webkitRequestFullscreen() : null;
+    if (r && r.then) r.then(lockLandscape).catch(() => {}); else lockLandscape();
+  } catch (_) {}
+}
+if (IS_IPHONE && !isStandalone()) $('iosTip').classList.remove('hidden');
+$('fsBtn').onclick = () => { if (canFullscreen()) goFullscreen(); else $('installHelp').classList.remove('hidden'); };
+$('installOk').onclick = () => $('installHelp').classList.add('hidden');
+
+// ---------- First-time tutorial ----------
+const TUT_TOUCH = [
+  'Fly: put your <b>left thumb</b> anywhere on the left side of the screen and drag.',
+  'Shoot: put your <b>right thumb</b> on the right side and drag to aim. <b>Push all the way to the edge to fire</b>: the circle turns red.',
+  'Mine: <b>tap an asteroid</b> to lock your mining laser on. When cargo is full, follow the <b>H</b> arrow home to bank it and open the <b>SHOP</b>.',
+];
+const TUT_PC = [
+  'Fly with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> (or the arrow keys). Tap <kbd>Space</kbd> to boost.',
+  'Aim with the <b>mouse</b> and <b>hold left click to fire</b>. Press <kbd>Q</kbd> or <b>scroll</b> to swap weapons.',
+  '<b>Right-click an asteroid</b> (or press <kbd>E</kbd> near one) to mine. When cargo is full, follow the <b>H</b> arrow home, then press <kbd>B</kbd> for the shop. <kbd>Tab</kbd> shows scores.',
+];
+const tutList = () => inputMode === 'pc' ? TUT_PC : TUT_TOUCH;
+let tutStep = -1;
+function showTut(i) {
+  tutStep = i;
+  const TUT = tutList();
+  if (i < 0 || i >= TUT.length) {
+    $('tut').classList.add('hidden'); tutStep = -1;
+    try { localStorage.setItem('aa_tut', '1'); } catch (_) {}
+    return;
+  }
+  $('tutStep').textContent = `HOW TO PLAY · ${i + 1}/${TUT.length}`;
+  $('tutText').innerHTML = TUT[i];
+  $('tutNext').textContent = i === TUT.length - 1 ? 'Got it' : 'Next';
+  $('tut').classList.remove('hidden');
+}
+$('tutNext').onclick = () => showTut(tutStep + 1);
+$('tutSkip').onclick = () => showTut(-1);
+$('howBtn').onclick = () => { boardOpen = false; showTut(0); };
+let learned = { move: 0, fire: 0 };
+try { if (localStorage.getItem('aa_learned')) learned = { move: 99, fire: 99 }; } catch (_) {}
+function getName() {
+  const n = $('nameInput').value.trim() || 'Pilot';
+  try { localStorage.setItem('aa_name', n); } catch (_) {}
+  return n;
+}
+$('createBtn').onclick = () => { goFullscreen(); sendMsg({ t: 'create', name: getName() }); };
+function startPractice() { forceTut = true; goFullscreen(); sendMsg({ t: 'create', name: getName(), practice: true }); }
+$('practiceBtn').onclick = startPractice;
+$('howPractice').onclick = () => { $('howto').classList.add('hidden'); startPractice(); };
+$('menuHowBtn').onclick = () => { $('menu').classList.add('hidden'); $('howto').classList.remove('hidden'); };
+$('howBack').onclick = () => { $('howto').classList.add('hidden'); $('menu').classList.remove('hidden'); };
+$('joinBtn').onclick = () => {
+  const code = $('codeInput').value.replace(/\D/g, '');
+  if (code.length !== 6) { setMenuStatus('Codes are 6 digits.'); return; }
+  goFullscreen(); sendMsg({ t: 'join', code, name: getName() });
+};
+$('codeInput').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); });
+$('codeInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('joinBtn').click(); });
+$('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('codeInput').focus(); });
+$('modeFfa').onclick = () => sendMsg({ t: 'mode', m: 'ffa' });
+$('modeTeam').onclick = () => sendMsg({ t: 'mode', m: 'team' });
+$('teamBtn').onclick = () => sendMsg({ t: 'team' });
+for (const b of $('diffSeg').querySelectorAll('button')) {
+  b.onclick = () => { botDiff = Number(b.dataset.d); for (const o of $('diffSeg').querySelectorAll('button')) o.classList.toggle('on', o === b); };
+}
+$('addBotBtn').onclick = () => sendMsg({ t: 'addbot', d: botDiff });
+$('startBtn').onclick = () => { goFullscreen(); sendMsg({ t: 'start' }); };
+$('leaveBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
+$('endLeaveBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
+$('quitBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
+$('againBtn').onclick = () => sendMsg({ t: 'again' });
+$('shareBtn').onclick = () => {
+  const url = `${location.origin}/?code=${lobbyCode}`;
+  if (navigator.share) navigator.share({ title: 'Asteroid Arena', text: `Join my Asteroid Arena lobby: ${lobbyCode}`, url }).catch(() => {});
+  else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => { $('lobbyStatus').textContent = 'Invite link copied'; }).catch(() => {});
+};
+$('boostBtn').addEventListener('pointerdown', e => { e.preventDefault(); boostQueued = true; });
+$('swapBtn').addEventListener('pointerdown', e => { e.preventDefault(); sendMsg({ t: 'sw' }); });
+$('lbBtn').onclick = () => { boardOpen = !boardOpen; };
+$('decoyBtn').addEventListener('pointerdown', e => { e.preventDefault(); sendMsg({ t: 'dc' }); });
+$('boardClose').onclick = () => { boardOpen = false; };
+let crtOn = true;
+try { crtOn = localStorage.getItem('aa_crt') !== '0'; } catch (_) {}
+document.body.classList.toggle('nocrt', !crtOn); $('crtChk').checked = crtOn;
+$('crtChk').onchange = () => { crtOn = $('crtChk').checked; document.body.classList.toggle('nocrt', !crtOn); try { localStorage.setItem('aa_crt', crtOn ? '1' : '0'); } catch (_) {} };
+$('muteBtn').onclick = e => { e.stopPropagation(); $('volPanel').classList.toggle('hidden'); };
+for (const id of ['volM', 'volS']) {
+  $(id).oninput = () => { SND.setVol($('volM').value / 100, $('volS').value / 100); updateMuteBtn(); };
+  $(id).onchange = () => { if (id === 'volS') SND.play('coin'); };
+}
+document.addEventListener('pointerdown', e => {
+  if (!$('volPanel').classList.contains('hidden') && !e.target.closest('#volPanel') && e.target.id !== 'muteBtn') $('volPanel').classList.add('hidden');
+}, true);
+updateMuteBtn();
+$('lbBtn').innerHTML = iconSVG('board', 3); $('fsBtn').innerHTML = iconSVG('full', 3);
+$('swapIcon').innerHTML = iconSVG('swap', 2); $('boardClose').innerHTML = iconSVG('close', 2); $('shareIcon').innerHTML = iconSVG('up', 2);
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('button') && e.target.id !== 'muteBtn') SND.play('click'); });
+$('shopClose').onclick = () => { shopDismissed = true; };
+$('shopBtn').onclick = () => { shopDismissed = false; shopForced = true; shopKey = ''; };
+$('tabUp').onclick = () => { shopTab = 'up'; shopKey = ''; };
+$('tabWp').onclick = () => { shopTab = 'wp'; shopKey = ''; };
+try { $('nameInput').value = localStorage.getItem('aa_name') || ''; } catch (_) {}
+const urlCode = new URLSearchParams(location.search).get('code');
+if (urlCode) $('codeInput').value = urlCode.replace(/\D/g, '').slice(0, 6);
+
+// ---------- HTML panels (updated a few times a second) ----------
+let shopKey = '', boardKey = '';
+function updatePanels() {
+  $('boardCode').textContent = lobbyCode ? `CODE ${lobbyCode}${rtt ? ' · ' + Math.round(rtt) + 'MS' : ''}` : '';
+  if (phase !== 'playing' || !info) return;
+  // death banner
+  const dead = !info.al;
+  $('death').classList.toggle('hidden', !dead);
+  if (dead) {
+    $('deathT1').textContent = info.k ? `DESTROYED BY ${pname(info.k).toUpperCase()}` : 'DESTROYED';
+    $('deathT2').textContent = (lostPts ? `Lost ${lostPts.toLocaleString()} pts · ` : '') + `Respawning in ${info.rs}`;
+  } else lostPts = 0;
+  // shop
+  if (!info.dk) { shopDismissed = false; shopForced = false; }
+  const showShop = info.al && info.dk && !shopDismissed && tutStep < 0 && (shopForced || info.c >= 150);
+  $('shop').classList.toggle('hidden', !showShop);
+  $('shopBtn').classList.toggle('hidden', !(info.al && info.dk && !showShop));
+  $('boostBtn').classList.toggle('hidden', !!showShop);
+  $('fsBtn').classList.toggle('hidden', !!(fsElement() || isStandalone() || (!canFullscreen() && !IS_IPHONE)));
+  const hasDecoy = info.al && info.dc > 0;
+  $('decoyBtn').classList.toggle('hidden', !hasDecoy || !!showShop);
+  if (hasDecoy) $('decoyCount').textContent = '\u00D7' + info.dc;
+  const two = info.al && info.sl && info.sl[1] >= 0;
+  $('swapBtn').classList.toggle('hidden', !two || !!showShop);
+  if (two) $('swapName').textContent = WEAPONS[info.sl[1 - info.act]][4];
+  if (showShop) {
+    const key = [shopTab, info.c, info.w, info.dc, info.sl.join(','), info.own.join(','), info.u.join('')].join('|');
+    if (key !== shopKey) { shopKey = key; renderShop(); }
+  }
+  $('tabUp').classList.toggle('on', shopTab === 'up');
+  $('tabWp').classList.toggle('on', shopTab === 'wp');
+  // leaderboard
+  $('board').classList.toggle('hidden', !boardOpen);
+  $('board').classList.toggle('side', dead);
+  if (boardOpen && global) {
+    const key = JSON.stringify(global.lb) + JSON.stringify(global.ts);
+    if (key !== boardKey) { boardKey = key; renderBoard(); }
+  }
+}
+function renderShop() {
+  $('shopCash').textContent = '$' + info.c.toLocaleString();
+  const list = $('shopList'); list.innerHTML = '';
+  if (shopTab === 'up') {
+    UPGRADES.forEach(([k, name, desc], i) => {
+      const lvl = info.u[i];
+      const row = el('div', 'item');
+      const left = el('div');
+      left.append(el('div', 'nm', name), el('div', 'ds', desc));
+      const pips = el('div', 'pips');
+      for (let j = 0; j < 5; j++) pips.append(el('i', j < lvl ? 'on' : ''));
+      left.append(pips);
+      const btn = el('button', lvl >= 5 ? 'own' : '', lvl >= 5 ? 'MAX' : 'Buy $' + UPGRADE_COST[lvl]);
+      btn.disabled = lvl >= 5 || info.c < UPGRADE_COST[lvl];
+      if (!btn.disabled) row.classList.add('can');
+      btn.onclick = () => sendMsg({ t: 'buy', u: k });
+      row.append(left, btn);
+      list.append(row);
+    });
+  } else {
+    list.append(el('div', 'note', 'Weapons you buy are yours to keep. Two are equipped; the swap button switches between them. Equipping replaces the one in your hands.'));
+    { // Holo Decoy charges
+      const row = el('div', 'item');
+      const left = el('div');
+      left.append(el('div', 'nm', `Holo Decoy  \u00D7${info.dc}/2`), el('div', 'ds', 'Fake copy of your ship. Fools enemies and their missiles.'));
+      const btn = el('button', info.dc >= 2 ? 'own' : '', info.dc >= 2 ? 'FULL' : 'Buy $300');
+      btn.disabled = info.dc >= 2 || info.c < 300;
+      if (!btn.disabled) row.classList.add('can');
+      btn.onclick = () => sendMsg({ t: 'buy', d: 1 });
+      row.append(left, btn);
+      list.append(row);
+    }
+    const order = WEAPONS.map((w, i) => i).sort((a, b) => WEAPONS[a][3] - WEAPONS[b][3]);
+    for (const i of order) {
+      const [k, name, desc, price] = WEAPONS[i];
+      const row = el('div', 'item');
+      const left = el('div');
+      left.append(el('div', 'nm', name), el('div', 'ds', desc));
+      const slot = info.sl.indexOf(i), owned = info.own.includes(i);
+      let btn;
+      if (slot >= 0) { btn = el('button', 'own', info.act === slot ? 'IN HAND' : `EQUIPPED`); btn.disabled = true; }
+      else if (owned) { btn = el('button', '', 'Equip'); btn.onclick = () => sendMsg({ t: 'eq', w: k }); row.classList.add('can'); }
+      else {
+        btn = el('button', '', 'Buy $' + price.toLocaleString());
+        btn.disabled = info.c < price;
+        if (!btn.disabled) row.classList.add('can');
+        btn.onclick = () => sendMsg({ t: 'buy', w: k });
+      }
+      row.append(left, btn);
+      list.append(row);
+    }
+  }
+}
+function renderBoard() {
+  const t = $('boardTeams');
+  t.classList.toggle('hidden', !global.ts);
+  t.innerHTML = '';
+  if (global.ts) {
+    const a = el('span', '', `Blue ${global.ts[0].toLocaleString()}`); a.style.color = '#4fc3ff';
+    const b = el('span', '', `Red ${global.ts[1].toLocaleString()}`); b.style.color = '#ff6b6b';
+    t.append(a, b);
+  }
+  const rows = $('boardRows'); rows.innerHTML = '';
+  global.lb.slice().sort((a, b) => b[1] - a[1]).forEach((r, i) => {
+    const row = el('div', 'lbRow' + (r[0] === myId ? ' me' : ''));
+    const dot = el('span', 'dot'); dot.style.background = pcolor(r[0]);
+    row.append(el('span', 'rk', String(i + 1)), dot, el('span', '', pname(r[0])), el('span', 'sc', r[1].toLocaleString()), el('span', 'kd', `${r[2]}/${r[3]}`));
+    rows.append(row);
+  });
+}
+setInterval(updatePanels, 150);
+

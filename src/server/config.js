@@ -1,0 +1,88 @@
+// Asteroid Arena - game server (full game)
+// Serves index.html and runs every match. Phones send only their inputs;
+// the server decides everything that happens.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { WebSocketServer } = require('ws');
+
+// ===================== TUNING (safe to edit) =====================
+const PORT = process.env.PORT || 3000;
+const MATCH_SECONDS = Number(process.env.MATCH_SECONDS) || 15 * 60;
+const TICK_HZ = 20;
+const DT = 1 / TICK_HZ;
+const MAP_R = 2000;          // map radius
+const BASE_RING = 1750;     // bases sit on this ring
+const MAX_SHIPS = 8;        // players + bots
+const RESPAWN_S = 3;
+const SPAWN_PROT_S = 3;
+const LOOT_CLAIM_S = 5;     // killer's private pickup window
+const LOOT_LIFE_S = 45;
+const SHIELD_DELAY_S = 4;
+const KILL_BOUNTY = 75;     // cash for every kill (cash only, not points)
+// Comebacks
+const REVENGE_CASH = 250, REVENGE_STEAL = 0.5;          // killing whoever last killed you: +$250 and 50% more points stolen
+const UNDERDOG = [null, { dmg: 1.2, hull: 1.25 }, { dmg: 1.35, hull: 1.5 }]; // after 2 / 3+ deaths in a row without a kill
+// Leader bounty grows with the leader's lead over 2nd place
+function leaderBounty(l) {
+  const r = [...l.players.values()].sort((a, b) => b.score - a.score);
+  if (!r[0] || r[0].score <= 0) return 0;
+  const lead = r[0].score - (r[1] ? r[1].score : 0);
+  return Math.min(2500, Math.round((300 + lead * 0.12 + r[0].score * 0.02) / 25) * 25);
+}
+const VIEW_R = 1400;        // bullets/loot are only sent to phones within this range
+const SIM_SPEED = Number(process.env.SIM_SPEED) || 1; // testing only: runs the game faster
+
+const ORE_TYPES = ['iron', 'copper', 'ice', 'gold', 'plasma', 'void'];
+const ORE = {
+  iron:   { value: 2,  mine: 1.2, min: 40, max: 70, count: 34, zone: [1250, 1950] },
+  copper: { value: 4,  mine: 1.0, min: 35, max: 60, count: 26, zone: [800, 1450] },
+  ice:    { value: 6,  mine: 1.0, min: 30, max: 50, count: 20, zone: [650, 1250] },
+  // Rare ore lives only in the core (inside the debris ring)
+  gold:   { value: 10, mine: 0.8, min: 25, max: 40, count: 8,  zone: [150, 420] },
+  plasma: { value: 18, mine: 0.7, min: 20, max: 35, count: 5,  zone: [120, 400] },
+  void:   { value: 40, mine: 0.45, min: 12, max: 20, count: 3, zone: [40, 250] },
+};
+const CORE_R = 420;              // the rich core
+const KILL_LOSS_TOP = 0.15, KILL_LOSS_LAST = 0.03; // share of points a killed player loses, by rank
+const CATCHUP_MAX = 0.5;        // last place earns +50% per delivery
+const FINAL_SECONDS = 180;      // final phase: deliveries score double + big core events
+const UPGRADES = ['cargo', 'mining', 'engines', 'shields', 'hull', 'dmg', 'sys'];
+const UPGRADE_COST = [150, 300, 550, 900, 1400];
+const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'sniper', 'drones', 'gravity', 'chain'];
+const WEAPONS = {
+  pulse:    { price: 0,    cd: 0.18, dmg: 15,  speed: 1200, range: 800 },
+  scatter:  { price: 1200, cd: 0.6,  dmg: 10,  speed: 880,  range: 420, pellets: 6, spread: 0.32 },
+  // Heat Laser: damage climbs the longer the beam stays on a target (heatUp s to max), cools off fast when it slips
+  laser:    { price: 1400, dps: 80, range: 400, cold: 0.6, hot: 3.0, heatUp: 1.2, coolDown: 1.6 },
+  missiles: { price: 1800, cd: 1.3,  dmg: 20,  speed: 650,  range: 1300, count: 3, turn: 3.8 },
+  drones:   { price: 2000, cd: 0.45, dmg: 9,   speed: 1250, range: 500, focusRange: 680, orbit: 46 },
+  // Chain Lightning: lock cone = coneBase + coneGrow x distance on each side of your aim; asteroids/walls block the lock
+  chain:    { price: 2200, cd: 0.75, dmg: 22,  range: 450, jump: 250, jumps: 3, falloff: 0.75, coneBase: 40, coneGrow: 0.12 },
+  // Gravity Well: big pull, a ring of orbiting debris that grinds anyone caught in it, then a huge blast
+  gravity:  { price: 2400, cd: 2.8,  dmg: 38,  speed: 520,  range: 1150, pull: 340, pullForce: 1300, blast: 180, debrisR: 110, debrisDps: 18 },
+  sniper:   { price: 2600, charge: 0.75, cd: 1.3, dmg: 85, range: 1200 },                       // Sniper Beam
+  ion:      { price: 2800, cd: 2.0,  dmg: 24,  speed: 1250, range: 900, drain: 50, disable: 1 },
+};
+const MISSILE_LOCK_RANGE = 1000;
+const TURRET = { dmg: 30, speed: 520, cdSolo: 1.2, cdTeam: 0.6, warnS: 3 };
+const EVENT_TYPES = ['ore2x', 'shower', 'giant', 'rush', 'freighter', 'blackhole', 'golden', 'derelict', 'meteor'];
+const LOCATION_EVENTS = new Set(['ore2x', 'shower', 'giant', 'freighter', 'blackhole', 'derelict', 'meteor']);
+// Match Director: calm start, events ramp up mid-match, rewards grow. Times are for a 15-minute match.
+const DIRECTOR = [
+  { until: 180, gap: [95, 110], pool: { ore2x: 3, rush: 2, shower: 2, derelict: 1 } },
+  { until: 360, gap: [80, 90],  pool: { derelict: 3, shower: 2, freighter: 2, ore2x: 2, meteor: 2 } },
+  { until: 540, gap: [65, 75],  pool: { derelict: 3, meteor: 3, blackhole: 2, shower: 2, freighter: 2, giant: 1, rush: 1 } },
+  { until: 900, gap: [55, 65],  pool: { meteor: 3, blackhole: 3, derelict: 3, giant: 2, freighter: 2, rush: 1 } },
+];
+const FINAL_DELIVERY_S = 30;   // last 30s: the richest unbanked cargo is revealed to everyone
+const DECOY = { price: 300, max: 2, life: 6, hp: 25 };
+const DECOY_BASE = 100000;     // decoy ids start here so they never clash with player ids
+const METEOR = { every: 0.3, warn: 1.4, radius: 75, dmg: 28 };
+const FFA_COLORS = ['#4fc3ff', '#ff6b6b', '#ffd166', '#06d6a0', '#c77dff', '#ff9f1c', '#f15bb5', '#9ef01a'];
+const TEAM_COLORS = ['#4fc3ff', '#ff6b6b'];
+const TEAM_NAMES = ['Blue Team', 'Red Team'];
+const BOT_NAMES = ['Nova', 'Rook', 'Vega', 'Orion', 'Juno', 'Kestrel', 'Rigel', 'Talon', 'Lyra', 'Cobalt', 'Halley', 'Ember'];
+const PROJ_KINDS = ['p', 's', 'm', 'i', 't', 'g', 'd'];
+const KIND_WEAPON = { p: 'pulse', s: 'scatter', m: 'missiles', i: 'ion', t: 'turret', g: 'gravity', d: 'drones' };
+

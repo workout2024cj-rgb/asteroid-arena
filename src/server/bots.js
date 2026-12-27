@@ -1,0 +1,177 @@
+// ---------- Bots ----------
+const BOT_SKILL = [
+  { err: 0.44, react: 0.7, chase: 450, lead: false },
+  { err: 0.21, react: 0.4, chase: 750, lead: false },
+  { err: 0.09, react: 0.2, chase: 1100, lead: true },
+];
+function botWishlist(diff) {
+  const core = ['cargo', 'mining', 'engines', 'shields', 'cargo', 'dmg', 'mining', 'hull', 'sys', 'shields', 'cargo', 'engines', 'dmg', 'mining', 'hull', 'sys'];
+  const list = core.slice();
+  if (diff === 2) { list.splice(3, 0, 'w:' + pick(['missiles', 'drones', 'chain', 'gravity'])); list.splice(10, 0, 'w:' + pick(['laser', 'scatter', 'sniper'])); }
+  if (diff === 1) list.splice(5, 0, 'w:' + pick(['scatter', 'drones', 'chain']));
+  return list;
+}
+function bestAsteroid(l, p, near) {
+  const bh = activeEvent(l, 'blackhole');
+  let best = null, bestScore = -1;
+  for (const a of l.world.asteroids.values()) {
+    if (a.dead || a.amount < 2) continue;
+    if (p.diff === 0 && a.ti > 1) continue;
+    if (bh && Math.hypot(a.x - bh.x, a.y - bh.y) < 200) continue;
+    let enemyBase = false;
+    for (const b of l.bases.values()) if (b.team !== p.team && Math.hypot(b.x - a.x, b.y - a.y) < b.r * 2.5) enemyBase = true;
+    if (enemyBase) continue;
+    const ox = near ? near.x : p.x, oy = near ? near.y : p.y;
+    const d = Math.hypot(a.x - ox, a.y - oy);
+    let s = a.value / (d + 400);
+    const z = activeEvent(l, 'ore2x');
+    if (z && Math.hypot(a.x - z.x, a.y - z.y) < z.r) s *= 2;
+    if (s > bestScore) { bestScore = s; best = a; }
+  }
+  return best;
+}
+function chooseGoal(l, p) {
+  const ai = p.ai, sk = BOT_SKILL[p.diff];
+  const hullF = p.hull / p.maxHull, cargoF = p.cargo.units / p.cap;
+  let nearest = null, nd = Infinity;
+  for (const q of l.players.values()) {
+    if (!enemyOf(p.team, q)) continue;
+    const d = dist(p, q);
+    if (d < nd) { nd = d; nearest = q; }
+  }
+  if (hullF < 0.3 && nd < 500) { ai.goal = 'home'; ai.flee = true; return; }
+  ai.flee = false;
+  const attacker = l.players.get(p.lastHitBy);
+  if (attacker && attacker.alive && l.t - p.lastHitAt < 3 && dist(p, attacker) < sk.chase) { ai.goal = 'fight'; ai.tgt = attacker.id; return; }
+  if (p.diff >= 1) {
+    const huntR = p.diff === 2 ? 900 : 350, huntF = p.diff === 2 ? 0.45 : 0.6;
+    for (const q of l.players.values()) {
+      if (!enemyOf(p.team, q) || q.prot > 0) continue;
+      if (dist(p, q) < huntR && q.cargo.units / q.cap > huntF) { ai.goal = 'fight'; ai.tgt = q.id; return; }
+    }
+    if (l.freighter && dist(p, l.freighter) < 1300) { ai.goal = 'fight'; ai.tgt = -1; return; }
+  }
+  if (p.cap - p.cargo.units > 5) {
+    let bl = null, bd = 600;
+    for (const c of l.loot) {
+      if (c.claimTeam && c.claimTeam !== p.team && l.t < c.claimUntil) continue;
+      const d = dist(p, c);
+      if (d < bd) { bd = d; bl = c; }
+    }
+    if (bl) { ai.goal = 'loot'; ai.tgt = bl.id; return; }
+  }
+  const bonus = activeEvent(l, 'rush') || activeEvent(l, 'golden');
+  if (cargoF >= 0.85 || (bonus && cargoF > 0.4)) { ai.goal = 'home'; return; }
+  let near = null;
+  if (p.diff >= 1) {
+    const ev = l.events.find(e => e.state !== 'done' && ['ore2x', 'shower', 'giant'].includes(e.type));
+    if (ev && dist(p, ev) < 1500) near = ev;
+  }
+  const a = bestAsteroid(l, p, near);
+  if (a) { ai.goal = 'mine'; ai.tgt = a.id; } else { ai.goal = 'home'; }
+}
+function steer(p, tx, ty, stop, inp) {
+  const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
+  if (d > stop) {
+    const k = Math.min(1, (d - stop) / 160 + 0.25);
+    inp.mx = dx / d * k; inp.my = dy / d * k;
+  } else {
+    const sp = Math.hypot(p.vx, p.vy);
+    if (sp > 20) { inp.mx = -p.vx / sp * Math.min(1, sp / 150); inp.my = -p.vy / sp * Math.min(1, sp / 150); }
+  }
+  return d;
+}
+function botThink(l, p) {
+  const ai = p.ai, sk = BOT_SKILL[p.diff];
+  const inp = { mx: 0, my: 0, ax: 0, ay: 0, b: 0 };
+  ai.think -= DT;
+  if (ai.think <= 0) { ai.think = 0.5; chooseGoal(l, p); }
+  if (ai.goal !== 'mine' && p.mineTarget) p.mineTarget = 0;
+
+  if (ai.goal === 'mine') {
+    const a = l.world.asteroids.get(ai.tgt);
+    if (!a || a.dead) { ai.think = 0; }
+    else {
+      const rr = astRadius(a), d = dist(p, a);
+      if (d < p.mineRange + rr - 10) { p.mineTarget = a.id; steer(p, p.x, p.y, 999, inp); }
+      else steer(p, a.x, a.y, p.mineRange * 0.6 + rr, inp);
+      if (p.cargo.units >= p.cap - 0.5) ai.think = 0;
+    }
+  } else if (ai.goal === 'home') {
+    const b = l.bases.get(p.team);
+    if (b) steer(p, b.x, b.y, 10, inp);
+    if (ai.flee && p.boostCd <= 0) inp.b = 1;
+  } else if (ai.goal === 'loot') {
+    const c = l.loot.find(o => o.id === ai.tgt);
+    if (!c) ai.think = 0; else steer(p, c.x, c.y, 0, inp);
+  } else if (ai.goal === 'fight') {
+    const tg = ai.tgt === -1 ? l.freighter : l.players.get(ai.tgt);
+    if (!tg || (ai.tgt !== -1 && !tg.alive)) { ai.think = 0; }
+    else {
+      const d = dist(p, tg);
+      if (d > sk.chase * 1.3) ai.think = 0;
+      const want = { laser: 200, scatter: 200, pulse: 360, missiles: 450, ion: 480, sniper: 700, drones: 170, chain: 280, gravity: 380 }[p.weapon];
+      const dx = (tg.x - p.x) / (d || 1), dy = (tg.y - p.y) / (d || 1);
+      ai.strafeT -= DT;
+      if (ai.strafeT <= 0) { ai.strafeT = rand(1.5, 3); ai.strafe = Math.random() < 0.5 ? -1 : 1; }
+      let fwd = d > want + 60 ? 1 : d < want - 60 ? -0.7 : 0;
+      inp.mx = dx * fwd - dy * ai.strafe * 0.6; inp.my = dy * fwd + dx * ai.strafe * 0.6;
+      if (p.diff === 2 && d > 600 && p.boostCd <= 0) inp.b = 1;
+      for (const b of l.bases.values()) {
+        if (b.team !== p.team && Math.hypot(b.x - p.x, b.y - p.y) < b.r * 1.7) { ai.goal = 'home'; ai.think = 2; }
+      }
+      ai.react -= DT;
+      if (ai.react <= 0) {
+        ai.react = sk.react;
+        let tx = tg.x, ty = tg.y;
+        if (sk.lead) {
+          const bs = (WEAPONS[p.weapon].speed || 2000) * p.pspdMul, tt = d / bs;
+          tx += (tg.vx || 0) * tt; ty += (tg.vy || 0) * tt;
+        }
+        const ang = Math.atan2(ty - p.y, tx - p.x) + rand(-sk.err, sk.err);
+        ai.aimX = Math.cos(ang); ai.aimY = Math.sin(ang);
+      }
+      const range = WEAPONS[p.weapon].range;
+      inp.ax = ai.aimX; inp.ay = ai.aimY;
+      if (d > range * 1.05) { inp.ax *= 0.5; inp.ay *= 0.5; }
+    }
+  }
+  ai.decoyCd = (ai.decoyCd || 0) - DT;
+  if (p.decoys > 0 && ai.decoyCd <= 0 && (ai.flee || (l.t - p.lastHitAt < 1 && p.hull / p.maxHull < 0.5))) {
+    p.decoys--; ai.decoyCd = 5; spawnDecoy(l, p);
+  }
+  for (const e of l.events) {
+    if (e.type !== 'meteor' || !e.meteors) continue;
+    for (const m of e.meteors) {
+      const dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy);
+      if (m.t < 1 && d < METEOR.radius + 30 && d > 1) { inp.mx = dx / d; inp.my = dy / d; break; }
+    }
+  }
+  const bh = activeEvent(l, 'blackhole');
+  if (bh) {
+    const d = Math.hypot(p.x - bh.x, p.y - bh.y);
+    if (d < 330) { inp.mx = (p.x - bh.x) / d; inp.my = (p.y - bh.y) / d; if (d < 200 && p.boostCd <= 0) inp.b = 1; }
+  }
+  // unstick
+  const thrust = Math.hypot(inp.mx, inp.my), sp = Math.hypot(p.vx, p.vy);
+  if (ai.jitterT > 0) { ai.jitterT -= DT; inp.mx = ai.jx; inp.my = ai.jy; }
+  else if (thrust > 0.5 && sp < 30) {
+    ai.stuckT += DT;
+    if (ai.stuckT > 1) { ai.stuckT = 0; ai.jitterT = 0.8; const a = Math.random() * Math.PI * 2; ai.jx = Math.cos(a); ai.jy = Math.sin(a); }
+  } else ai.stuckT = 0;
+  if (p.dock) {
+    ai.shopT -= DT;
+    if (ai.shopT <= 0) { ai.shopT = 0.6; botShop(l, p); }
+  }
+  inp.mx = r2(Math.max(-1, Math.min(1, inp.mx))); inp.my = r2(Math.max(-1, Math.min(1, inp.my)));
+  inp.ax = r2(inp.ax); inp.ay = r2(inp.ay);
+  return inp;
+}
+function botShop(l, p) {
+  if (!p.ai.wish) p.ai.wish = botWishlist(p.diff);
+  const next = p.ai.wish[0];
+  if (!next) return;
+  const ok = next.startsWith('w:') ? buyWeapon(p, next.slice(2)) : buyUpgrade(p, next);
+  if (ok || (next.startsWith('w:') ? p.owned.has(next.slice(2)) : p.upg[next] >= 5)) p.ai.wish.shift();
+}
+

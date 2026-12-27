@@ -1,0 +1,277 @@
+function addParticle(x, y, vx, vy, life, color, size, extra) {
+  if (particles.length > 600) particles.shift();
+  const p = { x, y, vx, vy, life, max: life, color, size };
+  if (extra) Object.assign(p, extra);
+  particles.push(p);
+}
+// Ships blow apart: flash, shockwave, hull shards in the ship's color, fire and smoke
+function shipExplosion(x, y, vid) {
+  const color = pcolor(vid);
+  addParticle(x, y, 0, 0, 0.3, 'flash', 70);
+  rings.push({ x, y, r0: 10, r1: 150, life: 0.5, max: 0.5, color: '#ffd9a0', w: 5 });
+  for (let i = 0; i < 12; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 90 + Math.random() * 200;
+    addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 1 + Math.random() * 0.6, color, 4 + Math.random() * 6,
+      { shard: true, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14 });
+  }
+  for (let i = 0; i < 40; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 260;
+    addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.4 + Math.random() * 0.6, Math.random() < 0.5 ? '#ffb15a' : '#ff5d3d', 3);
+  }
+  for (let i = 0; i < 14; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 20 + Math.random() * 60;
+    addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 1.2 + Math.random(), 'rgba(140,145,160,0.35)', 8, { smoke: true });
+  }
+  if (vid !== myId && Math.hypot(x - cam.x, y - cam.y) < 700) addShake(4);
+}
+let bannerTimer = null;
+function banner(top, main, sub) {
+  const b = $('banner');
+  $('bannerTop').textContent = top || ''; $('bannerMain').textContent = main; $('bannerSub').textContent = sub || '';
+  b.classList.remove('hidden', 'pop'); void b.offsetWidth; b.classList.add('pop');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => b.classList.add('hidden'), 2000);
+}
+
+// ---------- Toast ----------
+let toastTimer = null;
+function toast(text) {
+  const el = $('toast');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+// ---------- Neon effects ----------
+function rgba(hex, a) {
+  const h = hex.replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+function strokeLine(x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+// Glowing line in screen space: soft outer glow, colored body, white-hot core
+function neonLine(x1, y1, x2, y2, color, width, alpha = 1) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = 0.14 * alpha; ctx.lineWidth = width * 3.2; strokeLine(x1, y1, x2, y2);
+  ctx.globalAlpha = 0.45 * alpha; ctx.lineWidth = width * 1.5; strokeLine(x1, y1, x2, y2);
+  ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 0.95 * alpha; ctx.lineWidth = Math.max(1, width * 0.45); strokeLine(x1, y1, x2, y2);
+  ctx.restore();
+}
+function glow(x, y, r, color, alpha = 1) {
+  if (r <= 0) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(255,255,255,${0.9 * alpha})`);
+  g.addColorStop(0.25, rgba(color, 0.75 * alpha));
+  g.addColorStop(1, rgba(color, 0));
+  ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  ctx.restore();
+}
+function drawBeams(list) {
+  for (const s of list) {
+    if (!(s.flags & 1)) continue;
+    const p = players.get(s.owner || s.id), color = p ? p.color : '#ffffff';
+    const nx = s.x + Math.cos(s.angle) * 16, ny = s.y + Math.sin(s.angle) * 16;
+    // Mining laser: pulsing beam, a crackling energy strand, ore flowing back into the ship
+    if (s.mine) {
+      const a = world.ast.get(s.mine);
+      if (a && a.amount > 0) {
+        const oc = ORE_COLORS[a.ti].spec;
+        const dx = a.x - nx, dy = a.y - ny, d = Math.hypot(dx, dy) || 1, er = astR(a) * 0.7;
+        const ex = a.x - dx / d * er, ey = a.y - dy / d * er;
+        const x1 = SX(nx), y1 = SY(ny), x2 = SX(ex), y2 = SY(ey);
+        const pulse = 0.85 + 0.15 * Math.sin(time * 18 + s.id);
+        neonLine(x1, y1, x2, y2, color, (2.6 * scale + 1.4) * pulse, 0.9);
+        // crackling strand
+        const len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = rgba(oc, 0.7); ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        const segs = Math.max(6, Math.floor(len / 14));
+        for (let i = 0; i <= segs; i++) {
+          const t = i / segs, amp = Math.sin(t * Math.PI) * (4 + 3 * Math.sin(time * 9 + i)) * scale;
+          const off = Math.sin(t * 22 - time * 26 + s.id) * amp;
+          ctx.lineTo(x1 + ux * len * t - uy * off, y1 + uy * len * t + ux * off);
+        }
+        ctx.stroke(); ctx.restore();
+        // ore flowing to the ship
+        for (let k = 0; k < 4; k++) {
+          const t = 1 - ((time * 1.1 + k / 4 + s.id * 0.13) % 1);
+          glow(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, 5 * scale + 3, oc, 0.9);
+        }
+        glow(x2, y2, (16 + 4 * Math.sin(time * 14)) * scale + 6, oc, 0.95);
+        glow(x1, y1, 7 * scale + 3, color, 0.8);
+        if (Math.random() < 0.35) {
+          const ang = Math.atan2(-dy, -dx) + (Math.random() - 0.5) * 2.2, sp = 40 + Math.random() * 90;
+          addParticle(ex, ey, Math.cos(ang) * sp, Math.sin(ang) * sp, 0.45, oc, 2);
+        }
+      }
+    }
+    // Beam Laser
+    if (s.beam > 0) {
+      const ex = s.x + Math.cos(s.aim) * s.beam, ey = s.y + Math.sin(s.aim) * s.beam;
+      const flick = 0.8 + Math.random() * 0.25, heat = Math.min(1, (s.ch || 0) / 10);
+      neonLine(SX(s.x), SY(s.y), SX(ex), SY(ey), color, (4.5 * scale + 2) * flick * (1 + 1.4 * heat), 1);
+      if (heat > 0.15) neonLine(SX(s.x), SY(s.y), SX(ex), SY(ey), '#ffffff', (2 * scale + 1) * (0.5 + heat) * flick, heat); // white-hot core
+      glow(SX(ex), SY(ey), (20 * flick) * scale * (1 + heat) + 8, heat > 0.6 ? '#ffffff' : color, 1);
+      if (heat > 0.5 && Math.random() < heat) { const ang = Math.random() * Math.PI * 2, sp = 90 + Math.random() * 200; addParticle(ex, ey, Math.cos(ang) * sp, Math.sin(ang) * sp, 0.35, '#ffd166', 2); }
+      glow(SX(s.x), SY(s.y), 10 * scale + 4, color, 0.9);
+      if (Math.random() < 0.5) { const ang = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 120; addParticle(ex, ey, Math.cos(ang) * sp, Math.sin(ang) * sp, 0.3, color, 2); }
+    }
+    // Sniper charging: a thin targeting line that brightens, energy gathering at the nose
+    if (s.w === W_SNIPER && s.ch > 0) {
+      const c = s.ch / 10, ex = s.x + Math.cos(s.aim) * 1200, ey = s.y + Math.sin(s.aim) * 1200;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = rgba(color, 0.15 + 0.5 * c); ctx.lineWidth = 1; ctx.setLineDash([2, 6]);
+      strokeLine(SX(s.x), SY(s.y), SX(ex), SY(ey)); ctx.restore();
+      const gx = SX(s.x + Math.cos(s.aim) * 22), gy = SY(s.y + Math.sin(s.aim) * 22);
+      glow(gx, gy, (6 + 18 * c) * scale + 2, color, 0.6 + 0.4 * c);
+      if (Math.random() < c) {
+        const ang = Math.random() * Math.PI * 2, r0 = 40;
+        const px = s.x + Math.cos(s.aim) * 22 + Math.cos(ang) * r0, py = s.y + Math.sin(s.aim) * 22 + Math.sin(ang) * r0;
+        addParticle(px, py, -Math.cos(ang) * r0 * 3, -Math.sin(ang) * r0 * 3, 0.3, color, 2);
+      }
+    }
+  }
+}
+function drawDrones(list) {
+  for (const s of list) {
+    if (!(s.flags & 1) || s.w !== W_DRONES || !s.dn) continue;
+    const p = players.get(s.owner || s.id), color = p ? p.color : '#ffffff';
+    const n = s.dn & 7, alive = s.dn >> 3;
+    const st = srvClock.st + (performance.now() - srvClock.at) / 1000 - (s.id === myId ? 0 : 0.11);
+    for (let i = 0; i < n; i++) {
+      if (!(alive & (1 << i))) continue; // wrecked, rebuilding
+      const a = st * 2.2 + i * Math.PI * 2 / n;
+      const x = SX(s.x + Math.cos(a) * 46), y = SY(s.y + Math.sin(a) * 46), r = 5 * scale + 2;
+      glow(x, y, r * 3, color, 0.6);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a + Math.PI / 2);
+      ctx.fillStyle = '#0b1020'; ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(0, -r * 1.3); ctx.lineTo(r, 0); ctx.lineTo(0, r * 1.3); ctx.lineTo(-r, 0); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+    }
+  }
+}
+function drawShots(dt) {
+  shots = shots.filter(b => (b.life -= dt) > 0);
+  for (const b of shots) {
+    const a = b.life / b.max;
+    neonLine(SX(b.x1), SY(b.y1), SX(b.x2), SY(b.y2), b.color, (7 * a + 1.5) * (scale + 0.4), a);
+    glow(SX(b.x2), SY(b.y2), 26 * a * scale + 6, b.color, a);
+  }
+}
+function drawFxExtras(dt) {
+  // shockwaves
+  rings = rings.filter(r => (r.life -= dt) > 0);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const r of rings) {
+    const t = 1 - r.life / r.max, rad = (r.r0 + (r.r1 - r.r0) * t) * scale;
+    ctx.globalAlpha = r.life / r.max; ctx.strokeStyle = r.color; ctx.lineWidth = r.w * (1 - t) + 1;
+    circle(SX(r.x), SY(r.y), Math.max(1, rad)); ctx.stroke();
+  }
+  ctx.restore();
+  // chain lightning
+  arcs = arcs.filter(a => (a.life -= dt) > 0);
+  for (const a of arcs) {
+    const k = a.life / a.max;
+    for (let i = 0; i + 1 < a.pts.length; i++) {
+      const [x1, y1] = a.pts[i], [x2, y2] = a.pts[i + 1];
+      const pts = [[SX(x1), SY(y1)]], n = 7, len = Math.hypot(x2 - x1, y2 - y1) || 1;
+      for (let j = 1; j < n; j++) {
+        const t = j / n, off = (Math.random() - 0.5) * 26 * scale;
+        pts.push([SX(x1 + (x2 - x1) * t - (y2 - y1) / len * off), SY(y1 + (y2 - y1) * t + (x2 - x1) / len * off)]);
+      }
+      pts.push([SX(x2), SY(y2)]);
+      for (let j = 0; j + 1 < pts.length; j++) neonLine(pts[j][0], pts[j][1], pts[j + 1][0], pts[j + 1][1], '#7fd4ff', 2.4 * scale + 1, k);
+      glow(SX(x2), SY(y2), 16 * scale + 5, '#7fd4ff', k);
+    }
+  }
+}
+function drawHitFeedback(dt) {
+  hitMarks = hitMarks.filter(h => (h.life -= dt) > 0);
+  for (const h of hitMarks) {
+    const x = SX(h.x), y = SY(h.y), z = 7 + (1 - h.life / 0.22) * 4;
+    ctx.strokeStyle = h.hull ? '#ff5d5d' : '#ffffff'; ctx.lineWidth = 2.5; ctx.globalAlpha = Math.min(1, h.life * 6);
+    for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) strokeLine(x + sx * z * 0.5, y + sy * z * 0.5, x + sx * z * 1.3, y + sy * z * 1.3);
+  }
+  ctx.globalAlpha = 1;
+  dmgNums = dmgNums.filter(d => (d.life -= dt) > 0);
+  ctx.textAlign = 'center';
+  for (const d of dmgNums) {
+    d.age += dt; d.rise += 40 * dt;
+    const pop = d.age < 0.1 ? 1.35 - d.age * 3.5 : 1;
+    ctx.globalAlpha = Math.min(1, d.life * 2.5);
+    ctx.font = `700 ${Math.round(15 * pop)}px "Silkscreen", monospace`;
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.9)';
+    const t = String(Math.round(d.amt)), x = SX(d.x) + 18, y = SY(d.y) - 22 - d.rise;
+    ctx.strokeText(t, x, y); ctx.fillStyle = d.hull ? '#ffb15a' : '#9fe8ff'; ctx.fillText(t, x, y);
+  }
+  ctx.globalAlpha = 1;
+}
+function drawScreenEffects(dt) {
+  hurt = Math.max(0, hurt - dt * 1.6);
+  let a = hurt;
+  if (info && info.al) {
+    const hf = info.h / info.mh;
+    if (hf < 0.35) {
+      const k = 1 - hf / 0.35, beat = Math.pow(0.5 + 0.5 * Math.sin(time * (5 + 6 * k)), 3);
+      a = Math.max(a, (0.12 + 0.3 * beat) * (0.5 + 0.5 * k));
+    }
+  }
+  if (a > 0.01) {
+    const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.32, W / 2, H / 2, Math.max(W, H) * 0.7);
+    g.addColorStop(0, 'rgba(255,30,30,0)'); g.addColorStop(1, `rgba(255,30,30,${a})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+}
+function updateParticles(dt) {
+  const keep = [];
+  for (const p of particles) {
+    p.life -= dt;
+    if (p.life <= 0) continue;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96; p.vy *= 0.96;
+    keep.push(p);
+  }
+  particles = keep;
+  for (const f of floaters) { f.life -= dt; f.y -= 30 * dt; }
+  floaters = floaters.filter(f => f.life > 0);
+}
+function drawParticles() {
+  for (const p of particles) {
+    if (!onScreen(p.x, p.y, 40)) continue;
+    const a = p.life / p.max;
+    if (p.color === 'flash') {
+      ctx.globalAlpha = a * 0.8; ctx.fillStyle = '#fff2c4';
+      circle(SX(p.x), SY(p.y), p.size * scale * (1.5 - a)); ctx.fill();
+    } else if (p.shard) {
+      p.rot += p.vr * 0.016;
+      ctx.globalAlpha = Math.min(1, a * 1.5); ctx.fillStyle = p.color;
+      ctx.save(); ctx.translate(SX(p.x), SY(p.y)); ctx.rotate(p.rot);
+      const z = p.size * scale + 1;
+      ctx.beginPath(); ctx.moveTo(z, 0); ctx.lineTo(-z * 0.6, z * 0.5); ctx.lineTo(-z * 0.4, -z * 0.6); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    } else if (p.smoke) {
+      ctx.globalAlpha = a * 0.8; ctx.fillStyle = p.color;
+      circle(SX(p.x), SY(p.y), (p.size + (1 - a) * 22) * scale + 2); ctx.fill();
+    } else {
+      ctx.globalAlpha = a; ctx.fillStyle = p.color;
+      ctx.fillRect(SX(p.x) - p.size / 2, SY(p.y) - p.size / 2, p.size, p.size);
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'center';
+  for (const f of floaters) {
+    ctx.globalAlpha = Math.min(1, f.life / f.max * 2);
+    ctx.font = `700 ${f.size}px "Silkscreen", monospace`;
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.8)';
+    ctx.strokeText(f.text, SX(f.x), SY(f.y)); ctx.fillStyle = f.color; ctx.fillText(f.text, SX(f.x), SY(f.y));
+  }
+  ctx.globalAlpha = 1;
+}
+
