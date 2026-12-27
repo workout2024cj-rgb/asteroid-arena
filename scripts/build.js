@@ -18,13 +18,20 @@ optional(CLIENT, 'client/strings.js', 0);
 
 const step = read('shared/step.js'); // the one copy of the ship physics, injected into both sides
 const clientJs = "(() => {\n'use strict';\n\nlet MAP_R = 2000;\n" + step + CLIENT.map(read).join('') + '})();\n';
-const serverJs = "'use strict';\n" + read(SERVER[0]) + step + SERVER.slice(1).map(read).join('');
+const gameName = JSON.stringify(((/^\s*gameName:\s*(['"`])(.+?)\1/m.exec(read('client/strings.js')) || [])[2]) || 'Asteroid Arena');
+const serverJs = ("'use strict';\n" + read(SERVER[0]) + step + SERVER.slice(1).map(read).join('')).replace(/name: 'Asteroid Arena', short_name: 'Asteroids'/, () => `name: ${gameName}, short_name: ${gameName}`);
 for (const [name, code] of [['client', clientJs], ['server', serverJs]]) {
   try { new vm.Script(name === 'server' ? `(function(require,__dirname,module){${code}\n})` : code, { filename: name + '.js' }); }
   catch (e) { console.error(`BUILD FAILED: syntax error in the ${name} bundle\n` + e.stack.split('\n').slice(0, 5).join('\n')); process.exit(1); }
 }
 const css = read('client/styles.css').replace('/*@FONTS*/\n', () => read('client/fonts.css'));
-const html = read('client/index.html').replace('/*@CSS*/\n', () => css).replace('/*@JS*/\n', () => clientJs);
+// One place for the game's name: gameName in src/client/strings.js also names the page, the home-screen app and the manifest.
+const name = (/^\s*gameName:\s*(['"`])(.+?)\1/m.exec(read('client/strings.js')) || [])[2];
+if (!name) { console.error('BUILD FAILED: gameName not found in src/client/strings.js'); process.exit(1); }
+const nameHtml = name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const shell = read('client/index.html').replace(/<title>.*?<\/title>/, () => `<title>${nameHtml}</title>`)
+  .replace(/(name="apple-mobile-web-app-title" content=")[^"]*/, (m, a) => a + nameHtml);
+const html = shell.replace('/*@CSS*/\n', () => css).replace('/*@JS*/\n', () => clientJs);
 if (html.includes('/*@') ) { console.error('BUILD FAILED: a /*@...*/ marker was not filled in'); process.exit(1); }
 
 fs.mkdirSync(OUT, { recursive: true });
