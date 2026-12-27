@@ -433,3 +433,24 @@
     #end .split button { font-size: 11px; }
   }
   .chead b, .chead em, .cgain b { white-space: nowrap; } .chead span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } .chead em { font-size: 13px; }
+  /* lobby with a full 8 ships: names shorten before the kick button can fall off the edge */
+  #playerList li { min-width: 0; }
+  #playerList li > span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; min-width: 40px; }
+  #playerList .tag { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #playerList .x { flex: none; }
+  @media (min-width: 760px) { #lobby .lobbyGrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.15fr); } }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #lobby .lobbyGrid { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr) minmax(0, 1.2fr); gap: 10px; }
+    #lobby #playerList li { gap: 5px; font-size: 14px; }
+    #lobby #playerList .x { width: 32px; height: 28px; margin: 0; }
+  }
+  @media (orientation: landscape) and (max-width: 720px) {
+    #lobby .card { padding: 8px 10px; }
+    #lobby .code { font-size: 20px; }
+    #lobby .seg button { font-size: 10px; letter-spacing: 0; }
+    #lobby #modeFfa, #lobby #modeTeam { font-size: 8px; }
+    #lobby .pick button { width: 34px; }
+    #lobby #playerList .tag { font-size: 7px; letter-spacing: 0; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) { #lobby #lenSeg { gap: 2px; } #lobby #lenSeg button { flex: 1 1 0; min-width: 0; padding-left: 0; padding-right: 0; font-size: 11px; letter-spacing: 0; } }
+  @media (orientation: landscape) and (max-width: 720px) { #lobby #lenSeg button { font-size: 9px; } }
