@@ -668,7 +668,9 @@ function drawBossTells() {
     ctx.strokeStyle = on ? 'rgba(255,255,255,0.85)' : 'rgba(255,59,92,0.85)'; ctx.lineWidth = PIX;
     if (t.kind === 1) {
       ctx.fillStyle = 'rgba(255,59,92,0.08)'; circle(sx, sy, 300 * scale); ctx.fill();
-      ctx.setLineDash([10, 9]); ctx.beginPath(); ctx.arc(sx, sy, (340 - 230 * p) * scale, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.setLineDash([10, 9]); ctx.beginPath(); ctx.arc(sx, sy, (340 - 230 * p) * scale, t.angle + 0.7, t.angle - 0.7 + Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(62,232,160,0.9)'; // green edges = the safe gap
+      for (const e of [-0.7, 0.7]) strokeLine(sx + Math.cos(t.angle + e) * 90 * scale, sy + Math.sin(t.angle + e) * 90 * scale, sx + Math.cos(t.angle + e) * 330 * scale, sy + Math.sin(t.angle + e) * 330 * scale);
     } else {
       for (const off of [-0.28, 0, 0.28]) {
         const a = t.angle + off;
@@ -746,6 +748,7 @@ function onFx(f) {
     SND.play('warp', 1, f[1], f[2]);
     for (let i = 0; i < 20; i++) { const a = Math.random() * Math.PI * 2, s = 80 + Math.random() * 120; addParticle(f[1], f[2], Math.cos(a) * s, Math.sin(a) * s, 0.5, '#c77dff', 2); }
   } else if (type === 'm') {
+    if (f[1] === 'heist') return; // the 'ht' event words it for thief, victim and everyone else
     toast(serverSay('toast', f[1], f[2])); SND.play('blip');
   } else if (type === 'sn') {
     sniperShot(f[1], f[2], f[3], f[4], f[5], f[6] === undefined ? 6 : f[6]);
