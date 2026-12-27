@@ -106,9 +106,10 @@ const DECOY = { price: 300, max: 2, life: 6, hp: 25 };
 const BUBBLE = { price: 400, grace: 0.35 }; // grace = seconds nothing hurts after it pops, so one shotgun blast = one hit
 // Supply drop reward: cash + bubble + Overcharge (fireRate = how much faster you shoot; boost does not drain)
 const SUPPLY = { cash: 400, overchargeS: 12, fireRate: 1.4 };
-// Short matches start richer and earn cash faster, so you still get to the fun weapons (cash only, not points)
+// Short matches start richer and earn cash faster, so you still get to the fun weapons (cash only, not points).
+// killMin = fewest points a kill moves (never more than the victim has): short matches have few kills and small scores.
 function matchEconomy(sec) {
-  return sec <= 360 ? { start: 800, mult: 1.8 } : sec <= 660 ? { start: 300, mult: 1.3 } : { start: 0, mult: 1 };
+  return sec <= 360 ? { start: 800, mult: 1.8, killMin: 420 } : sec <= 660 ? { start: 300, mult: 1.3, killMin: 220 } : { start: 0, mult: 1, killMin: 40 };
 }
 // Mothership attacks: warns, then either aimed bursts or a slow ring of shots with a gap to slip through
 const BOSS_HULL = 1.15;       // mothership toughness (also scales with match length and number of ships)

@@ -82,7 +82,7 @@ function killPlayer(l, v, k) {
     const killerLeads = ranked[0] === k && k.score > 0; // the leader steals half as much, to stop snowballing
     const revenge = k.revengeOn === v.id;
     const bounty = leader ? leaderBounty(l) : 0; // read before points move
-    const stolen = Math.min(v.score, Math.round(v.score * frac * (killerLeads ? 0.5 : 1) * (revenge ? 1 + REVENGE_STEAL : 1) * (l.t > l.dur - l.fin ? FINAL_STEAL : 1)));
+    const stolen = Math.min(v.score, Math.round(Math.max(v.score * frac, matchEconomy(l.dur).killMin) * (killerLeads ? 0.5 : 1) * (revenge ? 1 + REVENGE_STEAL : 1) * (l.t > l.dur - l.fin ? FINAL_STEAL : 1)));
     v.score -= stolen; k.score += stolen;
     const cash = Math.round(((leader ? bounty : KILL_BOUNTY) + (revenge ? REVENGE_CASH : 0)) * (l.cashMul || 1));
     k.cash += cash;
