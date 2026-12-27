@@ -81,8 +81,8 @@ const MISSILE_LOCK_RANGE = 1000;
 const MISSILE_BREAK_S = 0.4;   // boost this long without a break to shake missiles off (a quick tap is not enough)
 // Boost bar numbers live at the top of src/shared/step.js (the phone needs them too).
 const TURRET = { dmg: 30, speed: 520, cdSolo: 1.2, cdTeam: 0.6, warnS: 3 };
-const EVENT_TYPES = ['ore2x', 'shower', 'giant', 'rush', 'freighter', 'blackhole', 'golden', 'derelict', 'meteor', 'supply'];
-const LOCATION_EVENTS = new Set(['ore2x', 'shower', 'giant', 'freighter', 'blackhole', 'derelict', 'meteor', 'supply']);
+const EVENT_TYPES = ['ore2x', 'shower', 'giant', 'rush', 'freighter', 'blackhole', 'golden', 'derelict', 'meteor', 'supply', 'boss'];
+const LOCATION_EVENTS = new Set(['ore2x', 'shower', 'giant', 'freighter', 'blackhole', 'derelict', 'meteor', 'supply', 'boss']);
 // Match Director: calm start, events ramp up mid-match, rewards grow. Times are for a 15-minute match.
 const DIRECTOR = [
   { until: 180, gap: [95, 110], pool: { ore2x: 3, rush: 2, shower: 2, derelict: 1 } },
@@ -100,6 +100,17 @@ const SUPPLY = { cash: 400, overchargeS: 12, fireRate: 1.4 };
 function matchEconomy(sec) {
   return sec <= 360 ? { start: 800, mult: 1.8 } : sec <= 660 ? { start: 300, mult: 1.3 } : { start: 0, mult: 1 };
 }
+// Mothership attacks: warns, then either aimed bursts or a slow ring of shots with a gap to slip through
+const BOSS_ATK = { every: 5.5, warn: 1.1, range: 950, dmg: 16, bursts: 3, volleySpeed: 430, ringSlots: 14, ringGap: 3, ringSpeed: 250 };
+// Mothership reward: cash and points split by share of damage; the last shot also gets a bubble + overcharge
+const BOSS_PRIZE = { cash: 1800, points: 1500, minShare: 0.03 };
+// Base robbery: stand in an enemy base for `hold` s while the owner is away (the turret wakes at 3 s)
+const HEIST = { hold: 4, share: 0.04, cash: 150, again: 60 };
+// Streaks: kills without dying. WANTED players are worth a bounty. Streaks never make you stronger.
+const STREAK = { fire: 3, wanted: 5, bounty: 400 };
+// Contracts: small side missions for human players: [how much is needed, cash reward]
+const CONTRACTS = { mine: [60, 200], bank: [250, 250], kill: [1, 250], kill2: [1, 350], rob: [1, 400], boss: [250, 300] };
+const CONTRACT_FIRST_S = 20, CONTRACT_NEXT_S = 8;
 // Match twists the host can pick
 const TWIST = {
   turboRefill: 2,    // turbo: the boost bar refills this many times faster
@@ -247,7 +258,7 @@ const hashTag = buf => '"' + require('crypto').createHash('sha1').update(buf).di
 const INDEX_TAG = 'W/' + hashTag(INDEX);
 const notModified = (req, tag) => String(req.headers['if-none-match'] || '').split(',').some(t => t.trim().replace(/^W\//, '') === tag.replace(/^W\//, ''));
 const MANIFEST = JSON.stringify({
-  name: 'Asteroid Arena', short_name: 'Asteroids', start_url: '/', display: 'fullscreen', orientation: 'landscape',
+  name: "Asteroid Arena", short_name: "Asteroid Arena", start_url: '/', display: 'fullscreen', orientation: 'landscape',
   background_color: '#05070d', theme_color: '#05070d',
   icons: [{ src: '/icon.png', sizes: '192x192', type: 'image/png', purpose: 'any' }],
 });
@@ -1033,6 +1044,7 @@ function killPlayer(l, v, k) {
   if (!v.alive) return;
   if ((!k || k === v) && v.lastHitBy && l.t - v.lastHitAt < 4) k = l.players.get(v.lastHitBy) || null;
   if (k === v) k = null;
+  const wasWanted = v.streak >= STREAK.wanted;
   v.alive = false; v.hull = 0; v.shield = 0; v.streak = 0;
   if (k) { v.dryDeaths = (v.dryDeaths || 0) + 1; v.revengeOn = k.id; } // revenge target = who killed you last
   v.respawnAt = l.t + RESPAWN_S; v.deaths++;
@@ -1064,6 +1076,10 @@ function killPlayer(l, v, k) {
     if (revenge) { k.revengeOn = 0; l.fx.push(['m', 'revenge', { name: k.name, victim: v.name, cash: REVENGE_CASH }]); }
     if (k.underdog) l.fx.push(['m', 'backInFight', { name: k.name }]);
     k.dryDeaths = 0; k.underdog = 0;
+    if (wasWanted) { k.cash += Math.round(STREAK.bounty * (l.cashMul || 1)); l.fx.push(['m', 'wantedDown', { name: k.name, victim: v.name }]); }
+    if (k.streak === STREAK.fire) l.fx.push(['m', 'onFire', { name: k.name }]);
+    if (k.streak === STREAK.wanted) l.fx.push(['m', 'wanted', { name: k.name, cash: STREAK.bounty }]);
+    if (k.ct && k.ct[0] === 'kill2' && wi >= 0 && WEAPON_IDS[wi] === k.slots[1]) k.ct[1] = 1;
     l.fx.push(['kb', k.id, v.id, cash, stolen, leader ? 1 : 0, k.streak]);
     if (leader) l.fx.push(['m', 'leaderDown', { name: k.name, victim: v.name }]);
     if (l.fdId === v.id) { k.cash += 200 * (l.cashMul || 1); l.fdId = 0; l.fx.push(['m', 'fdStopped', { name: k.name, cash: 200 }]); }
@@ -1085,6 +1101,93 @@ function respawn(l, p) {
 // Reward for cracking the supply drop (called by the director)
 function giveSupply(l, p) {
   p.cash += SUPPLY.cash * (l.cashMul || 1); p.bub = 1; p.oc = SUPPLY.overchargeS; p.en = 1; p.bl = 0;
+}
+// ---- Mothership attacks and reward (the director moves it) ----
+function bossShot(l, f, a, speed, life) {
+  if (l.proj.filter(b => b.team === 'npc').length >= 16) return;
+  addProj(l, { kind: 't', owner: 0, team: 'npc', x: f.x + Math.cos(a) * f.r, y: f.y + Math.sin(a) * f.r, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, life, dmg: BOSS_ATK.dmg, r: 8 });
+}
+function bossTick(l, f) {
+  const c = BOSS_ATK;
+  if (!f.atk) f.atk = { wait: 3, kind: 1, warn: 0, left: 0, gap: 0, angle: 0 };
+  const s = f.atk;
+  let near = null, nd = c.range;
+  for (const q of combatants(l)) { if (q.prot > 0) continue; const d = dist(f, q); if (d < nd) { nd = d; near = q; } }
+  if (s.warn > 0) {
+    s.warn -= DT;
+    if (s.warn > 0) return;
+    if (s.kind === 1) {
+      const step = Math.PI * 2 / c.ringSlots;
+      for (let i = c.ringGap; i < c.ringSlots; i++) bossShot(l, f, s.angle + i * step - (c.ringGap - 1) * step / 2, c.ringSpeed, 4);
+    } else { s.left = c.bursts; s.gap = 0; }
+  } else if (s.left > 0) {
+    s.gap -= DT;
+    if (s.gap > 0) return;
+    s.gap = 0.3; s.left--;
+    if (near) s.angle = Math.atan2(near.y - f.y, near.x - f.x);
+    for (let i = -1; i <= 1; i++) bossShot(l, f, s.angle + i * 0.16, c.volleySpeed, 2.4);
+  } else if ((s.wait -= DT) <= 0 && near) {
+    s.wait = c.every; s.kind = 1 - s.kind; s.warn = c.warn;
+    s.angle = s.kind === 1 ? Math.random() * Math.PI * 2 : Math.atan2(near.y - f.y, near.x - f.x); // ring: where the gap is
+    l.fx.push(['bw', s.kind, c.warn, r2(s.angle)]);
+  }
+}
+function bossDown(l, f, att) {
+  let total = 0;
+  for (const d of f.dmg.values()) total += d;
+  for (const [id, d] of f.dmg) {
+    const p = l.players.get(id), share = d / (total || 1);
+    if (!p || share < BOSS_PRIZE.minShare) continue;
+    const pts = Math.round(BOSS_PRIZE.points * share);
+    p.score += pts; p.cash += Math.round(BOSS_PRIZE.cash * share * (l.cashMul || 1));
+    l.fx.push(['d', Math.round(p.x), Math.round(p.y), pts, p.id]);
+  }
+  if (att && att.alive) { att.bub = 1; att.oc = SUPPLY.overchargeS; att.en = 1; att.bl = 0; }
+}
+// ---- Base robbery and contracts, run once a tick for every living ship ----
+function missionTick(l, p) {
+  if (p.ctWorld !== l.world) { p.ctWorld = l.world; p.ct = 0; p.ctAt = l.t + CONTRACT_FIRST_S; p.heist = null; p.ctPrev = null; }
+  heistTick(l, p);
+  if (!p.bot) contractTick(l, p);
+}
+function heistTick(l, p) {
+  let base = null;
+  if (p.prot <= 0) for (const b of l.bases.values()) if (b.team !== p.team && dist(p, b) < b.r) base = b;
+  if (!base || l.t - (base.robbedAt === undefined ? -999 : base.robbedAt) < HEIST.again) { p.heist = null; return; }
+  const all = [...l.players.values()], owners = all.filter(q => q.team === base.team);
+  if (!owners.length || owners.some(q => q.alive && dist(q, base) < base.r * 1.5)) { p.heist = null; return; }
+  const victim = owners.sort((a, b) => b.score - a.score)[0];
+  const sum = team => all.filter(q => q.team === team).reduce((s, q) => s + q.score, 0);
+  const pts = Math.floor(victim.score * HEIST.share);
+  if (pts < 1 || all.every(q => sum(q.team) >= sum(base.team))) { p.heist = null; return; } // last place is left alone
+  if (!p.heist || p.heist.base !== base) p.heist = { base, t: 0 };
+  if ((p.heist.t += DT) < HEIST.hold) return;
+  p.heist = null; base.robbedAt = l.t;
+  victim.score -= pts; p.score += pts; p.cash += Math.round(HEIST.cash * (l.cashMul || 1));
+  if (p.ct && p.ct[0] === 'rob') p.ct[1] = 1;
+  l.fx.push(['ht', p.id, victim.id, pts], ['m', 'heist', { name: p.name, victim: victim.name }]);
+}
+function contractTick(l, p) {
+  const prev = p.ctPrev, now = p.ctPrev = { mined: p.mined, score: p.score, cu: p.cargo.units, kills: p.kills, boss: (l.freighter && l.freighter.dmg && l.freighter.dmg.get(p.id)) || 0 };
+  const c = p.ct;
+  if (!c) {
+    if (l.t < p.ctAt) return;
+    const boss = l.freighter && l.freighter.kind === 'boss';
+    const keys = ['mine', 'bank', 'kill'].concat(p.slots[1] ? ['kill2'] : [], l.t > 90 ? ['rob'] : [], boss ? ['boss', 'boss', 'boss'] : []).filter(k => k !== p.ctLast);
+    const key = pick(keys);
+    p.ct = [key, 0, CONTRACTS[key][0], Math.round(CONTRACTS[key][1] * (l.cashMul || 1))];
+    return;
+  }
+  if (prev) {
+    if (c[0] === 'mine') c[1] = Math.min(c[2], r1(c[1] + Math.max(0, now.mined - prev.mined)));
+    else if (c[0] === 'bank' && p.dock && prev.cu > 0.5 && now.cu <= 0.5) c[1] = Math.min(c[2], Math.max(c[1], Math.round(now.score - prev.score)));
+    else if (c[0] === 'kill' && now.kills > prev.kills) c[1] = 1;
+    else if (c[0] === 'boss') c[1] = Math.min(c[2], Math.round(c[1] + Math.max(0, now.boss - prev.boss)));
+  }
+  const bossGone = c[0] === 'boss' && !(l.freighter && l.freighter.kind === 'boss');
+  if (c[1] >= c[2]) { p.cash += c[3]; l.fx.push(['cd', p.id, c[0], c[3]]); }
+  else if (!bossGone) return;
+  p.ctLast = c[0]; p.ct = 0; p.ctAt = l.t + CONTRACT_NEXT_S;
 }
 function enemyOf(team, p) { return p.alive && p.team !== team; }
 // Everything that can be shot: living ships plus holo decoys
@@ -1262,6 +1365,7 @@ function fireWeapons(l, p) {
   } else p.lockId = 0;
   const firing = am >= 0.7;
   if (p.weapon === 'drones') { if (firing && p.prot > 0) p.prot = 0; dronesTick(l, p, firing); return; }
+  missionTick(l, p); // base robbery and contracts
   if (p.hook) harpoonTick(l, p);
   if (p.weapon === 'sniper') { sniperTick(l, p, firing); return; }
   setSlow(p, 0);
@@ -1378,7 +1482,7 @@ function gravityBlast(l, b) {
     const d = Math.hypot(q.x - b.x, q.y - b.y);
     if (d < b.blast) damage(l, q, b.dmg * (1 - 0.5 * d / b.blast), att, { w: 'gravity' });
   }
-  if (l.freighter && Math.hypot(l.freighter.x - b.x, l.freighter.y - b.y) < b.blast + 40) damageFreighter(l, b.dmg, att);
+  if (l.freighter && Math.hypot(l.freighter.x - b.x, l.freighter.y - b.y) < b.blast + (l.freighter.r || 42)) damageFreighter(l, b.dmg, att);
   for (const q of l.players.values()) {
     if (!q.alive || q.weapon !== 'drones' || !enemyOf(b.team, q)) continue;
     const n = droneCount(q);
@@ -1883,7 +1987,8 @@ function chooseGoal(l, p) {
       if (!enemyOf(p.team, q) || q.prot > 0 || dogpile(l, p, q)) continue;
       if (dist(p, q) < huntR && q.cargo.units / q.cap > huntF) { ai.goal = 'fight'; ai.tgt = q.id; return; }
     }
-    if (l.freighter && dist(p, l.freighter) < 1300) { ai.goal = 'fight'; ai.tgt = -1; return; }
+    const big = l.freighter && l.freighter.kind === 'boss';
+    if (l.freighter && dist(p, l.freighter) < (big ? 2200 : 1300) && (!big || hullF > 0.45)) { ai.goal = 'fight'; ai.tgt = -1; return; }
   }
   if (p.cap - p.cargo.units > 5) {
     let bl = null, bd = 600;
@@ -2013,7 +2118,7 @@ function botThink(l, p) {
     if (!tg || (ai.tgt !== -1 && !tg.alive)) { ai.think = 0; }
     else {
       const d = dist(p, tg);
-      if (d > sk.chase * 1.3) ai.think = 0;
+      if (d > sk.chase * 1.3 && ai.tgt !== -1) ai.think = 0;
       // carrying two weapons: use the one that suits the distance (not mid sniper charge)
       ai.swapCd = (ai.swapCd || 0) - DT;
       if (p.diff >= 1 && p.slots[1] && ai.swapCd <= 0 && !(p.weapon === 'sniper' && p.charge > 0)) {
@@ -2025,6 +2130,7 @@ function botThink(l, p) {
         ai.minePhase = ((ai.minePhase || 0) + DT) % 4;
         want = ai.minePhase < 1.5 ? 30 : 420;
       }
+      if (ai.tgt === -1) want += 90; // the freighter and the mothership are wide
       const dx = (tg.x - p.x) / (d || 1), dy = (tg.y - p.y) / (d || 1);
       ai.strafeT -= DT;
       if (ai.strafeT <= 0) { ai.strafeT = rand(1.5, 3); ai.strafe = Math.random() < 0.5 ? -1 : 1; }

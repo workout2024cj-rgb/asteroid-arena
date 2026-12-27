@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#05070d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Asteroids">
+<meta name="apple-mobile-web-app-title" content="Asteroid Arena">
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" href="/icon.png">
 <meta name="mobile-web-app-capable" content="yes">
@@ -450,6 +450,27 @@
     #end .split button { font-size: 11px; }
   }
   .chead b, .chead em, .cgain b { white-space: nowrap; } .chead span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } .chead em { font-size: 13px; }
+  /* lobby with a full 8 ships: names shorten before the kick button can fall off the edge */
+  #playerList li { min-width: 0; }
+  #playerList li > span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; min-width: 40px; }
+  #playerList .tag { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #playerList .x { flex: none; }
+  @media (min-width: 760px) { #lobby .lobbyGrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.15fr); } }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #lobby .lobbyGrid { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr) minmax(0, 1.2fr); gap: 10px; }
+    #lobby #playerList li { gap: 5px; font-size: 14px; }
+    #lobby #playerList .x { width: 32px; height: 28px; margin: 0; }
+  }
+  @media (orientation: landscape) and (max-width: 720px) {
+    #lobby .card { padding: 8px 10px; }
+    #lobby .code { font-size: 20px; }
+    #lobby .seg button { font-size: 10px; letter-spacing: 0; }
+    #lobby #modeFfa, #lobby #modeTeam { font-size: 8px; }
+    #lobby .pick button { width: 34px; }
+    #lobby #playerList .tag { font-size: 7px; letter-spacing: 0; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) { #lobby #lenSeg { gap: 2px; } #lobby #lenSeg button { flex: 1 1 0; min-width: 0; padding-left: 0; padding-right: 0; font-size: 11px; letter-spacing: 0; } }
+  @media (orientation: landscape) and (max-width: 720px) { #lobby #lenSeg button { font-size: 9px; } }
 </style>
 </head>
 <body>
@@ -2317,7 +2338,9 @@ function drawBossTells() {
     ctx.strokeStyle = on ? 'rgba(255,255,255,0.85)' : 'rgba(255,59,92,0.85)'; ctx.lineWidth = PIX;
     if (t.kind === 1) {
       ctx.fillStyle = 'rgba(255,59,92,0.08)'; circle(sx, sy, 300 * scale); ctx.fill();
-      ctx.setLineDash([10, 9]); ctx.beginPath(); ctx.arc(sx, sy, (340 - 230 * p) * scale, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.setLineDash([10, 9]); ctx.beginPath(); ctx.arc(sx, sy, (340 - 230 * p) * scale, t.angle + 0.7, t.angle - 0.7 + Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(62,232,160,0.9)'; // green edges = the safe gap
+      for (const e of [-0.7, 0.7]) strokeLine(sx + Math.cos(t.angle + e) * 90 * scale, sy + Math.sin(t.angle + e) * 90 * scale, sx + Math.cos(t.angle + e) * 330 * scale, sy + Math.sin(t.angle + e) * 330 * scale);
     } else {
       for (const off of [-0.28, 0, 0.28]) {
         const a = t.angle + off;
@@ -2395,6 +2418,7 @@ function onFx(f) {
     SND.play('warp', 1, f[1], f[2]);
     for (let i = 0; i < 20; i++) { const a = Math.random() * Math.PI * 2, s = 80 + Math.random() * 120; addParticle(f[1], f[2], Math.cos(a) * s, Math.sin(a) * s, 0.5, '#c77dff', 2); }
   } else if (type === 'm') {
+    if (f[1] === 'heist') return; // the 'ht' event words it for thief, victim and everyone else
     toast(serverSay('toast', f[1], f[2])); SND.play('blip');
   } else if (type === 'sn') {
     sniperShot(f[1], f[2], f[3], f[4], f[5], f[6] === undefined ? 6 : f[6]);
