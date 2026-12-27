@@ -19,8 +19,10 @@ function damage(l, v, amt, att, opts = {}) {
   }
   if (att && att.underdog && UNDERDOG[att.underdog]) amt *= UNDERDOG[att.underdog].dmg;
   if (l.twist === 'glass') amt *= TWIST.glassDmg;
+  if (l.mode === 'gun' && GUN_BOOST[opts.w]) amt *= GUN_BOOST[opts.w];
+  if (v.wt > 0 && !v.decoy) { v.wt = 0; l.fx.push(['wp', v.id, Math.round(v.x), Math.round(v.y), 2]); } // a hit cancels the warp
   if (opts.kill && !v.decoy) amt = v.shield + v.hull + 1; // full sniper charge
-  if (opts.ion) { v.shield = Math.max(0, v.shield - opts.ion.drain); v.dis = Math.max(v.dis, opts.ion.dis); }
+  if (opts.ion) { v.shield = Math.max(0, v.shield - opts.ion.drain); if (!(v.stallAt > l.t && v.stallAt - l.t <= opts.ion.dis + DISABLE_IMMUNE_S)) { v.dis = Math.max(v.dis, opts.ion.dis); v.stallAt = l.t + opts.ion.dis + DISABLE_IMMUNE_S; } }
   let rest = amt;
   if (!opts.hullOnly && v.shield > 0) { const s = Math.min(v.shield, rest); v.shield -= s; rest -= s; }
   if (rest > 0) v.hull -= rest;
@@ -53,10 +55,14 @@ function killPlayer(l, v, k) {
   const wasWanted = v.streak >= STREAK.wanted;
   v.alive = false; v.hull = 0; v.shield = 0; v.streak = 0;
   if (k) { v.dryDeaths = (v.dryDeaths || 0) + 1; v.revengeOn = k.id; } // revenge target = who killed you last
-  v.respawnAt = l.t + RESPAWN_S; v.deaths++;
+  v.respawnAt = l.t + (l.mode === 'gun' ? GUN_RESPAWN_S : RESPAWN_S); v.deaths++;
   v.mineTarget = 0; v.beamLen = 0; v.dock = false; v.charge = 0; v.bub = 0; v.oc = 0; setSlow(v, 0); unhook(l, v, 0);
   v.killerId = k ? k.id : 0;
-  dropLoot(l, v.x, v.y, v.cargo.units, v.cargo.value, v.cargo.ti, k ? k.team : null, v.team);
+  // Cargo Insurance: that share of the cargo becomes your cash, only the rest spills out
+  let kept = 0;
+  if (v.ins && v.cargo.units > 0.5) { kept = INSURANCE.share; v.ins = 0; v.cash += Math.round(v.cargo.value * kept); }
+  v.wt = 0;
+  dropLoot(l, v.x, v.y, v.cargo.units * (1 - kept), v.cargo.value * (1 - kept), v.cargo.ti, k ? k.team : null, v.team);
   v.cargo = { units: 0, value: 0, ti: 0 };
   l.fx.push(['x', Math.round(v.x), Math.round(v.y), 3, -1, v.id]);
   // kill feed: which weapon did it (-2 = turret, -1 = the world)
@@ -64,7 +70,8 @@ function killPlayer(l, v, k) {
   if (k && wi < 0) wi = WEAPON_IDS.indexOf(v.lastHitW);
   l.fx.push(['k', k ? k.id : 0, v.id, wi >= 0 ? wi : v.cause === 'turret' ? -2 : -1]);
   v.cause = v.lastHitW = undefined;
-  if (k) {
+  if (l.mode === 'gun') { if (k) gunKill(l, k, v); }
+  else if (k) {
     k.kills++;
     k.streak++;
     // Points move from victim to killer. The higher the victim ranks, the more they lose.
@@ -75,7 +82,7 @@ function killPlayer(l, v, k) {
     const killerLeads = ranked[0] === k && k.score > 0; // the leader steals half as much, to stop snowballing
     const revenge = k.revengeOn === v.id;
     const bounty = leader ? leaderBounty(l) : 0; // read before points move
-    const stolen = Math.min(v.score, Math.round(v.score * frac * (killerLeads ? 0.5 : 1) * (revenge ? 1 + REVENGE_STEAL : 1)));
+    const stolen = Math.min(v.score, Math.round(v.score * frac * (killerLeads ? 0.5 : 1) * (revenge ? 1 + REVENGE_STEAL : 1) * (l.t > l.dur - l.fin ? FINAL_STEAL : 1)));
     v.score -= stolen; k.score += stolen;
     const cash = Math.round(((leader ? bounty : KILL_BOUNTY) + (revenge ? REVENGE_CASH : 0)) * (l.cashMul || 1));
     k.cash += cash;
@@ -100,7 +107,8 @@ function respawn(l, p) {
   p.alive = true; p.hull = p.maxHull; p.shield = p.maxShield;
   p.prot = SPAWN_PROT_S * (p.griefProt ? 2 : 1); p.griefProt = false;
   p.killerId = 0; p.dis = 0; p.boostT = 0; p.boostRun = 0; p.en = 1; p.bl = 0; p.bd = 0; p.queue = []; p.shieldDelay = 0; p.charge = 0; p.lockId = 0; p.hook = null; setSlow(p, 0);
-  p.lastHitBy = 0; fullDrones(p);
+  p.lastHitBy = 0; p.stallAt = 0; fullDrones(p);
+  if (l.mode === 'gun') { gunSetup(l, p); p.underdog = 0; return; }
   p.underdog = (p.dryDeaths || 0) >= 3 ? 2 : (p.dryDeaths || 0) >= 2 ? 1 : 0;
   if (p.underdog) p.hull = p.maxHull * UNDERDOG[p.underdog].hull; // extra hull (over max) until it's shot off
 }
@@ -115,6 +123,10 @@ function bossShot(l, f, a, speed, life) {
 }
 function bossTick(l, f) {
   const c = BOSS_ATK;
+  if (!f.atk) { // first tick: size the hull for this match
+    const k = Math.max(0.3, Math.min(1, l.dur / 900)) * BOSS_HULL * (0.55 + 0.45 * l.players.size / 8);
+    f.hull *= k; f.max *= k;
+  }
   if (!f.atk) f.atk = { wait: 3, kind: 1, warn: 0, left: 0, gap: 0, angle: 0 };
   const s = f.atk;
   let near = null, nd = c.range;
@@ -153,6 +165,8 @@ function bossDown(l, f, att) {
 // ---- Base robbery and contracts, run once a tick for every living ship ----
 function missionTick(l, p) {
   if (p.ctWorld !== l.world) { p.ctWorld = l.world; p.ct = 0; p.ctAt = l.t + CONTRACT_FIRST_S; p.heist = null; p.ctPrev = null; }
+  if (p.wt > 0) warpTick(l, p);
+  if (l.mode === 'gun') return; // Gun Game: no robbery, no contracts
   heistTick(l, p);
   if (!p.bot) contractTick(l, p);
 }
@@ -194,6 +208,41 @@ function contractTick(l, p) {
   if (c[1] >= c[2]) { p.cash += c[3]; l.fx.push(['cd', p.id, c[0], c[3]]); }
   else if (!bossGone) return;
   p.ctLast = c[0]; p.ct = 0; p.ctAt = l.t + CONTRACT_NEXT_S;
+}
+// ---- Warp Home ----
+function startWarp(l, p) {
+  const b = l.bases.get(p.team);
+  if (l.mode === 'gun' || !p.alive || !p.wh || p.wt > 0 || !b || dist(p, b) <= b.r) return false;
+  p.wt = WARP.charge; p.mineTarget = 0;
+  l.fx.push(['wp', p.id, Math.round(p.x), Math.round(p.y), 0]);
+  return true;
+}
+function warpTick(l, p) {
+  if ((p.wt -= DT) > 0) return;
+  p.wt = 0; p.wh = 0; unhook(l, p, 0);
+  spawnAtBase(l, p);
+  l.fx.push(['wp', p.id, Math.round(p.x), Math.round(p.y), 1]);
+}
+// ---- Gun Game ----
+function gunArm(p) { // hand the ship the weapon of its current step
+  const w = GUN_ORDER[Math.min(p.gunStep || 0, GUN_ORDER.length - 1)];
+  p.owned = new Set([w]); p.slots = [w, null]; p.active = 0; p.weapon = w;
+  p.charge = 0; p.fireCd = 0.3; p.hook = null; p.score = p.gunStep || 0;
+}
+function gunSetup(l, p) { // full loadout at match start, late join and respawn
+  for (const k of UPGRADES) p.upg[k] = GUN_LEVEL;
+  applyStats(p, true);
+  p.cash = 0; fullDrones(p); gunArm(p);
+}
+function gunKill(l, k, v) {
+  k.kills++; k.streak++;
+  // being beaten by whoever is in last place sends you back a step
+  const low = Math.min(...[...l.players.values()].map(q => q.gunStep || 0));
+  if ((k.gunStep || 0) === low && (v.gunStep || 0) > low) { v.gunStep--; v.score = v.gunStep; }
+  k.gunStep = (k.gunStep || 0) + 1; k.score = k.gunStep;
+  l.fx.push(['kb', k.id, v.id, 0, 0, 0, k.streak]);
+  if (k.gunStep >= GUN_ORDER.length) l.gunWinner = k.id;
+  else gunArm(k);
 }
 function enemyOf(team, p) { return p.alive && p.team !== team; }
 // Everything that can be shot: living ships plus holo decoys

@@ -33,7 +33,7 @@ function leaderBounty(l) {
 const VIEW_R = 1400;        // bullets/loot are only sent to phones within this range
 const SIM_SPEED = Number(process.env.SIM_SPEED) || 1; // testing only: runs the game faster
 
-const ORE_TYPES = ['iron', 'copper', 'ice', 'gold', 'plasma', 'void'];
+const ORE_TYPES = ['iron', 'copper', 'ice', 'gold', 'plasma', 'void', 'volatile'];
 const ORE = {
   iron:   { value: 2,  mine: 1.2, min: 40, max: 70, count: 34, zone: [1250, 1950] },
   copper: { value: 4,  mine: 1.0, min: 35, max: 60, count: 26, zone: [800, 1450] },
@@ -42,6 +42,8 @@ const ORE = {
   gold:   { value: 10, mine: 0.8, min: 25, max: 40, count: 8,  zone: [150, 420] },
   plasma: { value: 18, mine: 0.7, min: 20, max: 35, count: 5,  zone: [120, 400] },
   void:   { value: 40, mine: 0.45, min: 12, max: 20, count: 3, zone: [40, 250] },
+  // glowing rock that blows up when shot; cannot be mined (its blast numbers are ROCK in world.js)
+  volatile: { value: 0, mine: 0, min: 30, max: 30, count: 6, zone: [500, 1500] },
 };
 const CORE_R = 420;              // the rich core
 const KILL_LOSS_TOP = 0.1, KILL_LOSS_LAST = 0.03; // share of points a killed player loses, by rank
@@ -51,7 +53,7 @@ const UPGRADES = ['cargo', 'mining', 'engines', 'shields', 'hull', 'dmg', 'sys']
 const UPGRADE_COST = [150, 300, 550, 900, 1400];
 const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'sniper', 'drones', 'gravity', 'chain', 'mines', 'ricochet', 'harpoon'];
 const WEAPONS = {
-  pulse:    { price: 0,    cd: 0.18, dmg: 15,  speed: 1200, range: 800 },
+  pulse:    { price: 0,    cd: 0.19, dmg: 14,  speed: 1200, range: 800 },
   scatter:  { price: 1200, cd: 0.6,  dmg: 11,  speed: 880,  range: 420, pellets: 6, spread: 0.32 },
   // Heat Laser: damage climbs the longer the beam stays on a target (heatUp s to max), cools off fast when it slips
   laser:    { price: 1400, dps: 100, range: 400, cold: 0.6, hot: 3.0, heatUp: 1.2, coolDown: 1.6 },
@@ -72,10 +74,10 @@ const WEAPONS = {
 WEAPONS.mines = { price: 1500, cd: 0.9, dmg: 65, max: 5, arm: 0.7, trigger: 95, fuse: 0.3, blast: 150, life: 30 };
 // Ricochet Disc: bounces off rocks and walls up to `bounces` times, each bounce multiplies its damage by `grow`.
 // Range is long (speed x life) so trick shots around cover have room to work.
-WEAPONS.ricochet = { price: 1900, cd: 0.6, dmg: 20, speed: 800, range: 1400, bounces: 4, grow: 1.25, r: 9 };
+WEAPONS.ricochet = { price: 1900, cd: 0.55, dmg: 24, speed: 800, range: 1400, bounces: 4, grow: 1.25, r: 9 };
 // Harpoon: hooks a ship, reels it in and drains its cargo into yours for up to `hold` s. Low damage, big piracy.
 // The line snaps if the victim boosts for `breakBoost` s, gets a rock between you, or gets `snap` away. cd starts on firing.
-WEAPONS.harpoon = { price: 2300, cd: 2.8, dmg: 26, dps: 23, speed: 1100, range: 560, hold: 2.5, pull: 900, siphon: 9, breakBoost: 0.3, snap: 750 };
+WEAPONS.harpoon = { price: 2300, cd: 2.8, dmg: 30, dps: 28, speed: 1100, range: 560, hold: 2.5, pull: 900, siphon: 9, breakBoost: 0.3, snap: 750 };
 const MISSILE_LOCK_RANGE = 1000;
 const MISSILE_BREAK_S = 0.4;   // boost this long without a break to shake missiles off (a quick tap is not enough)
 // Boost bar numbers live at the top of src/shared/step.js (the phone needs them too).
@@ -100,6 +102,7 @@ function matchEconomy(sec) {
   return sec <= 360 ? { start: 800, mult: 1.8 } : sec <= 660 ? { start: 300, mult: 1.3 } : { start: 0, mult: 1 };
 }
 // Mothership attacks: warns, then either aimed bursts or a slow ring of shots with a gap to slip through
+const BOSS_HULL = 0.75;       // mothership toughness (also scales with match length and number of ships)
 const BOSS_ATK = { every: 5.5, warn: 1.1, range: 950, dmg: 16, bursts: 3, volleySpeed: 430, ringSlots: 14, ringGap: 3, ringSpeed: 250 };
 // Mothership reward: cash and points split by share of damage; the last shot also gets a bubble + overcharge
 const BOSS_PRIZE = { cash: 1800, points: 1000, minShare: 0.03 };
@@ -110,6 +113,15 @@ const STREAK = { fire: 3, wanted: 5, bounty: 400 };
 // Contracts: small side missions for human players: [how much is needed, cash reward]
 const CONTRACTS = { mine: [60, 200], bank: [250, 250], kill: [1, 250], kill2: [1, 350], rob: [1, 400], boss: [250, 300] };
 const CONTRACT_FIRST_S = 20, CONTRACT_NEXT_S = 8;
+// Items: insurance pays out half your cargo when you die; warp home = stand still `charge` s, a hit cancels it
+const INSURANCE = { price: 250, share: 0.5 };
+const WARP = { price: 350, charge: 2 };
+// Gun Game: the weapon order (every kill moves you one on), the free ship level, and extra damage for slow killers
+const GUN_ORDER = ['scatter', 'missiles', 'drones', 'chain', 'gravity', 'laser', 'ion', 'harpoon', 'ricochet', 'mines', 'sniper', 'pulse'];
+const GUN_LEVEL = 2, GUN_RESPAWN_S = 2;
+const GUN_BOOST = { harpoon: 1.6, mines: 1.5 };
+const FINAL_STEAL = 1.5;   // final phase: kills move this many times more points (still never more than the victim has)
+const DISABLE_IMMUNE_S = 2; // after an ion stall wears off you cannot be stalled again this long
 // Match twists the host can pick
 const TWIST = {
   turboRefill: 2,    // turbo: the boost bar refills this many times faster

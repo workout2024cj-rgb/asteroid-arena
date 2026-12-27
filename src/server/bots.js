@@ -15,7 +15,7 @@ function bestAsteroid(l, p, near) {
   const bh = activeEvent(l, 'blackhole');
   let best = null, bestScore = -1;
   for (const a of l.world.asteroids.values()) {
-    if (a.dead || a.amount < 2) continue;
+    if (a.dead || a.amount < 2 || a.type === 'volatile') continue;
     if (p.diff === 0 && a.ti > 1) continue;
     if (bh && Math.hypot(a.x - bh.x, a.y - bh.y) < 200) continue;
     let enemyBase = false;
@@ -42,6 +42,17 @@ function dogpile(l, p, q) {
   }
   return humans === 1 && others >= (p.diff === 2 ? 2 : 1);
 }
+// Now and then a nearby bot robs a base whose owner is far from home
+function botRaid(l, p) {
+  if (l.t < 90 || l.t < (p.ai.raidAt || 0) && p.ai.goal !== 'raid') return null;
+  for (const b of l.bases.values()) {
+    if (b.team === p.team || dist(p, b) > 900 || l.t - (b.robbedAt === undefined ? -999 : b.robbedAt) < HEIST.again) continue;
+    if ([...l.players.values()].some(q => q.team === b.team && q.alive && dist(q, b) < 1100)) continue;
+    if (p.ai.goal !== 'raid') { p.ai.raidAt = l.t + 60; if (Math.random() > 0.35) return null; }
+    return b;
+  }
+  return null;
+}
 function chooseGoal(l, p) {
   const ai = p.ai, sk = BOT_SKILL[p.diff];
   const hullF = p.hull / p.maxHull, cargoF = p.cargo.units / p.cap;
@@ -50,6 +61,11 @@ function chooseGoal(l, p) {
     if (!enemyOf(p.team, q)) continue;
     const d = dist(p, q);
     if (d < nd) { nd = d; nearest = q; }
+  }
+  if (l.mode === 'gun') { // Gun Game: nothing to do but hunt
+    ai.flee = false;
+    if (nearest) { ai.goal = 'fight'; ai.tgt = nearest.id; } else ai.goal = 'home';
+    return;
   }
   // badly hurt with someone close: run home
   const hpF = (p.hull + p.shield) / (p.maxHull + p.maxShield);
@@ -64,8 +80,20 @@ function chooseGoal(l, p) {
       if (dist(p, q) < huntR && q.cargo.units / q.cap > huntF) { ai.goal = 'fight'; ai.tgt = q.id; return; }
     }
     const big = l.freighter && l.freighter.kind === 'boss';
-    if (l.freighter && dist(p, l.freighter) < (big ? 2200 : 1300) && (!big || hullF > 0.45)) { ai.goal = 'fight'; ai.tgt = -1; return; }
+    if (l.freighter && dist(p, l.freighter) < (big ? 2600 : 1300) && (!big || hullF > 0.3)) { ai.goal = 'fight'; ai.tgt = -1; return; }
   }
+  ai.hunt = false;
+  if (p.diff >= 1 && l.t > l.dur - l.fin && cargoF < 0.7 && hullF > 0.4) { // finale: go after whoever is worth it
+    let prey = null, worth = 0;
+    for (const q of l.players.values()) {
+      if (!enemyOf(p.team, q) || q.prot > 0 || dogpile(l, p, q)) continue;
+      const w = (q.cargo.units / q.cap * 2 + (q.score >= p.score ? 1 : 0.4)) / (500 + dist(p, q));
+      if (w > worth) { worth = w; prey = q; }
+    }
+    if (prey) { ai.goal = 'fight'; ai.tgt = prey.id; ai.hunt = true; return; }
+  }
+  const raid = p.diff >= 1 && hullF > 0.6 && botRaid(l, p);
+  if (raid) { ai.goal = 'raid'; ai.tgt = raid.key; return; }
   if (p.cap - p.cargo.units > 5) {
     let bl = null, bd = 600;
     for (const c of l.loot) {
@@ -140,6 +168,20 @@ function dodgeSniper(l, p, inp) {
     return;
   }
 }
+// Mine layers drop them when someone is on their tail, and leave them on loot and around their base
+function botMines(l, p, inp) {
+  const other = p.slots[1] === null ? null : p.slots[1 - p.active];
+  if (p.weapon !== 'mines' && other !== 'mines') return;
+  let foe = null, fd = 900;
+  for (const q of l.players.values()) if (enemyOf(p.team, q) && dist(p, q) < fd) { fd = dist(p, q); foe = q; }
+  if (!foe) return;
+  // chased = someone close who is behind the way we are flying
+  const chased = fd < 500 && Math.hypot(p.vx, p.vy) > 80 && (foe.x - p.x) * p.vx + (foe.y - p.y) * p.vy < 0;
+  if (p.weapon !== 'mines') { if (chased && l.t - p.lastHitAt < 1.5) swapWeapon(p); return; }
+  const base = l.bases.get(p.team);
+  const guard = (base && dist(p, base) < base.r + 120) || l.loot.some(c => Math.abs(c.x - p.x) < 130 && Math.abs(c.y - p.y) < 130);
+  if ((chased || guard || fd < 260) && Math.hypot(inp.ax, inp.ay) < 0.7) { inp.ax = 1; inp.ay = 0; }
+}
 // Steer clear of enemy mines (easy bots blunder into them)
 function avoidMines(l, p, inp) {
   if (p.diff < 1) return;
@@ -176,6 +218,9 @@ function botThink(l, p) {
   } else if (ai.goal === 'loot') {
     const c = l.loot.find(o => o.id === ai.tgt);
     if (!c) ai.think = 0; else steer(p, c.x, c.y, 0, inp);
+  } else if (ai.goal === 'raid') {
+    const b = l.bases.get(ai.tgt);
+    if (!b) ai.think = 0; else steer(p, b.x, b.y, b.r * 0.4, inp);
   } else if (ai.goal === 'item') {
     const k = l.pickups.find(o => o.id === ai.tgt);
     if (!k || k.taken) ai.think = 0; else steer(p, k.x, k.y, 0, inp);
@@ -194,7 +239,7 @@ function botThink(l, p) {
     if (!tg || (ai.tgt !== -1 && !tg.alive)) { ai.think = 0; }
     else {
       const d = dist(p, tg);
-      if (d > sk.chase * 1.3 && ai.tgt !== -1) ai.think = 0;
+      if (d > sk.chase * 1.3 && ai.tgt !== -1 && l.mode !== 'gun' && !ai.hunt) ai.think = 0;
       // carrying two weapons: use the one that suits the distance (not mid sniper charge)
       ai.swapCd = (ai.swapCd || 0) - DT;
       if (p.diff >= 1 && p.slots[1] && ai.swapCd <= 0 && !(p.weapon === 'sniper' && p.charge > 0)) {
@@ -214,7 +259,7 @@ function botThink(l, p) {
       inp.mx = dx * fwd - dy * ai.strafe * 0.6; inp.my = dy * fwd + dx * ai.strafe * 0.6;
       if (p.diff >= 1 && d > 500 && p.en > 0.35) inp.b = 1;
       for (const b of l.bases.values()) {
-        if (b.team !== p.team && Math.hypot(b.x - p.x, b.y - p.y) < b.r * 1.7) { ai.goal = 'home'; ai.think = 2; }
+        if (l.mode !== 'gun' && b.team !== p.team && Math.hypot(b.x - p.x, b.y - p.y) < b.r * 1.7) { ai.goal = 'home'; ai.think = 2; }
       }
       ai.react -= DT;
       if (ai.react <= 0) {
@@ -252,10 +297,10 @@ function botThink(l, p) {
   }
   dodgeSniper(l, p, inp);
   avoidMines(l, p, inp);
-  // mine layers also drop them on anyone chasing
-  if (p.weapon === 'mines' && inp.ax === 0 && inp.ay === 0) for (const q of l.players.values()) {
-    if (enemyOf(p.team, q) && dist(p, q) < 300) { inp.ax = 1; break; }
-  }
+  botMines(l, p, inp);
+  // items: warp home with a fat hold when far away and left alone
+  if (p.wh && !(p.wt > 0) && p.cargo.units > p.cap * 0.7 && l.t - p.lastHitAt > 2) { const b = l.bases.get(p.team); if (b && dist(p, b) > 1100) startWarp(l, p); }
+  if (p.wt > 0) { inp.mx = 0; inp.my = 0; inp.b = 0; }
   // unstick
   const thrust = Math.hypot(inp.mx, inp.my), sp = Math.hypot(p.vx, p.vy);
   if (ai.jitterT > 0) { ai.jitterT -= DT; inp.mx = ai.jx; inp.my = ai.jy; }
@@ -272,6 +317,8 @@ function botThink(l, p) {
   return inp;
 }
 function botShop(l, p) {
+  if (p.diff >= 1 && !p.ins && p.cash >= INSURANCE.price + 900) buyInsurance(p);
+  if (p.diff === 2 && !p.wh && p.cash >= WARP.price + 1500) buyWarp(p);
   // medium and hard bots top up a bubble shield when they can spare the cash
   if (p.diff >= 1 && !p.bub && l.t >= (p.ai.bubbleAt || 0) && p.cash >= BUBBLE.price + (p.diff === 2 ? 500 : 900) && buyBubble(p)) p.ai.bubbleAt = l.t + 90;
   if (!p.ai.wish) p.ai.wish = botWishlist(p.diff);

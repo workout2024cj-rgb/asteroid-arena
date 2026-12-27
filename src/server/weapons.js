@@ -76,23 +76,23 @@ function aimTarget(l, p, maxD, opts) {
   return best;
 }
 function castRay(l, p, dx, dy, range) {
-  let best = range, hit = null;
+  let best = range, hit = null, rock = null;
   for (const wl of l.world.walls) { const t = rayWall(p.x, p.y, dx, dy, best, wl, 2); if (t < best) { best = t; hit = null; } }
   for (const a of l.world.asteroids.values()) {
     if (a.dead || Math.abs(a.x - p.x) > best + a.r || Math.abs(a.y - p.y) > best + a.r) continue;
     const t = rayCircle(p.x, p.y, dx, dy, best, a.x, a.y, astRadius(a));
-    if (t < best) { best = t; hit = null; }
+    if (t < best) { best = t; hit = null; rock = a; }
   }
   for (const q of combatants(l)) {
     if (!enemyOf(p.team, q) || q.prot > 0) continue;
     const t = rayCircle(p.x, p.y, dx, dy, best, q.x, q.y, SHIP_R * 1.5);
-    if (t < best) { best = t; hit = q; }
+    if (t < best) { best = t; hit = q; rock = null; }
   }
   if (l.freighter) {
     const t = rayCircle(p.x, p.y, dx, dy, best, l.freighter.x, l.freighter.y, l.freighter.r || 42);
-    if (t < best) { best = t; hit = 'f'; }
+    if (t < best) { best = t; hit = 'f'; rock = null; }
   }
-  return { dist: best, hit };
+  return { dist: best, hit, rock };
 }
 function dronesTick(l, p, firing) {
   const w = WEAPONS.drones, n = droneCount(p);
@@ -209,6 +209,7 @@ function sniperShot(l, p, aim) {
   shootMines(l, p.team, p.x, p.y, dx, dy, r.dist, 3);
   if (r.hit === 'f') damageFreighter(l, dmg, p);
   else if (r.hit) damage(l, r.hit, dmg, p, { w: 'sniper', kill: full });
+  else if (r.rock) shootRock(l, r.rock, dmg, p);
   const ex = p.x + dx * r.dist, ey = p.y + dy * r.dist;
   l.fx.push(['sn', Math.round(p.x), Math.round(p.y), Math.round(ex), Math.round(ey), p.id, full ? 10 : Math.min(9, Math.round(c * 10))]);
   if (r.hit) l.fx.push(['h', Math.round(ex), Math.round(ey), 7]);
@@ -255,6 +256,7 @@ function gravityBlast(l, b) {
     const n = droneCount(q);
     for (let i = 0; i < n; i++) { const pos = dronePos(l, q, i, n); if (Math.hypot(pos.x - b.x, pos.y - b.y) < b.blast) hurtDrone(l, q, i, b.dmg, att); }
   }
+  blastRocks(l, b.x, b.y, b.blast, b.dmg, att);
   l.fx.push(['gx', Math.round(b.x), Math.round(b.y), b.owner]);
 }
 function laserTick(l, p, dx, dy, w) {
@@ -271,6 +273,7 @@ function laserTick(l, p, dx, dy, w) {
   shootMines(l, p.team, p.x, p.y, dx, dy, best, 2);
   if (hit === 'f') damageFreighter(l, amt, p);
   else if (hit) damage(l, hit, amt, p, { w: 'laser' });
+  else if (r.rock) shootRock(l, r.rock, amt, p);
   if (hit && l.tick % 3 === 0) l.fx.push(['h', Math.round(p.x + dx * best), Math.round(p.y + dy * best)]);
 }
 // ---- Ricochet Disc: mirror the flight off whatever it touched, and hit harder ----
@@ -289,6 +292,14 @@ function bounceDisc(l, b, dx, dy, t, solid) {
   b.x = cx + nx * clear; b.y = cy + ny * clear;
   b.bounce++; b.dmg *= WEAPONS.ricochet.grow; b.life -= DT;
   l.fx.push(['rb', Math.round(hx), Math.round(hy), b.bounce]);
+}
+// ---- Volatile rocks (the blow-up itself is hitRock/explodeRock in world.js) ----
+function shootRock(l, a, dmg, att) { if (a.type === 'volatile' && typeof hitRock === 'function') hitRock(l, a, dmg, att); }
+function blastRocks(l, x, y, radius, dmg, att) {
+  for (const a of l.world.asteroids.values()) if (!a.dead && a.type === 'volatile' && Math.hypot(a.x - x, a.y - y) < radius + a.r) shootRock(l, a, dmg, att);
+}
+function detonateMinesAt(l, x, y, radius) { // a rock blast sets off nearby mines a moment later
+  for (const b of l.proj) if (b.kind === 'n' && !b.gone && !b.fuse && Math.hypot(b.x - x, b.y - y) < radius) b.fuse = 0.15;
 }
 // ---- Harpoon line: reel in, siphon cargo, snap ----
 function unhook(l, p, why) { if (p.hook) { p.hook = null; l.fx.push(['hx', p.id, why]); } }
@@ -333,6 +344,7 @@ function mineBlast(l, b) {
     if (d < w.blast) damage(l, q, b.dmg * (1 - 0.5 * d / w.blast), att, { w: 'mines' });
   }
   if (l.freighter && Math.hypot(l.freighter.x - b.x, l.freighter.y - b.y) < w.blast + (l.freighter.r || 42)) damageFreighter(l, b.dmg, att);
+  blastRocks(l, b.x, b.y, w.blast, b.dmg, att);
   l.fx.push(['mx', Math.round(b.x), Math.round(b.y), b.owner]);
 }
 // Shots and beams destroy enemy mines in their path (no blast)
@@ -415,6 +427,7 @@ function updateProjectiles(l) {
       });
       shootMines(l, b.team, b.x, b.y, dx, dy, best, b.r);
     }
+    if (hit === 'ast') shootRock(l, solid, b.dmg, l.players.get(b.owner) || null);
     if (b.kind === 'r' && (hit === 'wall' || hit === 'ast') && b.bounce < WEAPONS.ricochet.bounces) { bounceDisc(l, b, dx, dy, best, solid); keep.push(b); continue; }
     if (hit && b.kind === 'g') { b.x += dx * best; b.y += dy * best; gravityBlast(l, b); continue; }
     if (hit) {

@@ -23,6 +23,7 @@ function step(s, inp, dt, walls, rocks) {
     if (bt <= 0) { bt = BOOST_TAP_S; kick = true; }
     bt = Math.max(bt, dt * 1.5); // stays lit for as long as it is held
   }
+  if (s.wt > 0) { mx = 0; my = 0; bt = 0; s.vx *= 0.8; s.vy *= 0.8; } // standing by for Warp Home
   const boosting = bt > 0;
   if (boosting && m < 0.15) { mx = Math.cos(s.angle); my = Math.sin(s.angle); }
   if (kick) { const k = s.spd * BOOST_KICK / (Math.hypot(mx, my) || 1); s.vx += mx * k; s.vy += my * k; }

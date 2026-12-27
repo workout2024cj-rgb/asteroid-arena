@@ -31,6 +31,16 @@ function buyBubble(p) {
   p.cash -= BUBBLE.price; p.bub = 1;
   return true;
 }
+function buyInsurance(p) {
+  if (!p.dock || !p.alive || p.ins || p.cash < INSURANCE.price) return false;
+  p.cash -= INSURANCE.price; p.ins = 1;
+  return true;
+}
+function buyWarp(p) {
+  if (!p.dock || !p.alive || p.wh || p.cash < WARP.price) return false;
+  p.cash -= WARP.price; p.wh = 1;
+  return true;
+}
 function swapWeapon(p) {
   if (!p.alive || !p.slots[1]) return;
   p.active = 1 - p.active; p.weapon = p.slots[p.active];
