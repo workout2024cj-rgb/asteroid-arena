@@ -40,7 +40,8 @@ async function run(kind) {
     ok('shop lists weapons', (await pg.locator('#shopList > *').count()) >= 8);
     await tap('#shopClose');
     // fly and shoot with every weapon next to a bot
-    const x0 = srv('return p.x;');
+    const clear = `p.x = -300; p.y = 1000; p.vx = p.vy = 0; for (const [id, r] of l.world.asteroids) if (Math.hypot(r.x + 200, r.y - 1000) < 330) { r.x = 1500; r.y = 1500; l.astChanged.add(id); }`;
+    srv(clear); await sleep(300); const from = srv('return [p.x, p.y];'); // open space, so walls and rocks can't block the check
     let cdp, hold = async () => {}, release = async () => {};
     if (kind === 'phone') {
       cdp = await ctx.newCDPSession(pg);
@@ -52,11 +53,11 @@ async function run(kind) {
       release = async () => { await pg.keyboard.up('d'); await pg.mouse.up(); };
     }
     if (THROTTLE) await (cdp || (cdp = await ctx.newCDPSession(pg))).send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
-    await hold(); await sleep(1500); ok('ship moves', Math.abs(srv('return p.x;') - x0) > 40);
+    await hold(); await sleep(1500); ok('ship moves', (([x, y]) => Math.hypot(x - from[0], y - from[1]) > 60)(srv('return [p.x, p.y];')));
     const ids = S.run('WEAPON_IDS.slice()');
     await pg.evaluate(() => { window.__f.length = 0; });
     for (const w of ids) {
-      srv(`p.alive || respawn(l, p); p.prot = 0; p.x = -300; p.y = 1000; p.vx = p.vy = 0; for (const [id, r] of l.world.asteroids) if (Math.hypot(r.x + 200, r.y - 1000) < 330) { r.x = 1500; r.y = 1500; l.astChanged.add(id); } p.hull = p.maxHull = 400; p.owned.add('${w}'); p.slots[0] = '${w}'; p.active = 0; p.weapon = '${w}'; p.charge = 0; p.fireCd = 0; let i = 0; for (const q of l.players.values()) if (q !== p) { q.alive || respawn(l, q); q.prot = 0; q.x = p.x + 170; q.y = p.y + (i++ - 1) * 70; q.vx = q.vy = 0; q.hull = 200; }`);
+      srv(`p.alive || respawn(l, p); p.prot = 0; ${clear} p.hull = p.maxHull = 400; p.owned.add('${w}'); p.slots[0] = '${w}'; p.active = 0; p.weapon = '${w}'; p.charge = 0; p.fireCd = 0; let i = 0; for (const q of l.players.values()) if (q !== p) { q.alive || respawn(l, q); q.prot = 0; q.x = p.x + 170; q.y = p.y + (i++ - 1) * 70; q.vx = q.vy = 0; q.hull = 200; }`);
       await sleep(w === 'gravity' ? 1500 : 850); await shot('7-weapon-' + w);
     }
     out.fps = await pg.evaluate(() => { const f = window.__f, n = f.length; if (n < 2) return null; const c = f.map(x => x[1]).sort((a, b) => a - b); return { fps: +(1000 * (n - 1) / (f[n - 1][0] - f[0][0])).toFixed(1), frameCodeAvgMs: +(c.reduce((a, b) => a + b, 0) / n).toFixed(2), frameCodeP95Ms: +c[Math.floor(n * .95)].toFixed(2) }; });
