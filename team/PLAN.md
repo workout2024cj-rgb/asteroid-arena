@@ -1,6 +1,6 @@
 # Asteroid Arena: team plan
 
-Status: **waiting for Christian's OK** (version 2: UI, FX and Art are separate, one task per agent; 8 agents including the Leader). No teammates run and no dashboard is built until then.
+Status: **waiting for Christian's OK** (version 3: UI, FX, Art and Sound are separate, one task per agent; 9 agents including the Leader). No teammates run and no dashboard is built until then.
 This file replaces the older team files (`.team/HOW_WE_WORK.md`, the owner list in `BACKLOG.md`). They stay as history.
 
 ## What I found
@@ -36,7 +36,8 @@ This file replaces the older team files (`.team/HOW_WE_WORK.md`, the owner list 
 | **Gameplay** | `src/server/`: `weapons.js`, `combat.js`, `config.js`, `bots.js`, `shop.js`, `director.js` (map events) |
 | **Server** | `src/shared/step.js` (ship movement, must match on phone and server); `src/server/`: `net.js`, `lobby.js`, `main.js`, `world.js`, `util.js`, `assets.js`; `src/client/net.js` |
 | **Art** (how things look standing still) | `src/client/`: `art.js` (menu, shop and lobby scenes), `render-world.js` (map, rocks, ships, pickups), `state.js` (ship sprites, icons) |
-| **FX** (how things move, hit and sound) | `src/client/`: `fx.js` (explosions, beams, trails, shake), `audio.js`, `assets.js` (sound effects), `main.js` (drawing order); the 4 music files |
+| **FX** (how things move and hit) | `src/client/`: `fx.js` (explosions, beams, trails, shake), `main.js` (drawing order) |
+| **Sound** (everything you hear) | `src/client/`: `audio.js` (when and how loud sounds play), `assets.js` (the sound effects); the 4 music files |
 | **Tester** | `tests/`, `scripts/` except `build.js`, `team/BUGS.md` |
 
 **Shared files, where people are most likely to collide**
@@ -47,6 +48,7 @@ This file replaces the older team files (`.team/HOW_WE_WORK.md`, the owner list 
 | `src/server/config.js` (prices, damage, timings) | Gameplay | Changed numbers |
 | `src/client/state.js` (shared data in the browser) | Art | New shared values |
 | `src/client/net.js` and `src/server/net.js` (messages between phone and server) | Server | New messages |
+| `src/client/fx.js` (many sounds are started from here) | FX | A sound at a new moment. Sound names it, FX adds the one line |
 | `team/CONTRACTS.md` | Leader writes down what two owners agree | |
 
 ## Tasks
@@ -59,11 +61,12 @@ One agent, one task. Nobody gets a second task until the first has a Judge PASS 
 |---|---|---|---|
 | 1 | **Gameplay** | **Sniper charge**: check it against Christian's description and make it feel great | Judge has seen a tap, a half charge and a full charge in play. Damage grows with charge, a full charge kills a maxed ship, the target has a fair chance to react |
 | 2 | **Server** | **Boost bar**: drains while held, refills when released, smooth on a bad connection | Judge has seen it drain, run dry, lock and refill, and the ship does not jump around at 120 ms lag |
-| 3 | **FX** | **Bubble shield**: how it looks, takes a hit, pops and sounds | You can tell at a glance who has one. The pop on a full sniper shot is unmistakable. It holds 1, blocks one whole hit, and still runs smoothly on a phone |
+| 3 | **FX** | **Bubble shield**: how it looks, takes a hit and pops | You can tell at a glance who has one. The pop on a full sniper shot is unmistakable. It holds 1, blocks one whole hit, and still runs smoothly on a phone |
 | 4 | **UI** | **The three gauges on a phone**: sniper charge, boost, bubble icon | All readable at 844x390 and 667x375 without covering the fight or sitting under a thumb |
 | 5 | **Art** | **Bubble shield pickup and shop item**: the pixel art | You recognise it on the map and in the shop without reading a word, and it fits the hangar look |
-| 6 | **Tester** | **Full phone playtest**, menu to rematch | `team/BUGS.md` lists the 10 biggest problems, each with steps and a picture |
-| 7 | **Judge** | **Review** everything above | A clear PASS or FAIL with reasons on each |
+| 6 | **Sound** | **Sounds for the sniper, boost and bubble**: charge-up, shot, boost start and empty, shield up and pop | You can tell all of them apart with your eyes closed, they cut through a full fight and the music, nothing clips, and they fit the punchy arcade style. No paid sounds without Christian's OK |
+| 7 | **Tester** | **Full phone playtest**, menu to rematch | `team/BUGS.md` lists the 10 biggest problems, each with steps and a picture |
+| 8 | **Judge** | **Review** everything above | A clear PASS or FAIL with reasons on each |
 
 Bubble shield rules (shop, pickups, blocking) already exist and pass their tests. If FX or Art find a rule problem, Gameplay fixes it after the sniper passes.
 Then I **stop** and give Christian a short summary and how to try it.
@@ -72,9 +75,9 @@ Then I **stop** and give Christian a short summary and how to try it.
 
 | # | Task | Notes |
 |---|---|---|
-| 8 | **Party Mode**: a PC on the TV shows the match like a live sports broadcast | Full design in `.team/PARTY_MODE.md`: join by QR code, automatic camera, instant replays, leaderboard, Tera as commentator, awards, automatic rematch. All new code |
-| 9 | Fix the 10 problems from the playtest | |
-| 10 | Put Christian's finished words and the PC display live | Needs his OK to deploy |
+| 9 | **Party Mode**: a PC on the TV shows the match like a live sports broadcast | Full design in `.team/PARTY_MODE.md`: join by QR code, automatic camera, instant replays, leaderboard, Tera as commentator, awards, automatic rematch. All new code |
+| 10 | Fix the 10 problems from the playtest | |
+| 11 | Put Christian's finished words and the PC display live | Needs his OK to deploy |
 
 ## Rules
 
