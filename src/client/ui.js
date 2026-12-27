@@ -69,7 +69,7 @@ function renderLobby() {
       x.onclick = () => sendMsg({ t: 'kick', id: p.id });
       who.append(x);
     }
-    if (spot && spot.w < 100) li.classList.add('narrow');
+    if (spot && spot.w < (innerHeight >= 600 ? 200 : 140)) li.classList.add('narrow');
     ul.append(li);
     if (spot && li.offsetHeight) li.style.top = Math.min(innerHeight - li.offsetHeight - 2, Math.round(spot.y + 4)) + 'px';
   }
@@ -555,7 +555,7 @@ function statBars(k) {
   });
   return box;
 }
-let shopHoldUntil = 0, shopSel = {}, shopL = null, toadText = '', toadSold = 0, meeting = false;
+let teraWhy = '', teraLine = '', shopHoldUntil = 0, shopSel = {}, shopL = null, toadText = '', toadSold = 0, meeting = false;
 // ---------- The shop: goods on the toad's shelves. Tap one to look, Buy is on the counter ----------
 function shopGoods() {
   const S = STRINGS.shop, cash = info.c, money = n => '$' + n.toLocaleString();
@@ -583,9 +583,12 @@ function shopGoods() {
     return { ...g, ...price(cost, { t: 'buy', w: k }) };
   });
 }
-function toadSays(text) {
-  if (text === toadText) return;
-  toadText = text; $('toadSay').textContent = text; ART.talk();
+// why = the reason she talks: a new line only when that changes, so she doesn't chatter on every redraw
+function toadSays(why, line, broke) {
+  if (why !== teraWhy || !toadText) { teraWhy = why; teraLine = pick(line); }
+  if (teraLine === toadText) return;
+  toadText = teraLine; $('toadSay').textContent = teraLine; ART.talk();
+  if (broke) $('toadSay').append(artCanvas(ART.laugh(), innerHeight >= 600 ? 3 : 2)); // can't afford it: the laughing guy
 }
 function renderShop() {
   const S = STRINGS.shop, L = shopL, goods = shopGoods();
@@ -629,7 +632,11 @@ function renderShop() {
   tag.textContent = who.name;
   tag.style.left = Math.round(L.bubble.x + ART.keeper().w * L.S / 2) + 'px'; tag.style.top = Math.round(L.counterY - 26 * L.S / 2) + 'px';
   $('shop').querySelector('.counter').style.top = L.counterY + 'px'; // what you picked lies on the counter
-  toadSays(tutStep === 4 ? say(STRINGS.tutorial.shopHint, who) : meeting ? say(STRINGS.toad.meet, who) : performance.now() < toadSold ? STRINGS.toad.sold : sel.state === 'poor' ? STRINGS.toad.poor : sel.say);
+  if (tutStep === 4) toadSays('tut', say(STRINGS.tutorial.shopHint, who));
+  else if (meeting) toadSays('meet', say(STRINGS.toad.meet, who));
+  else if (performance.now() < toadSold) toadSays('sold' + toadSold, STRINGS.toad.sold);
+  else if (sel.state === 'poor') toadSays('poor' + sel.id, STRINGS.toad.poor, true);
+  else toadSays('good' + sel.id, sel.say);
   placeBubble();
 }
 // on a big screen Tera's words sit right above her head; on a phone, in the top corner

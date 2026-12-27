@@ -352,6 +352,7 @@ body:not(.playing) #crt, body:has(#shop:not(.hidden)) #crt, body:has(#board:not(
 /* a full lobby on a small phone: the remove button sits on the ship, so names have the floor to themselves */
 #playerList li.narrow .who .x { position: absolute; left: 50%; top: -34px; margin: 0 0 0 -12px; }
 #playerList li.narrow .dot { display: none; }
+@media (max-height: 599px) { #playerList li.narrow .who { font-size: 16px; } }
 @media (min-height: 900px) {
   .score, .aside, .bench { zoom: 1.45; }
   .score { left: 4vw; top: 7vh; width: min(420px, 30vw); }
@@ -441,3 +442,4 @@ body.pc #boostBtn { display: none; }
 }
 /* quick chat opens in the corner under the minimap, clear of the banner in the middle */
 body.pc #emotes { top: 130px; right: calc(var(--sar) + 12px); }
+#toadSay canvas { display: block; margin: 6px auto 0; image-rendering: pixelated; }

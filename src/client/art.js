@@ -47,6 +47,17 @@ function shipSmall(col = PAL.o, paint = 0) { // for the line-up: same ship, fewe
   p.rect(11, 7, 9, 3, col).rect(0, 7, 3, 3, 's').rect(0, 11, 3, 3, 's').rect(20, 13, 16, 2, 's').rect(35, 13, 4, 1, 'S');
   paintOn(p, col, paint, 3, 5, 2, .75); return p.outline();
 }
+function laugh() { // pointing and crying with laughter: Tera shows it when you can't pay
+  const p = new Pix(46, 32), T = '#8fd3ff';
+  p.ell(28, 17, 13, 13, 'y').shade('y', 'c', 'o', 1, 2);
+  p.poly([[20, 16], [37, 14], [36, 22], [31, 27], [25, 26], [21, 22]], 'k').poly([[22, 16], [36, 15], [35, 18], [23, 19]], 'w').ell(28, 24, 3, 2, 'R'); // open mouth, teeth, tongue
+  p.line(19, 12, 22, 10, 'k', 2).line(22, 10, 25, 12, 'k', 2).line(31, 11, 34, 8, 'k', 2).line(34, 8, 37, 10, 'k', 2); // eyes squeezed shut
+  const hand = new Pix(18, 12).rect(1, 4, 9, 3, 'y').ell(12, 6, 4, 4, 'y').rect(9, 8, 5, 1, 'o').rect(1, 6, 8, 1, 'o').outline();
+  const slap = new Pix(12, 12).ell(6, 7, 4, 3, 'y').rect(3, 1, 2, 5, 'y').rect(6, 0, 2, 5, 'y').rect(9, 2, 2, 5, 'y').outline();
+  p.outline().put(hand, 0, 13).put(slap, 34, 0);
+  for (const [x, y] of [[14, 7], [16, 4], [41, 17], [43, 21]]) p.rect(x, y, 2, 2, T);
+  return p;
+}
 function keeper(blink, talk) { // the shopkeeper: a big four-eyed toad mechanic with welding goggles and an apron
   const p = new Pix(84, 84);
   p.ell(42, 74, 36, 28, 'm');                         // body
@@ -285,5 +296,5 @@ function show(host, kind, data = {}) {
   return a.L;
 }
 const talk = (ms = 1400) => { talkUntil = Date.now() + ms; };
-return { PAL, Pix, show, talk, hangar: (w, h, d) => hangarScene(w, h, d || {}).base, shopScene, board, shipSide, shipSmall, keeper, crate, rock, gun, good, paintCan, logo, logoPix, CAT };
+return { PAL, Pix, show, talk, hangar: (w, h, d) => hangarScene(w, h, d || {}).base, shopScene, board, shipSide, shipSmall, keeper, laugh, crate, rock, gun, good, paintCan, logo, logoPix, CAT };
 })();

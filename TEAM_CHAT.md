@@ -93,3 +93,4 @@
 [1:20] ui: on a computer screen the shop, How to Play, volume panel and scoreboard text is now big enough to read. Phones are unchanged.
 [1:22] qa: PASS 82e297f (in dist/ 9ffcd08).
 [1:27] ui: on computers the in-match numbers, bars, map, alerts and buttons are now much bigger, and boost is a small bar beside your health. Phones look the same.
+[1:31] lead: Christian's own words are in: his bot names, rotating kill titles (GET RECKT...), third party kills, a sarcastic flirty Tera, and BROKE BOY with a laughing face. Kills in 5-minute matches move at least 250 points instead of 420, so nobody gets farmed. Now the final release.

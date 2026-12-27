@@ -152,9 +152,11 @@ const STRINGS = {
 
   // ---- Big banner when YOU get a kill ----
   kill: {
-    eliminated: 'ELIMINATED',
+    // One of these at random, never the same twice in a row. Add as many as you like (up to about 14 letters)
+    titles: ['GET RECKT', 'SIT DOWN', 'COOKED', 'SKILL ISSUE', 'PACKED UP', 'GO HOME', 'TOO EASY', 'CRY ABOUT IT', 'DELETED'],
+    thirdParty: ['THIRD PARTY', 'KILL STEAL', 'YOINK', 'MINE, THANKS'], // somebody else did more of the damage
     leaderDown: 'LEADER DOWN',
-    multi: ['DOUBLE KILL', 'TRIPLE KILL', 'QUAD KILL', 'RAMPAGE'],
+    multi: [['DOUBLE KILL', 'TWO FOR ONE', 'BOTH OF YOU'], ['TRIPLE KILL', 'WHO ELSE'], ['QUAD KILL', 'SOMEBODY STOP ME'], ['RAMPAGE', 'EVERYBODY GETS ONE']], // 2, 3, 4, 5+ quick kills
     streak3: '{n} KILL STREAK',
     streak5: 'UNSTOPPABLE · {n} STREAK',
     streak8: 'GODLIKE · {n} STREAK',
@@ -237,27 +239,27 @@ const STRINGS = {
     level: 'level {n}/5',
     stats: ['DMG', 'RANGE', 'SPEED'], // the little bars for each gun
   },
-  // ---- What Tera says. Placeholder lines: swap any one for your own, each stands alone ----
+  // ---- What Tera says: sarcastic and a flirt. Swap any line for your own; a [list] is picked from at random ----
   toad: {
     name: 'Tera', // the shopkeeper's name: {name} below (and in the tutorial and How to Play) shows this
-    meet: '{name}. I sell things that go boom.', // said once, on your first visit
-    poor: 'Come back with more.',
-    sold: 'Good pick. No refunds.',
-    upgrades: 'Bolted on while you wait.',
-    items: 'Bits and pieces. Might save you.',
+    meet: "Hey you. I'm {name}. Looking is free. Nothing else is.", // said once, on your first visit
+    poor: ['Broke boy.', 'Broke boy. Cute, but broke.', 'Aww. Broke boy wants a present.', "I don't date broke boys."],
+    sold: ['Mmm. Good taste. No refunds.', 'Money looks better on me anyway.', 'Keep spending. I might learn your name.'],
+    upgrades: 'Come here. Let me make you faster.',
+    items: 'For when you panic. And you will, sweetie.',
     guns: {
-      pulse: 'Old reliable. It was free for a reason.',
-      scatter: 'Get close. Closer than that.',
-      laser: 'Hold it on them. Patience.',
-      mines: 'Leave them where your friends fly.',
-      missiles: 'Point roughly. They do the rest.',
-      ricochet: 'Bounce it off a rock. They never look behind the rock.',
-      drones: 'Little friends. Feed them nothing.',
-      chain: 'One zap, several sorry people.',
-      harpoon: 'Hook them, then help yourself.',
-      gravity: 'Everyone in. Then boom.',
-      sniper: 'Hold your breath. Let go.',
-      ion: 'Stops their engines. Rude.',
+      pulse: 'The free one. Adorable.',
+      scatter: "Get close. Closer. Don't be shy.",
+      laser: 'Keep it on them. I like patience.',
+      mines: 'Leave a little gift. They never call again.',
+      missiles: 'They do the chasing. You just look pretty.',
+      ricochet: 'Even your misses hit. You need that.',
+      drones: 'Little friends, since you came alone.',
+      chain: 'One touch and everybody feels it.',
+      harpoon: 'Reel them in. It worked on me once.',
+      gravity: 'Pulls everyone in. Like me.',
+      sniper: 'Breathe in. Make them wait for it.',
+      ion: 'Leaves them frozen. I have that effect too.',
     },
   },
   upgrades: { // name, what one level gives
@@ -403,6 +405,13 @@ const STRINGS = {
 };
 
 // Fills the {curly} bits in a line. Unknown names are left as they are.
+const lastPick = new Map();
+function pick(list) { // a random line from a list, not the one shown last time; a single line stays itself
+  if (!Array.isArray(list)) return list;
+  const rest = list.length > 1 ? list.filter(x => x !== lastPick.get(list)) : list, x = rest[Math.random() * rest.length | 0];
+  lastPick.set(list, x);
+  return x;
+}
 function say(line, vals) {
   return String(line).replace(/\{(\w+)\}/g, (m, k) => k === 'game' ? STRINGS.gameName : vals && vals[k] !== undefined ? vals[k] : m);
 }

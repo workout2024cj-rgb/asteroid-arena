@@ -109,7 +109,7 @@ const SUPPLY = { cash: 400, overchargeS: 12, fireRate: 1.4 };
 // Short matches start richer and earn cash faster, so you still get to the fun weapons (cash only, not points).
 // killMin = fewest points a kill moves (never more than the victim has): short matches have few kills and small scores.
 function matchEconomy(sec) {
-  return sec <= 360 ? { start: 800, mult: 1.8, killMin: 420 } : sec <= 660 ? { start: 300, mult: 1.3, killMin: 220 } : { start: 0, mult: 1, killMin: 40 };
+  return sec <= 360 ? { start: 800, mult: 1.8, killMin: 250 } : sec <= 660 ? { start: 300, mult: 1.3, killMin: 220 } : { start: 0, mult: 1, killMin: 40 };
 }
 // Mothership attacks: warns, then either aimed bursts or a slow ring of shots with a gap to slip through
 const BOSS_HULL = 1.15;       // mothership toughness (also scales with match length and number of ships)
@@ -150,7 +150,8 @@ const METEOR = { every: 0.3, warn: 1.4, radius: 75, dmg: 28 };
 const FFA_COLORS = ['#4fc3ff', '#ff6b6b', '#ffd166', '#06d6a0', '#c77dff', '#ff9f1c', '#f15bb5', '#9ef01a'];
 const TEAM_COLORS = ['#4fc3ff', '#ff6b6b'];
 const TEAM_NAMES = ['Blue Team', 'Red Team'];
-const BOT_NAMES = ['Nova', 'Rook', 'Vega', 'Orion', 'Juno', 'Kestrel', 'Rigel', 'Talon', 'Lyra', 'Cobalt', 'Halley', 'Ember'];
+// Christian's names come first, the rest fill up bigger lobbies
+const BOT_NAMES = ['nolarp32', 'Teralover43', 'rockeater_8', '_lazerboy_', 'afk_andy', 'bigrocks99', 'lagspike7', 'mine_craig', 'crashalot', 'zero_aim', 'toadfan12', 'iron_lung'];
 const PROJ_KINDS = ['p', 's', 'm', 'i', 't', 'g', 'd', 'n', 'r', 'k'];
 const KIND_WEAPON = { p: 'pulse', s: 'scatter', m: 'missiles', i: 'ion', t: 'turret', g: 'gravity', d: 'drones', n: 'mines', r: 'ricochet', k: 'harpoon' };
 

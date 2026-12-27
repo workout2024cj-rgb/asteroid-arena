@@ -874,15 +874,15 @@ function onFx(f) {
     if (near) { near.amt += amt; near.x = x; near.y = y; near.age = 0; near.life = 0.8; near.hull = near.hull || hull; }
     else dmgNums.push({ x, y, amt, life: 0.8, age: 0, hull, rise: 0 });
   } else if (type === 'kb') { // a kill with its rewards
-    const [, kid, vid, cash, stolen, leader, streak] = f;
+    const [, kid, vid, cash, stolen, leader, streak, third] = f;
     if (kid === myId) {
       const now = performance.now();
       multi = now - lastKillAt < 4500 ? multi + 1 : 1;
       lastKillAt = now;
       const K = STRINGS.kill;
-      const multiTxt = multi > 1 ? K.multi[Math.min(multi, 5) - 2] : '';
+      const multiTxt = multi > 1 ? pick(K.multi[Math.min(multi, 5) - 2]) : '';
       const streakTxt = streak >= 3 ? say(streak >= 8 ? K.streak8 : streak >= 5 ? K.streak5 : K.streak3, { n: streak }) : '';
-      banner(multiTxt || streakTxt, leader && mode !== 'gun' ? K.leaderDown : K.eliminated,
+      banner(multiTxt || streakTxt, third ? pick(K.thirdParty) : leader && mode !== 'gun' ? K.leaderDown : pick(K.titles),
         mode === 'gun' ? pname(vid) : say(K.cash, { name: pname(vid), cash }) + (stolen ? say(K.stolen, { n: stolen.toLocaleString() }) : ''));
       addShake(6); hitStop = 0.09; punch = 1;
       const last = snaps[snaps.length - 1], v = last && last.ships.get(vid);
