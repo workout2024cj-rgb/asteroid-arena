@@ -14,6 +14,7 @@ const CLIENT = ['client/state.js', 'client/assets.js', 'client/audio.js', 'clien
 const SERVER = ['server/config.js', 'server/util.js', 'server/assets.js', 'server/net.js', 'server/lobby.js', 'server/world.js',
   'server/combat.js', 'server/weapons.js', 'server/director.js', 'server/bots.js', 'server/shop.js', 'server/main.js'];
 const optional = (list, f, at) => { if (fs.existsSync(path.join(SRC, 'src', f))) list.splice(at, 0, f); };
+optional(CLIENT, 'client/art.js', 1); // hangar and shop scenes
 optional(CLIENT, 'client/strings.js', 0);
 
 const step = read('shared/step.js'); // the one copy of the ship physics, injected into both sides
