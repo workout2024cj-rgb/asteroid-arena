@@ -3,7 +3,7 @@
 const path = require('path'), { loadServer, newLobby, rng } = require('../scripts/lib/headless');
 const A = process.argv, opt = (n, d) => { const i = A.indexOf('--' + n); return i > 0 ? A[i + 1] : d; };
 const FILE = path.resolve(opt('dir', path.join(__dirname, '../dist')), 'server.js'), ONLY = opt('only');
-const NAMES = ['dropped', 'removePlayer', 'leave', 'buyUpgrade', 'buyWeapon', 'BUBBLE', 'MAX_SHIPS', 'DECOY', 'UPGRADE_COST', 'EVENT_TYPES'];
+const NAMES = ['dropped', 'removePlayer', 'leave', 'buyUpgrade', 'buyWeapon', 'BUBBLE', 'MAX_SHIPS', 'DECOY', 'UPGRADE_COST', 'EVENT_TYPES', 'damageFreighter', 'HEIST', 'STREAK'];
 const load = (o = {}) => loadServer(FILE, { seed: 7, names: NAMES, ...o });
 const SKIP = Symbol('skip'), assert = (c, m) => { if (!c) throw new Error(m); };
 
@@ -277,6 +277,48 @@ test('rematch: starts when every human taps it, or the host forces it; leaving d
   finish(); say(S, ws[1], { t: 're', now: 1 }); assert(l.state === 'ended', 'a guest forced the rematch'); say(S, ws[0], { t: 're', now: 1 }); assert(l.state === 'playing', 'host could not force it');
   finish(); say(S, ws[0], { t: 're' }); say(S, ws[1], { t: 're' }); say(S, ws[2], { t: 'leave' }); assert(l.state === 'playing', 'stuck after the last non-voter left');
   finish(); assert(ws[0].last('lobby').re.length === 0, 'old votes carried over');
+});
+
+// run a match with protected players so nothing kills them by chance
+const calm = (S, l) => { l.nextEventAt = 1e9; for (const p of l.players.values()) p.prot = 1e9; };
+test('boss fight: mothership arrives, warns before it shoots, pays by damage, finisher gets the bubble', () => {
+  const S = load(); if (!S.EVENT_TYPES.includes('boss')) return SKIP;
+  const { l, ws, p: [a, b] } = humanMatch(S, 2); calm(S, l); l.schedule = [{ at: 0, type: 'boss' }];
+  for (let i = 0; i < 600 && !l.freighter; i++) tick(S, l);
+  const f = l.freighter; assert(f && f.kind === 'boss', 'no mothership appeared');
+  let warns = 0, shots = 0, firstWarn = 0, firstShot = 0;
+  for (let i = 0; i < 400; i++) {
+    a.x = f.x + 300; a.y = f.y; a.prot = 0; a.hull = a.maxHull = 1e6; l.world.walls = []; tick(S, l);
+    for (const m of ws[0].out.splice(0)) for (const e of JSON.parse(m).fx || []) if (e[0] === 'bw') { warns++; firstWarn = firstWarn || l.t; }
+    const n = l.proj.filter(x => x.team === 'npc').length; if (n) firstShot = firstShot || l.t; shots = Math.max(shots, n);
+  }
+  assert(warns >= 2 && shots > 0 && shots <= 16, `${warns} warnings, up to ${shots} shots at once`);
+  assert(firstShot - firstWarn >= 0.9, 'fired without warning');
+  const s0 = [a.score, b.score], total = f.hull; S.damageFreighter(l, total * 0.75, a); S.damageFreighter(l, total, b);
+  assert(!l.freighter, 'mothership did not die');
+  const ga = a.score - s0[0], gb = b.score - s0[1]; assert(ga > gb * 2 && gb > 0, `rewards ${ga} / ${gb} for 75% / 25% damage`);
+  assert(b.bub === 1 && !a.bub, 'finishing blow bubble'); tick(S, l, 100); sane(l, 'after boss');
+});
+
+test('base robbery: 4 s in an empty enemy base, once a minute, never from last place', () => {
+  const S = load(); if (!S.HEIST) return SKIP;
+  const { l, p: [a, b, c] } = humanMatch(S, 3); calm(S, l);
+  const base = l.bases.get(b.team), sit = sec => { for (let i = 0; i < sec * 20; i++) { a.x = base.x; a.y = base.y; a.vx = a.vy = 0; a.prot = 0; a.hull = a.maxHull; b.x = -base.x; b.y = -base.y; c.x = 0; c.y = 900; tick(S, l); } };
+  a.score = 500; b.score = 2000; c.score = 100; sit(3.5); assert(b.score === 2000, 'robbed too fast'); sit(1); assert(b.score === 1920 && a.score === 580, `after 4.5s: ${a.score} / ${b.score}`);
+  sit(10); assert(b.score === 1920, 'robbed again within a minute'); sit(55); assert(b.score < 1920, 'never robbable again');
+  base.robbedAt = -999; a.score = 500; b.score = 50; c.score = 900; sit(6); assert(b.score === 50, 'last place was robbed');
+  b.score = 2000; const home = () => { for (let i = 0; i < 120; i++) { a.x = base.x; a.y = base.y; a.prot = 0; a.hull = a.maxHull; b.x = base.x + 20; b.y = base.y; tick(S, l); } };
+  base.robbedAt = -999; home(); assert(b.score === 2000, 'robbed with the owner at home');
+});
+
+test('streaks show on fire / wanted, ending a wanted streak pays; contracts reach the player', () => {
+  const S = load(); if (!S.STREAK) return SKIP;
+  const { l, ws, p: [a, b] } = humanMatch(S, 2); calm(S, l);
+  for (let i = 0; i < 5; i++) { b.alive = false; b.respawnAt = 0; S.respawn(l, b); b.prot = 0; S.killPlayer(l, b, a); }
+  tick(S, l, 2); const ship = () => ws[0].last('s').sh.find(x => x[0] === a.id);
+  assert(ship()[7] & 1024, 'no wanted flag after 5 kills, flags ' + ship()[7]);
+  b.respawnAt = 0; tick(S, l); b.prot = 0; const cash = b.cash; a.prot = 0; S.killPlayer(l, a, b); assert(b.cash - cash >= S.STREAK.bounty, 'no bounty paid: ' + (b.cash - cash));
+  a.respawnAt = 0; calm(S, l); tick(S, l, 500); assert(Array.isArray(ws[0].me.ct) && ws[0].me.ct.length >= 4, 'no contract after 25 s: ' + JSON.stringify(ws[0].me.ct));
 });
 
 let fails = 0, skips = 0; const t0 = Date.now();
