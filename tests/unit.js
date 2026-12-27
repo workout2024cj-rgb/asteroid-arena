@@ -8,7 +8,7 @@ const load = (o = {}) => loadServer(FILE, { seed: 7, names: NAMES, ...o });
 const SKIP = Symbol('skip'), assert = (c, m) => { if (!c) throw new Error(m); };
 
 const errors = []; const realErr = console.error; console.error = (...a) => errors.push(a.map(x => x && x.stack || x).join(' '));
-const fakeWs = () => ({ readyState: 1, out: [], send(s) { this.out.push(s); }, terminate() { this.readyState = 3; }, last(t) { for (let i = this.out.length - 1; i >= 0; i--) { const m = JSON.parse(this.out[i]); if (m.t === t) return m; } } });
+const fakeWs = () => ({ readyState: 1, out: [], me: {}, send(s) { this.out.push(s); const m = JSON.parse(s); if (m.t === 's') this.me = m.full ? m.me : { ...this.me, ...m.me }; }, terminate() { this.readyState = 3; }, last(t) { for (let i = this.out.length - 1; i >= 0; i--) { const m = JSON.parse(this.out[i]); if (m.t === t) return m; } } });
 const say = (S, ws, m) => S.handle(ws, JSON.parse(JSON.stringify(m)));
 const tick = (S, l, n = 1) => { for (let i = 0; i < n && l.state === 'playing'; i++) S.tickMatch(l); };
 const NUM = ['x', 'y', 'vx', 'vy', 'angle', 'aim', 'hull', 'shield', 'maxHull', 'maxShield', 'score', 'cash', 'fireCd', 'charge', 'acc', 'spd'];
@@ -75,7 +75,7 @@ test('join, drop, resume and leave mid-match', () => {
   const S = load(), { l, ws, p } = humanMatch(S, 3);
   tick(S, l, 40);
   const late = fakeWs(); say(S, late, { t: 'join', code: l.code, name: 'Late' }); assert(late.player && late.last('world'), 'late joiner got no world');
-  tick(S, l, 20); assert(late.last('s').me.al === 1, 'late joiner has no ship');
+  tick(S, l, 20); assert(late.me.al === 1, 'late joiner has no ship');
   const tok = ws[1].last('welcome').tok, p1 = p[1];
   p1.cash = 500; S.dropped(ws[1]); tick(S, l, 100); assert(l.players.has(p1.id) && p1.cash === 500, 'dropped ship was removed early');
   const back = fakeWs(); say(S, back, { t: 'resume', code: l.code, tok }); assert(back.player === p1, 'resume did not give the ship back');
@@ -210,14 +210,14 @@ test('bubble: shop sells one at a time', () => {
   const S = load(); if (S.BUBBLE === undefined) return SKIP;
   const { l, p: [a] } = humanMatch(S, 2); a.dock = true; a.cash = 5000;
   say(S, a.ws, { t: 'buy', b: 1 }); assert(a.bub === 1 && a.cash === 5000 - S.BUBBLE.price, `bub ${a.bub} cash ${a.cash}`);
-  say(S, a.ws, { t: 'buy', b: 1 }); assert(a.cash === 5000 - S.BUBBLE.price, 'sold a second bubble'); tick(S, l, 1); assert(a.ws.last('s').me.bb === 1, 'client not told');
+  say(S, a.ws, { t: 'buy', b: 1 }); assert(a.cash === 5000 - S.BUBBLE.price, 'sold a second bubble'); tick(S, l, 1); assert(a.ws.me.bb === 1, 'client not told');
 });
 
 test('snapshots: valid JSON, own ship values all present', () => {
   const S = load(), { l, ws } = humanMatch(S, 2);
   for (let i = 0; i < 40; i++) say(S, ws[0], { t: 'i', q: i + 1, mx: 1, my: 1, ax: 1, ay: 0, b: 1 });
   tick(S, l, 60); const s = ws[0].last('s');
-  for (const [k, v] of Object.entries(s.me)) assert(v !== null && v !== undefined, 'me.' + k + ' is ' + v);
+  for (const [k, v] of Object.entries(ws[0].me)) assert(v !== null && v !== undefined, 'me.' + k + ' is ' + v);
   for (const a of s.sh) assert(a.every(x => x !== null), 'null in ship array ' + JSON.stringify(a));
 });
 

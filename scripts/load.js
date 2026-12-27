@@ -24,7 +24,8 @@ class Client {
         const m = JSON.parse(d);
         if (m.t === 'welcome') { this.id = m.id; res(m.code); }
         if (m.t === 'error') { this.errs++; rej(new Error(m.msg)); }
-        if (m.me && m.me.dk && m.me.c > 150 && Math.random() < 0.1) this.ws.send(JSON.stringify({ t: 'buy', u: ['cargo', 'mining', 'dmg', 'engines'][Math.random() * 4 | 0] }));
+        if (m.t === 's') this.pilot = m.full ? m.me : { ...this.pilot, ...m.me };
+        if (m.t === 's' && this.pilot && this.pilot.dk && this.pilot.c > 150 && Math.random() < 0.1) this.ws.send(JSON.stringify({ t: 'buy', u: ['cargo', 'mining', 'dmg', 'engines'][Math.random() * 4 | 0] }));
       });
     });
   }
