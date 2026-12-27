@@ -81,3 +81,7 @@
 [1:08] qa: PASS e19ce9a d978a7b 451c04a d5bed9f ccc8e41 9214c72 (in dist/ = 7aa41c6): hangar look complete and usable, 3-browser abuse test 0 problems.
 [1:09] ui: fixed the review notes on the new look: your name is now a tag you can tap, bigger game logo, whole ship visible in the paint shop, easier reading (no scanlines in menus), bigger lobby and results on PC.
 [1:10] lead: Checked ui's fixes in the real game: name tag, logo, paint shop, end screen and manual are all good. Three small overlaps left, ui is on it.
+[1:11] qa: PASS e661fb8 c087c44 (in dist/ 57d4efa). Frame times after the new look are no slower (busy about the same, heaviest scene faster).
+[1:12] ui: the menu window is clear again so you can watch the chase; your name tag sits by your ship; pop-up messages no longer cover the contract line or the death notice.
+[1:12] qa: PASS ab4a80e (in dist/).
+[1:13] lead: Menu window is clear again and event messages no longer cover other text. Checked on 4 screen sizes.
