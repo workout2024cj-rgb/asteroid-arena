@@ -127,8 +127,9 @@ function drawStatus(bx, by) {
     if ((!st || time - st.at < 2) && slots > 0) {
       if (!st) statusSeen.set(key, st = { at: time });
       slots--;
-      ctx.textAlign = 'center'; stickLabel(text, W / 2, big++ ? H / 2 + (robbing || warping ? 92 : 64) : H / 2 - 64, color, 13);
-    } else {
+      const ty = big++ ? H / 2 + (robbing || warping ? 92 : 64) : H / 2 - 64;
+      ctx.textAlign = 'center'; if (!underBanner(W / 2, ty - 5)) stickLabel(text, W / 2, ty, color, 13); // never through the kill banner
+    } else if (!underBanner(chipX + 10, by - 11)) {
       ctx.fillStyle = '#0c0a26'; ctx.fillRect(chipX - 2, by - 22, 24, 22);
       ctx.fillStyle = color; ctx.globalAlpha = 0.5; ctx.fillRect(chipX - 2, by - 2, 24, 2); ctx.globalAlpha = 1;
       drawBits(STATUS_BITS[key], chipX + 3, by - 19, 2, color);
@@ -158,7 +159,7 @@ function drawHud(shipList) {
     const tags = [];
     if (golden) tags.push(say(STRINGS.hud.goldenTag, { time: fmtTime(global && global.fin || 180) })); else if (rush) tags.push(STRINGS.hud.rushTag);
     if (info.cm > 1.01) tags.push(say(STRINGS.hud.catchUpTag, { n: Math.round((info.cm - 1) * 100) }));
-    if (info.al && leaderId() === myId) tags.push(say(STRINGS.hud.bountyOnYou, { n: global && global.bty || '' }));
+    if (info.al && mode !== 'gun' && leaderId() === myId) tags.push(say(STRINGS.hud.bountyOnYou, { n: global && global.bty || '' }));
     if (info.ud) tags.push(say(STRINGS.hud.underdogTag, { n: info.ud === 2 ? 35 : 20 }));
     if (info.oc > 0) tags.push(`${STRINGS.hud.overchargeTag} ${Math.ceil(info.oc)}s`);
     if (info.al) tags.push(weaponText(info.w)[0].toUpperCase());
@@ -197,7 +198,7 @@ function drawHud(shipList) {
   // edge arrows
   const targets = [];
   const home = bases.find(b => b[0] === info.tm);
-  if (home) targets.push([home[1], home[2], home[4] ? '#ff5c7a' : home[5], 'H']);
+  if (home && mode !== 'gun') targets.push([home[1], home[2], home[4] ? '#ff5c7a' : home[5], 'H']);
   if (global && global.fd && global.fd[0] !== myId) {
     const c = shipList.find(s => s.id === global.fd[0] && (s.flags & 1));
     if (c) targets.push([c.x, c.y, '#ffd166', '$']);

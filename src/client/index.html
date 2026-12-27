@@ -42,6 +42,7 @@
       <div class="seg"><button id="tabUp" class="on" data-s="shop.upgrades"></button><button id="tabWp" data-s="shop.weapons"></button><button id="tabIt" data-s="shop.itemsTab"></button></div>
       <button class="ghost" id="shopClose" data-s="shop.close"></button>
     </div>
+    <div id="shopHint" class="hidden" data-s="tutorial.shopHint"></div>
     <div class="list" id="shopList"></div>
   </div>
   <div id="board" class="hidden">
@@ -90,28 +91,10 @@
 
 <div id="howto" class="screen hidden">
   <div class="card">
-    <h1 style="font-size:18px" data-s="how.title"></h1>
-    <div class="howGrid">
-      <div>
-        <h3 data-s="how.goalH"></h3>
-        <p data-s="how.goal"></p>
-        <h3 id="ctrlTitle" data-s="how.controlsH"></h3>
-        <div class="touchOnly"><p data-s="how.touch"></p></div>
-        <div class="pcOnly hidden"><p data-s="how.pc1"></p><p data-s="how.pc2"></p><p data-s="how.pc3"></p><p data-s="how.pc4"></p></div>
-        <h3 data-s="how.miningH"></h3>
-        <p data-s="how.mining"></p>
-      </div>
-      <div>
-        <h3 data-s="how.bankH"></h3>
-        <p data-s="how.bank"></p>
-        <h3 data-s="how.combatH"></h3>
-        <p data-s="how.combat"></p>
-        <p style="margin-top:4px" data-s="how.items"></p>
-        <h3 data-s="how.comebackH"></h3>
-        <p data-s="how.comeback"></p>
-      </div>
-    </div>
-    <div class="split" style="margin-top:6px"><button class="ghost" id="howBack" data-s="how.back"></button><button id="howPractice" data-s="menu.practice"></button></div>
+    <h1 style="font-size:16px" data-s="how.title"></h1>
+    <div class="seg" id="howTabs"></div>
+    <div class="howPage" id="howPage"></div>
+    <div class="howNav"><button class="ghost" id="howBack" data-s="how.back"></button><button class="ghost" id="howPrev" data-s="how.prev"></button><button class="ghost" id="howNext" data-s="how.next"></button><button id="howPractice" data-s="menu.practice"></button></div>
   </div>
 </div>
 

@@ -313,39 +313,54 @@ const STRINGS = {
 
   // ---- How to play screen ----
   how: {
-    title: 'HOW TO PLAY',
-    goalH: 'GOAL',
-    goal: 'Bank the most points before the timer runs out. Points come from <b>delivering ore</b> to your base, and from <b>stealing</b> them in kills.',
-    controlsH: 'CONTROLS',
-    touch: '<b>Left thumb</b>: drag to fly. <b>Right thumb</b>: drag to aim, <b>push to the edge to fire</b>. <b>Hold BOOST</b> to dash, <b>&#8646;</b> swaps weapons. <b>Tap an asteroid</b> to mine it.',
-    pc1: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly &middot; <b>mouse</b> aims &middot; <b>hold left click</b> to fire',
-    pc2: '<b>Hold</b> <kbd>Space</kbd> to boost &middot; <kbd>Q</kbd> or <b>scroll</b> swap weapons',
-    pc3: '<b>Right-click an asteroid</b> or <kbd>E</kbd> to mine &middot; <kbd>B</kbd> shop at base',
-    pc4: '<kbd>R</kbd> holo decoy &middot; <kbd>H</kbd> warp home &middot; <kbd>T</kbd> emotes &middot; <kbd>Tab</kbd> scores &middot; <kbd>F</kbd> full screen &middot; <kbd>Esc</kbd> close menus',
-    miningH: 'MINING',
-    mining: 'Common ore is near the edge. <b>Rare ore is only in the core</b>, inside the debris ring. Everyone wants it, so expect a fight.',
-    bankH: 'BANKING &amp; SHOP',
-    bank: 'Follow the <b>H</b> arrow home. Cargo turns into points and cash. Spend cash in the <b>SHOP</b> at base. Weapons you buy are yours to keep; equip any two.',
-    combatH: 'COMBAT',
-    combat: 'A kill drops their cargo (yours for 5s) and <b>steals some of their points</b>: the leader (&#9819;) loses the most, last place the least. Killing the leader pays a <b>big bounty</b>.',
-    items: '<b>Missiles</b> lose their lock if you <b>boost</b> or duck behind an asteroid. A <b>Holo Decoy</b> fools enemies and missiles. A <b>Bubble Shield</b> blocks one hit. The <b>Sniper</b> charges while you hold fire: watch for its aiming laser.',
-    comebackH: 'COMEBACKS',
-    comeback: 'Players who are behind earn <b>up to +50%</b> per delivery. The <b>final stretch scores double</b>, and huge rare-ore drops land in the core. In the <b>last 30 seconds</b>, whoever carries the richest cargo is revealed to everyone: bank it for a big bonus, or hunt it down.',
-    back: 'Back',
+    title: 'HOW TO PLAY', back: 'Back', prev: 'Previous', next: 'Next page',
+    // 4 pages. Each box is: ['picture', 'HEADING', 'text on phones', 'text on computers (leave out if the same)'].
+    // Don't change the first word of a box: it picks the picture.
+    pages: [
+      { name: 'Basics', boxes: [
+        ['ship', 'FLY', 'Drag with your <b>left thumb</b>. Hold <b>BOOST</b> to dash.', '<b>WASD</b> to fly. Hold <b>Space</b> to dash.'],
+        ['aim', 'SHOOT', 'Drag your <b>right thumb</b> to aim. Push to the edge to fire.', 'Aim with the <b>mouse</b>, hold left click to fire.'],
+        ['ore', 'MINE', '<b>Tap a rock.</b> The best ore is in the middle.', '<b>Right-click a rock</b> or press <b>E</b>. The best ore is in the middle.'],
+        ['home', 'BANK IT', 'Fly home (the <b>H</b> arrow) to turn ore into points and cash. Most points wins.'],
+      ] },
+      { name: 'Fighting', boxes: [
+        ['skull', 'KILLS', 'A kill drops their cargo and <b>steals some of their points</b>.'],
+        ['crown', 'BOUNTY', 'The leader has a price on their head. Take them down.'],
+        ['bolt', 'DODGE', '<b>Boost</b> or hide behind a rock to shake missiles.'],
+        ['swap', 'WEAPONS', 'You hold two. Tap <b>swap</b> to change.', 'You hold two. <b>Q</b> or scroll to swap.'],
+      ] },
+      { name: 'Shop', boxes: [
+        ['cash', 'SHOP', 'Open it at your base. Buy ship upgrades and 12 weapons.', 'Press <b>B</b> at your base. Ship upgrades and 12 weapons.'],
+        ['bubble', 'BUBBLE · DECOY', 'A bubble blocks one hit. A decoy is a fake you.', 'A bubble blocks one hit. <b>R</b> drops a fake you.'],
+        ['warp', 'WARP HOME', 'Hold still 2 s and you jump to base with your cargo.', 'Press <b>H</b>, hold still 2 s, jump to base with your cargo.'],
+        ['shield', 'INSURANCE', 'Die with cargo and you still get paid for half of it.'],
+      ] },
+      { name: 'Events', boxes: [
+        ['star', 'EVENTS', 'Gold marks on the map: supply drops, meteors, a Mothership. Go there for loot.'],
+        ['bomb', 'DANGER', 'Cracked glowing rocks explode. Robbing an empty base steals points.'],
+        ['double', 'FINALE', 'The last stretch <b>scores double</b>.'],
+        ['gun', 'GUN GAME', 'No shop, no ore. Every kill gives you the next weapon.'],
+      ] },
+    ],
   },
 
-  // ---- First-time tutorial (3 short steps) ----
+  // ---- First match: learn by doing. One thing at a time, it moves on when you do it ----
   tutorial: {
-    step: 'HOW TO PLAY · {n}/{total}', skip: 'Skip', next: 'Next', done: 'Got it',
+    step: 'FIRST FLIGHT · {n}/{total}', skip: 'Skip', next: 'Next', good: 'Nice!',
+    shopHint: 'This is your shop. Buy something, or press Close.', ready: 'You are ready. Good hunting!',
     touch: [
-      'Fly: put your <b>left thumb</b> anywhere on the left side of the screen and drag.',
-      'Shoot: put your <b>right thumb</b> on the right side and drag to aim. <b>Push all the way to the edge to fire</b>: the circle turns red.',
-      'Mine: <b>tap an asteroid</b> to lock your mining laser on. When cargo is full, follow the <b>H</b> arrow home to bank it and open the <b>SHOP</b>.',
+      '<b>FLY:</b> drag with your <b>left thumb</b>.',
+      '<b>SHOOT:</b> drag your <b>right thumb</b> all the way to the edge.',
+      '<b>MINE:</b> fly near a rock and <b>tap it</b>.',
+      '<b>BANK:</b> follow the <b>H</b> arrow home.',
+      '<b>SHOP:</b> at your base, tap <b>SHOP</b>.',
     ],
     pc: [
-      'Fly with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> (or the arrow keys). Hold <kbd>Space</kbd> to boost.',
-      'Aim with the <b>mouse</b> and <b>hold left click to fire</b>. Press <kbd>Q</kbd> or <b>scroll</b> to swap weapons.',
-      '<b>Right-click an asteroid</b> (or press <kbd>E</kbd> near one) to mine. When cargo is full, follow the <b>H</b> arrow home, then press <kbd>B</kbd> for the shop. <kbd>Tab</kbd> shows scores.',
+      '<b>FLY:</b> use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>.',
+      '<b>SHOOT:</b> aim with the mouse and <b>hold left click</b>.',
+      '<b>MINE:</b> <b>right-click a rock</b> (or press <kbd>E</kbd> near one).',
+      '<b>BANK:</b> follow the <b>H</b> arrow home.',
+      '<b>SHOP:</b> at your base, press <kbd>B</kbd>.',
     ],
   },
 

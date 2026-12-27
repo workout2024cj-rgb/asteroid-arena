@@ -124,7 +124,7 @@ function showEnd() {
   r.standings.forEach((s, i) => {
     const row = el('div', 'lbRow' + (s[0] === myId ? ' me' : ''));
     const dot = el('span', 'dot'); dot.style.background = s[2];
-    row.append(el('span', 'rk', String(i + 1)), dot, el('span', '', s[1] + (s[7] ? ' ' + STRINGS.end.bot : '')),
+    row.append(el('span', 'rk', String(i + 1)), dot, el('span', 'who', s[1] + (s[7] ? ' ' + STRINGS.end.bot : '')),
       el('span', 'sc', mode === 'gun' ? say(STRINGS.end.step, { n: s[4] }) : s[4].toLocaleString()), el('span', 'kd', `${s[5]}/${s[6]}`));
     if (i < 3) row.classList.add('p' + (i + 1));
     if (i === 0) { const c = el('span', 'crown'); c.innerHTML = iconSVG('crown', 2); row.insertBefore(c, row.children[3]); }
@@ -172,10 +172,12 @@ $('fsBtn').onclick = () => { if (canFullscreen()) goFullscreen(); else $('instal
 $('installOk').onclick = () => $('installHelp').classList.add('hidden');
 
 // ---------- First-time tutorial ----------
-const tutList = () => STRINGS.tutorial[inputMode === 'pc' ? 'pc' : 'touch'];
+const tutList = () => STRINGS.tutorial[inputMode === 'pc' ? 'pc' : 'touch'].slice(0, mode === 'gun' ? 2 : 5); // Gun Game: just fly and shoot
 let tutStep = -1;
+let tutFrom = null, tutDoneAt = 0, tutShop = false; // what things looked like when this step began
 function showTut(i) {
-  tutStep = i;
+  tutStep = i; tutFrom = null; tutDoneAt = 0; tutShop = false;
+  $('shopHint').classList.add('hidden');
   const TUT = tutList();
   if (i < 0 || i >= TUT.length) {
     $('tut').classList.add('hidden'); tutStep = -1;
@@ -184,8 +186,32 @@ function showTut(i) {
   }
   $('tutStep').textContent = say(STRINGS.tutorial.step, { n: i + 1, total: TUT.length });
   $('tutText').innerHTML = say(TUT[i]);
-  $('tutNext').textContent = i === TUT.length - 1 ? STRINGS.tutorial.done : STRINGS.tutorial.next;
+  $('tutNext').textContent = STRINGS.tutorial.next;
+  $('tutNext').classList.add('hidden');
   $('tut').classList.remove('hidden');
+}
+function finishTut() {
+  const all = tutStep >= 4 || mode === 'gun';
+  showTut(-1);
+  if (all) toast(STRINGS.tutorial.ready);
+}
+// Each step moves on by itself once you have done the thing
+function tutTick(shopOpen) {
+  if (tutStep < 0 || !info.al || !renderMe) return;
+  const now = performance.now(), f = tutFrom || (tutFrom = { t: now, x: renderMe.x, y: renderMe.y, far: 0, fired: firedTicks, cu: info.cu, sc: info.sc });
+  if (tutStep === 4) { // the shop: the hint moves inside it, and closing it ends the lesson
+    if (shopOpen) tutShop = true;
+    $('tut').classList.toggle('hidden', shopOpen);
+    $('shopHint').classList.toggle('hidden', !shopOpen);
+    if (tutShop && !shopOpen) finishTut();
+    return;
+  }
+  if (tutDoneAt) { if (now - tutDoneAt > 900) { if (tutStep + 1 >= tutList().length) finishTut(); else showTut(tutStep + 1); } return; }
+  f.far += Math.min(60, Math.hypot(renderMe.x - f.x, renderMe.y - f.y)); f.x = renderMe.x; f.y = renderMe.y;
+  if (tutStep === 3 && info.cu < 0.5 && info.sc <= f.sc) return showTut(2); // lost the cargo on the way: mine again
+  const done = [f.far > 200, firedTicks - f.fired > 12, info.cu - f.cu >= 8 || info.cu >= info.cap - 0.5, info.cu < 0.5 && info.sc > f.sc][tutStep];
+  if (done) { tutDoneAt = now; $('tutText').textContent = STRINGS.tutorial.good; }
+  else if (now - f.t > 25000) $('tutNext').classList.remove('hidden'); // stuck? let them move on
 }
 $('tutNext').onclick = () => showTut(tutStep + 1);
 $('tutSkip').onclick = () => showTut(-1);
@@ -201,7 +227,45 @@ $('createBtn').onclick = () => { goFullscreen(); sendMsg({ t: 'create', name: ge
 function startPractice() { forceTut = true; goFullscreen(); sendMsg({ t: 'create', name: getName(), practice: true, sk: myLooks() }); }
 $('practiceBtn').onclick = startPractice;
 $('howPractice').onclick = () => { $('howto').classList.add('hidden'); startPractice(); };
-$('menuHowBtn').onclick = () => { $('menu').classList.add('hidden'); $('howto').classList.remove('hidden'); };
+$('menuHowBtn').onclick = () => { $('menu').classList.add('hidden'); $('howto').classList.remove('hidden'); renderHow(0); };
+// ---------- How to Play: 4 short pages of picture boxes ----------
+const HOW_BITS = {
+  aim: ['...#...', '.#####.', '.#.#.#.', '###.###', '.#.#.#.', '.#####.', '...#...'],
+  ore: ['..###..', '.#####.', '##.####', '####.##', '#.#####', '.#####.', '..###..'],
+  skull: ['.#####.', '#######', '#..#..#', '#######', '.##.##.', '.#####.', '.#.#.#.'],
+  swap: ['..#....', '.######', '..#....', '.......', '....#..', '######.', '....#..'],
+  cash: ['...#...', '.#####.', '##.#...', '.#####.', '...#.##', '.#####.', '...#...'],
+  warp: ['..###..', '.#...#.', '#..#..#', '#.###.#', '#..#..#', '.#...#.', '..###..'],
+  star: ['...#...', '...#...', '#######', '.#####.', '..###..', '.##.##.', '##...##'],
+  bomb: ['.....#.', '....#..', '..###..', '.#####.', '.#####.', '.#####.', '..###..'],
+  double: ['.......', '##..##.', '.##..##', '..##..#', '.##..##', '##..##.', '.......'],
+  crown: ['.......', '#..#..#', '##.#.##', '#######', '#######', '.......', '#######'],
+  shield: ['#######', '#.....#', '#.###.#', '#.###.#', '.#.#.#.', '..#.#..', '...#...'],
+};
+let howAt = 0;
+function howPicture(key) {
+  if (key === 'ship') {
+    const c = document.createElement('canvas'); c.width = 19; c.height = 17; c.className = 'howShip';
+    c.getContext('2d').drawImage(shipSprite('#4fc3ff', 0), 0, 0); return c;
+  }
+  const bits = HOW_BITS[key] || { home: STATUS_BITS.home, bolt: STATUS_BITS.bolt, gun: STATUS_BITS.gun, bubble: BUBBLE_BITS }[key] || HOW_BITS.star;
+  const s = el('span'); s.innerHTML = bitsSVG(bits, 4); return s;
+}
+function renderHow(i) {
+  const pages = STRINGS.how.pages;
+  howAt = Math.max(0, Math.min(pages.length - 1, i));
+  const tabs = $('howTabs'); tabs.innerHTML = '';
+  pages.forEach((pg, k) => { const b = el('button', k === howAt ? 'on' : '', pg.name); b.onclick = () => renderHow(k); tabs.append(b); });
+  const box = $('howPage'); box.innerHTML = '';
+  for (const [key, head, touch, pc] of pages[howAt].boxes) {
+    const tile = el('div', 'howBox'), words = el('div'), p = el('p');
+    p.innerHTML = inputMode === 'pc' && pc ? pc : touch; // our own strings only
+    words.append(el('h3', '', head), p); tile.append(howPicture(key), words); box.append(tile);
+  }
+  $('howPrev').disabled = howAt === 0; $('howNext').disabled = howAt === pages.length - 1;
+}
+$('howPrev').onclick = () => renderHow(howAt - 1);
+$('howNext').onclick = () => renderHow(howAt + 1);
 $('howBack').onclick = () => { $('howto').classList.add('hidden'); $('menu').classList.remove('hidden'); };
 $('joinBtn').onclick = () => {
   const code = $('codeInput').value.replace(/\D/g, '');
@@ -389,8 +453,9 @@ function updatePanels() {
   }
   // shop
   if (!info.dk) { shopDismissed = false; shopForced = false; }
-  const showShop = Date.now() > shopHoldUntil && mode !== 'gun' && info.al && info.dk && !shopDismissed && tutStep < 0 && (shopForced || info.c >= 150);
+  const showShop = Date.now() > shopHoldUntil && mode !== 'gun' && info.al && info.dk && !shopDismissed && (tutStep < 0 || tutStep === 4) && (shopForced || info.c >= 150 || tutStep === 4);
   $('shop').classList.toggle('hidden', !showShop);
+  tutTick(showShop);
   $('shopBtn').classList.toggle('hidden', !(mode !== 'gun' && info.al && info.dk && !showShop));
   const warping = info.wt > 0, showWarp = info.al && info.wh && (warping || !info.dk) && !showShop;
   $('warpBtn').classList.toggle('hidden', !showWarp);
@@ -513,7 +578,7 @@ function renderBoard() {
   global.lb.slice().sort((a, b) => b[1] - a[1]).forEach((r, i) => {
     const row = el('div', 'lbRow' + (r[0] === myId ? ' me' : ''));
     const dot = el('span', 'dot'); dot.style.background = pcolor(r[0]);
-    row.append(el('span', 'rk', String(i + 1)), dot, el('span', '', pname(r[0])), el('span', 'sc', r[1].toLocaleString()), el('span', 'kd', `${r[2]}/${r[3]}`));
+    row.append(el('span', 'rk', String(i + 1)), dot, el('span', 'who', pname(r[0])), el('span', 'sc', r[1].toLocaleString()), el('span', 'kd', `${r[2]}/${r[3]}`));
     rows.append(row);
   });
 }

@@ -186,11 +186,6 @@
   #banner .b1 { font-size: 26px; font-weight: 900; letter-spacing: .12em; color: #ff5d5d; text-shadow: 0 0 16px rgba(255,80,80,.8), 0 2px 0 #000; }
   #banner .b2 { font-size: 14px; font-weight: 700; color: var(--text); text-shadow: 0 1px 3px #000; margin-top: 2px; }
   #howto .card { width: min(680px, 100%); }
-  .howGrid { display: grid; grid-template-columns: 1fr; gap: 4px 18px; margin-top: 8px; }
-  @media (min-width: 600px) { .howGrid { grid-template-columns: 1fr 1fr; } }
-  .howGrid h3 { font-size: 12px; letter-spacing: .14em; color: var(--accent); margin-top: 8px; }
-  .howGrid p { font-size: 13px; line-height: 1.4; color: var(--text); }
-  .howGrid b { color: var(--gold); }
   body.pc.playing canvas { cursor: none; }
   .key { display: inline-block; font-size: 9px; font-weight: 800; letter-spacing: .06em; opacity: .75; margin-top: 2px; }
   kbd { display: inline-block; min-width: 18px; padding: 1px 5px; border: 1px solid rgba(255,255,255,.35); border-bottom-width: 2px;
@@ -228,7 +223,7 @@
   }
   #menu h1 { font-size: clamp(30px, 9vw, 44px); margin: 4px 0 8px; }
   .sub { font-family: var(--bodyfont); color: var(--dim); font-size: 13px; letter-spacing: .06em; }
-  .or, .label, .tag, #tut .step, .howGrid h3 { font-family: var(--pixfont); letter-spacing: .08em; }
+  .or, .label, .tag, #tut .step { font-family: var(--pixfont); letter-spacing: .08em; }
   .code { font-family: var(--pixfont); color: var(--accent); text-shadow: 3px 3px 0 var(--purple-dk); }
   input {
     font-family: var(--bodyfont); background: var(--bg); color: var(--accent-hi); border: 3px solid var(--line); clip-path: var(--notch);
@@ -282,8 +277,7 @@
   #volPanel label { font-family: var(--pixfont); color: var(--accent); }
   #volPanel input { accent-color: var(--accent); clip-path: none; border: 0; background: transparent; }
   kbd { font: 700 11px var(--pixfont); border: 2px solid var(--line-hi); border-bottom-width: 4px; background: var(--panel2); color: var(--accent); }
-  .lbRow.me, .award b, .howGrid b, .iosTip b { color: var(--gold); }
-  .howGrid h3 { color: var(--accent); }
+  .lbRow.me, .award b, .iosTip b { color: var(--gold); }
   #rotate { font-family: var(--pixfont); }
   .pxi { display: inline-block; vertical-align: middle; }
   #muteBtn, #lbBtn, #fsBtn { display: flex; align-items: center; justify-content: center; }
@@ -303,7 +297,6 @@
   body.playing #muteBtn, body.playing #volPanel { z-index: 9; }
 
   .code { line-height: 1.35; margin: 4px 0 2px; }
-  #howto .split { position: sticky; bottom: -16px; background: var(--panel); padding-bottom: 6px; }
 
   /* ---- Phones held sideways (short screens): everything important fits without scrolling ---- */
   @media (orientation: landscape) and (max-height: 500px) {
@@ -333,7 +326,7 @@
     #shop .item .nm { font-size: 11px; }
     #shop .item .ds { font-size: 14px; line-height: 1.05; }
     #shop .item button { padding: 8px 4px 11px; font-size: 13px; }
-    #tut { top: 46px; width: min(540px, calc(100vw - var(--sal) - var(--sar) - 140px)); padding: 8px 12px;
+    #tut { top: 54px; width: min(540px, calc(100vw - var(--sal) - var(--sar) - 140px)); padding: 8px 12px;
       display: grid; grid-template-columns: 1fr 108px; column-gap: 10px; align-items: center; }
     #tut .step { grid-column: 1; font-size: 9px; }
     #tut .txt { grid-column: 1; grid-row: 2; font-size: 16px; line-height: 1.1; margin: 2px 0 0; }
@@ -423,7 +416,7 @@
   @media (orientation: landscape) and (max-height: 500px) {
     #menuCareer { margin-top: 6px; padding: 4px 8px 5px; }
     #menu .iosTip { font-size: 13px; line-height: 1.2; }
-    #end .endGrid { grid-template-columns: 1fr 1.15fr; gap: 12px; }
+    #end .endGrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 12px; }
     #endTitle { font-size: 18px; }
     #end .lbRow { padding: 3px 4px; }
     #end .award { font-size: 14px; padding: 1px 0; }
@@ -478,3 +471,30 @@
   /* three modes do not fit side by side in the narrow lobby column: Gun Game gets its own row */
   #lobby .seg:has(#modeGun) { display: grid; grid-template-columns: 1fr 1fr; }
   #lobby #modeGun { grid-column: 1 / -1; }
+
+  /* How to Play: tabs, four picture boxes, big buttons. Fits a 375 px tall phone without scrolling */
+  #howto .card { width: min(760px, 100%); }
+  #howTabs button { font-size: 11px; min-height: 36px; }
+  .howPage { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: 8px; }
+  @media (min-width: 600px) { .howPage { grid-template-columns: 1fr 1fr; } }
+  .howBox { display: flex; gap: 10px; align-items: center; background: var(--bg); border: 3px solid var(--line); padding: 8px 10px; min-height: 76px; color: var(--accent); }
+  .howBox > span, .howBox > canvas { flex: none; width: 34px; display: flex; justify-content: center; }
+  .howBox canvas.howShip { position: static; width: 38px; height: 34px; image-rendering: pixelated; }
+  .howBox h3 { font-family: var(--pixfont); font-size: 11px; letter-spacing: .08em; color: var(--accent); margin: 0; }
+  .howBox p { font-size: 16px; line-height: 1.15; color: var(--text); margin: 3px 0 0; }
+  .howBox b { color: var(--gold); }
+  .howNav { display: grid; grid-template-columns: 1fr 1fr 1fr 2fr; gap: 6px; margin-top: 8px; }
+  .howNav button { margin: 0; font-size: 11px; min-height: 40px; padding: 8px 4px 11px; }
+  .howNav button:disabled { opacity: .35; }
+  #shopHint { font-size: 16px; color: var(--gold); text-align: center; margin: 4px 0; }
+  /* long names never push anything off screen */
+  .lbRow .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .endGrid > * { min-width: 0; }
+  #lobby #lenSeg button { flex: 1 1 0; min-width: 0; padding-left: 0; padding-right: 0; letter-spacing: 0; }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #board { max-height: calc(100% - 12px); padding: 8px 12px; }
+    #board .lbRow { padding: 1px 0; font-size: 12px; }
+    #board #boardRows { margin-top: 2px !important; }
+    #board .split button { margin-top: 4px; padding: 6px 4px 9px; min-height: 36px; }
+  }
+  @media (min-height: 501px) { #lobby #lenSeg button { font-size: 11px; } }
