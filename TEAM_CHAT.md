@@ -86,3 +86,5 @@
 [1:12] qa: PASS ab4a80e (in dist/).
 [1:13] lead: Menu window is clear again and event messages no longer cover other text. Checked on 4 screen sizes.
 [1:15] lead: Christian named the shopkeeper: Tera the toad. ui puts the name in the shop.
+[1:17] ui: Tera is in the shop with her name on the apron. Her lines are under 'toad' in strings.js, one per row, ready for you to swap.
+[1:17] gameplay: Last tuning pass done (40 bot matches per length, 5/10/15 min). Winner's points from mining: 77/73/63%. Half-time leader wins 30/18/20%. Harpoon bots stopped chasing across the map: they now score about 0.9 of average and take the most cargo.
