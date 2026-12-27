@@ -147,7 +147,7 @@ function drawBases() {
     ctx.fillStyle = color; circle(sx, sy, 6 * scale); ctx.fill();
     ctx.font = '400 11px "Jersey 10", monospace'; ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(232,238,252,0.7)';
-    ctx.fillText(mine ? STRINGS.world.home : name.toUpperCase(), sx, sy + rr + 14);
+    if (mode !== 'gun') ctx.fillText(mine ? STRINGS.world.home : name.toUpperCase(), sx, sy + rr + 14);
   }
 }
 function drawAsteroids(myMine) {
@@ -354,7 +354,7 @@ function drawShip(s, isMe) {
     const isLeader = pid === leaderId(), bty = global && global.bty;
     const revenge = info && info.rv === pid && pid !== myId;
     const WS = STRINGS.world;
-    const label = myDecoy ? WS.decoyTag : (p ? p.name : '?') + (isLeader && bty && pid !== myId ? ` $${bty}` : '') + (s.flags & 64 ? ' ' + WS.reconnectingTag : '');
+    const label = myDecoy ? WS.decoyTag : (p ? p.name : '?') + (isLeader && bty && pid !== myId && mode !== 'gun' ? ` $${bty}` : '') + (s.flags & 64 ? ' ' + WS.reconnectingTag : '');
     const half = ctx.measureText(label).width / 2 + 3;
     for (let n = 0; n < 6; n++) {
       const hitBox = tags.find(t => Math.abs(t.x - sx) < t.w + half && Math.abs(t.y - ty) < 19);

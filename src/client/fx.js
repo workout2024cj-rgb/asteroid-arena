@@ -881,8 +881,8 @@ function onFx(f) {
       const K = STRINGS.kill;
       const multiTxt = multi > 1 ? K.multi[Math.min(multi, 5) - 2] : '';
       const streakTxt = streak >= 3 ? say(streak >= 8 ? K.streak8 : streak >= 5 ? K.streak5 : K.streak3, { n: streak }) : '';
-      banner(multiTxt || streakTxt, leader ? K.leaderDown : K.eliminated,
-        say(K.cash, { name: pname(vid), cash }) + (stolen ? say(K.stolen, { n: stolen.toLocaleString() }) : ''));
+      banner(multiTxt || streakTxt, leader && mode !== 'gun' ? K.leaderDown : K.eliminated,
+        mode === 'gun' ? pname(vid) : say(K.cash, { name: pname(vid), cash }) + (stolen ? say(K.stolen, { n: stolen.toLocaleString() }) : ''));
       addShake(6); hitStop = 0.09; punch = 1;
       const last = snaps[snaps.length - 1], v = last && last.ships.get(vid);
       if (v) killMarks.push({ x: v[1], y: v[2], life: 0.9 });
