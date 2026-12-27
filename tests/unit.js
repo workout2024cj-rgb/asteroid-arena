@@ -321,6 +321,20 @@ test('streaks show on fire / wanted, ending a wanted streak pays; contracts reac
   a.respawnAt = 0; calm(S, l); tick(S, l, 500); assert(Array.isArray(ws[0].me.ct) && ws[0].me.ct.length >= 4, 'no contract after 25 s: ' + JSON.stringify(ws[0].me.ct));
 });
 
+test('the prices and weapon order the phone shows are the ones the server charges', () => {
+  const S = loadServer(FILE, { seed: 1, names: ['BUBBLE', 'DECOY', 'UPGRADE_COST'] }), html = require('fs').readFileSync(path.join(path.dirname(FILE), 'index.html'), 'utf8');
+  const arr = name => new Function('return ' + new RegExp(`const ${name} = (\\[[\\s\\S]*?\\n?\\]);`).exec(html)[1])();
+  const ws = arr('WEAPONS').filter(Array.isArray);
+  const list = /const WEAPONS = \[([\s\S]*?)\n\];/.exec(html); assert(list, 'client weapon list not found');
+  assert(ws.map(w => w[0]).join() === S.WEAPON_IDS.join(), `client order ${ws.map(w => w[0])} / server ${S.WEAPON_IDS}`);
+  for (const [id, , , price] of ws) assert(price === S.WEAPONS[id].price, `${id}: shown $${price}, charged $${S.WEAPONS[id].price}`);
+  assert(arr('UPGRADE_COST').join() === S.UPGRADE_COST.join(), 'upgrade prices differ');
+  for (const [key, cfg] of [['bubble', S.BUBBLE], ['decoy', S.DECOY]]) {
+    const m = new RegExp(`item\\(STRINGS\\.shop\\.${key},[^\\n]*?, (\\d+), (\\{[^}]*\\})\\)`).exec(html);
+    assert(m, key + ' shop button not found'); assert(+m[1] === cfg.price, `${key}: shown $${m[1]}, charged $${cfg.price}`);
+  }
+});
+
 let fails = 0, skips = 0; const t0 = Date.now();
 for (const [name, fn] of T) {
   if (ONLY && !name.includes(ONLY)) continue;
