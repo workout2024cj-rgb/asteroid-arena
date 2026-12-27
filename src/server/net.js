@@ -134,7 +134,7 @@ function cleanName(n) {
   n = str(n).replace(/[^\p{L}\p{N} _\-.]/gu, '').trim().slice(0, 12);
   return n || 'Pilot';
 }
-function clampIn(v) { v = Number(v); return Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0; }
+function clampIn(v) { v = Number(str(v)); return Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0; }
 function newCode() {
   for (let i = 0; i < 50; i++) {
     const c = String(100000 + Math.floor(Math.random() * 900000));
@@ -254,12 +254,12 @@ function handle(ws, m) {
       break;
     case 'addbot':
       if (!isHost || l.state !== 'lobby' || l.players.size >= MAX_SHIPS) return;
-      addBot(l, Math.max(0, Math.min(2, Number(m.d) | 0)));
+      addBot(l, Math.max(0, Math.min(2, Number(str(m.d)) | 0)));
       broadcastLobby(l);
       break;
     case 'kick': {
       if (!isHost || l.state !== 'lobby') return;
-      const q = l.players.get(Number(m.id));
+      const q = l.players.get(Number(str(m.id)));
       if (q && q.bot) removePlayer(l, q);
       break;
     }
@@ -283,7 +283,7 @@ function handle(ws, m) {
       break;
     case 'i': {
       if (!l || l.state !== 'playing') return;
-      const q = Math.floor(Number(m.q));
+      const q = Math.floor(Number(str(m.q)));
       if (!Number.isFinite(q) || q <= p.lastSeq) return;
       p.queue.push({ seq: q, mx: clampIn(m.mx), my: clampIn(m.my), ax: clampIn(m.ax), ay: clampIn(m.ay), b: m.b ? 1 : 0 });
       if (p.queue.length > 10) p.queue.shift();
@@ -291,7 +291,7 @@ function handle(ws, m) {
     }
     case 'm': { // lock or unlock mining laser
       if (!l || l.state !== 'playing' || !p.alive) return;
-      const id = Number(m.id) | 0;
+      const id = Number(str(m.id)) | 0;
       if (!id) { p.mineTarget = 0; return; }
       const a = l.world.asteroids.get(id);
       if (a && !a.dead && dist(p, a) < p.mineRange + astRadius(a) + 60) p.mineTarget = id;
