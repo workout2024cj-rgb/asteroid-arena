@@ -143,7 +143,8 @@ function onSnapshot(m) {
     if (info.al && !prevInfo.al) {
       SND.play('respawn');
       if (info.ud) toast(say(STRINGS.toast.underdog, { n: info.ud === 2 ? 35 : 20 }));
-      if (info.rv && players.get(info.rv)) setTimeout(() => toast(say(STRINGS.toast.revengeHunt, { name: players.get(info.rv).name })), info.ud ? 2600 : 0);
+      const hunted = info.rv && players.get(info.rv); // the name now: they may have left by the time the toast shows
+      if (hunted) { const name = hunted.name; setTimeout(() => toast(say(STRINGS.toast.revengeHunt, { name })), info.ud ? 2600 : 0); }
     }
     if (info.lk && info.lk !== prevInfo.lk) SND.play('lock');
     if (info.bt > 0 && !(prevInfo.bt > 0)) SND.play('boost');
