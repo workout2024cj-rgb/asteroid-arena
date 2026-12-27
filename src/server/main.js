@@ -13,7 +13,10 @@ function tickMatch(l) {
     if (p.bot) { const inp = botThink(l, p); step(p, inp, DT, walls, rocks); p.lastInput = inp; }
     else {
       let n = 0;
-      while (p.queue.length && n < 3) {
+      // one input per tick on average (bursts after a network hiccup are fine), so nobody can fly faster by sending more
+      p.budget = Math.min(8, (p.budget === undefined ? 3 : p.budget) + 1.05);
+      while (p.queue.length && n < 3 && p.budget >= 1) {
+        p.budget--;
         const inp = p.queue.shift();
         step(p, inp, DT, walls, rocks);
         p.lastSeq = inp.seq; p.lastInput = inp; p.lastInputAt = l.t; n++;

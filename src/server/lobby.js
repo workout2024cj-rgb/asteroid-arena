@@ -84,6 +84,7 @@ function removePlayer(l, p) {
   if (humans(l).length === 0) {
     l.players.clear();
     l.state = 'lobby';
+    l.world = null; l.proj = []; l.loot = []; l.events = []; l.decoys = []; l.pickups = []; l.bases = new Map(); l.freighter = null;
     l.emptySince = Date.now();
   } else if (!rematchIfReady(l)) {
     broadcastLobby(l);

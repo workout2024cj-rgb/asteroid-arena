@@ -121,6 +121,7 @@ function serveAudio(req, res, file) {
 }
 const wss = new WebSocketServer({ server, maxPayload: 1024 });
 const lobbies = new Map();
+const MAX_LOBBIES = 150; // far more than 0.1 CPU can play; stops a script from filling the memory
 const REJOIN_MS = 30000; // how long a dropped player's ship waits for them
 const newToken = () => require('crypto').randomBytes(12).toString('hex');
 let nextPlayerId = 1;
@@ -197,6 +198,9 @@ function sendSnapshots(l) {
   for (let i = 0; i < list.length; i++) {
     const p = list[i];
     if (!p.ws) continue;
+    // a phone on a bad connection: stop piling data up for it, and hand it the whole world again once it catches up
+    if (p.ws.bufferedAmount > 40000) { p.lagging = true; continue; }
+    if (p.lagging) { p.lagging = false; sendWorld(l, p); }
     const full = !p.sent, sent = p.sent || (p.sent = { me: {} });
     // my own ship keeps full precision: the phone replays its inputs on top of it
     const own = rows[i].slice();
@@ -250,7 +254,8 @@ function handle(ws, m) {
   switch (m.t) {
     case 'create': {
       if (l) return;
-      const code = newCode();
+      if (lobbies.size >= MAX_LOBBIES) for (const [c, q] of lobbies) if (!q.players.size) lobbies.delete(c);
+      const code = lobbies.size < MAX_LOBBIES ? newCode() : null;
       if (!code) return send(ws, { t: 'error', k: 'serverBusy', msg: 'Server is busy, try again.' });
       const lobby = { code, players: new Map(), hostId: null, state: 'lobby', mode: 'ffa', emptySince: null, bases: new Map(), dur: MATCH_SECONDS, twistPick: 'none', re: new Set() };
       lobbies.set(code, lobby);
