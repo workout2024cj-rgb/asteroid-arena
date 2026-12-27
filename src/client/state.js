@@ -11,18 +11,7 @@ const ORE_COLORS = [
   { fill: '#2a1f46', edge: '#9d6dff', spec: '#d3b4ff' },   // void
 ];
 const ORE_NAMES = ['Iron', 'Copper', 'Ice', 'Gold', 'Plasma', 'Void Crystal'];
-const EVENT_TYPES = ['ore2x', 'shower', 'giant', 'rush', 'freighter', 'blackhole', 'golden', 'derelict', 'meteor'];
-const EVENT_TEXT = {
-  ore2x: ['Double Ore Zone opens in 10s', 'Double Ore Zone is open!'],
-  shower: ['Rare asteroid shower incoming', 'Rare asteroids have landed!'],
-  giant: ['A giant Void Crystal is coming', 'Giant Void Crystal spotted!'],
-  rush: ['', 'Resource Rush! Deliveries pay +50%'],
-  freighter: ['Cargo freighter arriving in 10s', 'Freighter in range: blow it up!'],
-  blackhole: ['Black hole forming in 10s', 'Black hole! Rich plasma on its edge'],
-  golden: ['', 'FINAL 3 MINUTES: deliveries score double!'],
-  derelict: ['A derelict ship is drifting in: 10s', 'Derelict ship! Shoot it open for crates'],
-  meteor: ['Meteor storm incoming in 10s', 'Meteor storm! Dodge the red markers, grab the ore'],
-};
+const EVENT_TYPES = ['ore2x', 'shower', 'giant', 'rush', 'freighter', 'blackhole', 'golden', 'derelict', 'meteor', 'supply', 'boss'];
 const UPGRADES = [
   ['cargo', 'Cargo Hold', '+20% capacity'], ['mining', 'Mining Laser', '+15% speed, +10% range'],
   ['engines', 'Engines', '+8% speed, +12% accel'], ['shields', 'Shields', '+15% shields'],
@@ -40,6 +29,9 @@ const WEAPONS = [
   ['drones', 'Combat Drones', 'Orbit you and auto-shoot', 2000, 'DRONE'],
   ['gravity', 'Gravity Well', 'Sucks ships into grinding debris, then explodes', 2400, 'GRAV'],
   ['chain', 'Chain Lightning', 'Arcs between nearby enemies', 2200, 'ZAP'],
+  ['mines', 'Mine Layer', 'Drop blinking mines behind you', 1500, 'MINE'],
+  ['ricochet', 'Ricochet Disc', 'Bounces off rocks and hits harder', 1900, 'DISC'],
+  ['harpoon', 'Harpoon', 'Hook a ship and siphon its cargo', 2300, 'HOOK'],
 ];
 const W_MISSILES = 3, W_SNIPER = 5, W_DRONES = 6;
 const CORE_R = 420;
@@ -208,7 +200,7 @@ let shake = 0, hurt = 0, prevHp = -1, coreFlare = 99, lostPts = 0;
 let lastKillAt = 0, multi = 0, forceTut = false;
 // phones shake less, and nothing shakes past the cap. hitStop slows the effects for a moment (never input or physics).
 const addShake = a => { shake = Math.max(shake, Math.min(11, a) * (matchMedia('(pointer: coarse)').matches ? 0.65 : 1)); };
-let hitStop = 0, punch = 0, twist = 'none';
+let hitStop = 0, punch = 0;
 const pjSeen = new Set();
 const seenEvents = new Set();
 let botDiff = 1;
