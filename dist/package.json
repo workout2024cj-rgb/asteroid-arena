@@ -1,0 +1,20 @@
+{
+  "name": "asteroid-arena",
+  "version": "0.1.0",
+  "description": "Asteroid Arena - multiplayer space mining for phones",
+  "main": "server.js",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "build": "node scripts/build.js",
+    "sim": "node scripts/sim.js",
+    "load": "node scripts/load.js",
+    "smoke": "node tests/smoke.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

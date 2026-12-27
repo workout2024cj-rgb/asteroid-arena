@@ -5,7 +5,11 @@
   "main": "server.js",
   "private": true,
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "build": "node scripts/build.js",
+    "sim": "node scripts/sim.js",
+    "load": "node scripts/load.js",
+    "smoke": "node tests/smoke.js"
   },
   "engines": {
     "node": ">=18"
