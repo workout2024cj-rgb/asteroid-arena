@@ -71,10 +71,10 @@ function drawIcon(name, x, y, px, color) {
 // Ship sprite (points right): heavy gunship, gunmetal hull with the player's color on the core, stripes and engines.
 // K dark metal, M metal, L light metal, A player color, a dark player color, C cockpit, W glint, E engine glow
 const SHIP_ART = [
-  '...KKK...........',
-  '..KMLMK..........',
-  '.KMMAMMKKKKKKK...',
-  'EKMMAMMLLLLLLLK..',
+  '...AAA...........',
+  '..AAAAA..........',
+  '.KMAAAMKKKKKKK...',
+  'EKMAAAAAAAALLLK..',
   '.KMMMMMKKKKKKK...',
   '..KMMMMLLLK......',
   'EKMMaAAAMLLLLK...',
@@ -82,10 +82,10 @@ const SHIP_ART = [
   'EKMMaAAAMLLLLK...',
   '..KMMMMLLLK......',
   '.KMMMMMKKKKKKK...',
-  'EKMMAMMLLLLLLLK..',
-  '.KMMAMMKKKKKKK...',
-  '..KMLMK..........',
-  '...KKK...........',
+  'EKMAAAAAAAALLLLK.',
+  '.KMAAAMKKKKKKK...',
+  '..AAAAA..........',
+  '...AAA...........',
 ];
 const shipSprites = new Map();
 function mixHex(hex, to, k) {
@@ -98,12 +98,12 @@ function paintPixel(paint, ch, x, y, color) {
   if (ch !== 'K' && ch !== 'M' && ch !== 'L') return null;
   const light = ch === 'L', k = ch === 'K', h = ((x >> 1) * 7 + (y >> 1) * 13 + (x >> 1) * (y >> 1)) % 5;
   if (paint === 1) return !k && x % 4 === 2 ? color : null;
-  if (paint === 2) return !k && y > 7 ? mixHex(color, '#0c0a26', light ? 0.2 : 0.5) : null;
+  if (paint === 2) return !k && y > 7 ? mixHex(color, '#191320', light ? 0.1 : 0.3) : null;
   if (paint === 3) return !k && [6, 7, 10].includes(x + Math.abs(y - 7)) ? '#ffffff' : null;
-  if (paint === 4) return k ? '#1e2a1c' : ['#4d6b3c', '#6f8a4a', '#35492f', '#8c8a5c', '#4d6b3c'][h];
-  if (paint === 5) return k ? '#06343a' : (x * 3 + y * 5) % 7 === 0 ? '#7dffd8' : light ? '#1c6e73' : '#0f474f';
-  if (paint === 6) return k ? '#5a3d00' : (x + y) % 6 === 0 ? '#fff6cf' : light ? '#ffd166' : '#b8861e';
-  if (paint === 7) return k ? '#05020f' : (x * 5 + y * 11) % 17 === 0 ? '#f0e4ff' : light ? '#5a2d9c' : '#2a1650';
+  if (paint === 4) return k ? '#55704a' : ['#86a860', '#a8c474', '#688a50', '#cfc88e', '#86a860'][h];
+  if (paint === 5) return k ? '#2f8086' : (x * 3 + y * 5) % 7 === 0 ? '#d8fff2' : light ? '#58c8c0' : '#3aa0a0';
+  if (paint === 6) return k ? '#a87818' : (x + y) % 6 === 0 ? '#fff6cf' : light ? '#ffe08a' : '#e0a830';
+  if (paint === 7) return k ? '#6440b0' : (x * 5 + y * 11) % 17 === 0 ? '#fff4ff' : light ? '#b88cff' : '#8a58e0';
   return null;
 }
 function shipSprite(color, paint = 0) {
@@ -112,17 +112,19 @@ function shipSprite(color, paint = 0) {
   const h = SHIP_ART.length, w = SHIP_ART[0].length, c = document.createElement('canvas');
   c.width = w + 2; c.height = h + 2;
   const g = c.getContext('2d');
-  const pal = { K: '#3d3b4f', M: '#69677c', L: '#a5a2ad', A: color, a: mixHex(color, '#0c0a26', 0.45), C: '#0c0a26', W: '#c4fdff', E: mixHex(color, '#ffffff', 0.55) };
+  // light hull, brighter on the upper half, so a ship stands out from space; a rim in the player's color
+  const pal = { K: '#85839a', M: '#b9b6c6', L: '#e6e3ea', A: color, a: mixHex(color, '#191320', 0.25), C: mixHex(color, '#ffffff', 0.6), W: '#ffffff', E: mixHex(color, '#ffffff', 0.55) };
   const filled = (x, y) => y >= 0 && y < h && x >= 0 && x < w && SHIP_ART[y][x] !== '.';
-  g.fillStyle = '#191320'; // outline: any empty pixel touching the ship
+  const rim = color, rimLow = mixHex(color, '#191320', 0.28); // outline: any empty pixel touching the ship
   for (let y = -1; y <= h; y++) for (let x = -1; x <= w; x++) {
     if (filled(x, y)) continue;
-    if (filled(x + 1, y) || filled(x - 1, y) || filled(x, y + 1) || filled(x, y - 1)) g.fillRect(x + 1, y + 1, 1, 1);
+    if (filled(x + 1, y) || filled(x - 1, y) || filled(x, y + 1) || filled(x, y - 1)) { g.fillStyle = y < 7 ? rim : rimLow; g.fillRect(x + 1, y + 1, 1, 1); }
   }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const ch = SHIP_ART[y][x];
     if (ch === '.') continue;
     g.fillStyle = (paint && paintPixel(paint, ch, x, y, color)) || pal[ch]; g.fillRect(x + 1, y + 1, 1, 1);
+    if (y > 7 && 'KML'.includes(ch)) { g.fillStyle = 'rgba(25,19,32,0.24)'; g.fillRect(x + 1, y + 1, 1, 1); } // shadow side
   }
   shipSprites.set(key, c);
   return c;

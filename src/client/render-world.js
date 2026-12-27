@@ -3,15 +3,15 @@
 const STAR_COLORS = ['#f5e6c4', '#c9ad84', '#8a6a7c', '#a5a2ad'];
 const starLayers = [0.12, 0.3, 0.55].map((f, li) => ({
   f, li,
-  stars: Array.from({ length: li === 2 ? 40 : 70 }, () => ({
+  stars: Array.from({ length: li === 2 ? 50 : 130 }, () => ({
     x: Math.random() * 1024, y: Math.random() * 1024, a: 0.35 + Math.random() * 0.6,
     c: STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)], plus: li === 2 && Math.random() < 0.35,
     big: li === 2 && Math.random() < 0.3, tw: Math.random() * 6.28,
   })),
 }));
 const bgNebulae = [
-  { x: -900, y: -600, r: 950, c: '#43314d' }, { x: 1100, y: 700, r: 1050, c: '#2a2e48' },
-  { x: 250, y: 1350, r: 750, c: '#4a2c42' }, { x: -1300, y: 900, r: 700, c: '#24383f' },
+  { x: -900, y: -600, r: 950, c: '#5a3f62' }, { x: 1100, y: 700, r: 1050, c: '#3a4264' },
+  { x: 250, y: 1350, r: 750, c: '#66395a' }, { x: -1300, y: 900, r: 700, c: '#31505a' },
 ];
 // a flat cloud in three lumpy steps with hard edges (no smooth gradient), drawn once per color
 function dustSprite(color) {
@@ -41,7 +41,7 @@ const SY = y => (y - cam.y) * scale + H / 2;
 const onScreen = (x, y, r) => { const sx = SX(x), sy = SY(y), rr = r * scale; return sx + rr > 0 && sy + rr > 0 && sx - rr < W && sy - rr < H; };
 
 function drawBackground() {
-  ctx.fillStyle = '#191320';
+  ctx.fillStyle = '#2a2036';
   ctx.fillRect(0, 0, W, H);
   for (const n of bgNebulae) if (onScreen(n.x, n.y, n.r)) drawDust(SX(n.x), SY(n.y), n.r * scale, n.c, 0.55);
   const T = 1024, P = PIX; // P = one game pixel
