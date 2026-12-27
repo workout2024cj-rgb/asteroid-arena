@@ -58,6 +58,7 @@ function frame(now) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   scale = Math.min(W, H) / 600;
 
+  if (phase !== 'playing' && (emotes.size || tethers.size || killMarks.length)) resetFx();
   if (phase === 'playing') {
     acc += dt;
     while (acc >= DT) { fixedTick(); acc -= DT; }
@@ -109,11 +110,14 @@ function frame(now) {
     drawPickups();
     drawMeteors();
     drawBeams(all);
-    drawProjectiles(ip);
+    drawBossTells();
+    drawProjectiles(ip, all);
     drawFreighter(ip);
     for (const s of others) drawShip(s, false);
     if (renderMe) drawShip(renderMe, true);
     drawDrones(all);
+    drawTethers(all);
+    drawTraps();
     drawEmotes();
     drawShots(fxDt);
     drawParticles();
@@ -125,6 +129,7 @@ function frame(now) {
     drawHitFeedback(dt);
     cam.x -= shX; cam.y -= shY;
     drawScreenEffects(dt);
+    drawHeistAlarm(dt);
     const aimedBy = renderMe && sniperOn(list, renderMe);
     if (aimedBy) drawAimedWarning(aimedBy, renderMe);
     if (activeType('golden')) vignette('#ffd166', 0.45, 0.75, 0.16);

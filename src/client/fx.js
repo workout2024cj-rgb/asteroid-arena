@@ -529,7 +529,165 @@ function drawKillMarks(dt) {
   }
 }
 
+// ---------- Mines, ricochet disc, harpoon ----------
+const pjBorn = new Map(), discs = new Map(), tethers = new Map();
+let mineTrips = [], heistT = 0;
+function born(id) {
+  let t = pjBorn.get(id);
+  if (t === undefined) { pjBorn.set(id, t = time); if (pjBorn.size > 200) pjBorn.delete(pjBorn.keys().next().value); }
+  return t;
+}
+const friendly = owner => owner === myId || (mode === 'team' && players.get(owner) && players.get(myId) && players.get(owner).ti === players.get(myId).ti);
+// A mine: dim while arming (1 s), then a blinking light. Enemy mines show their danger circle.
+function drawMine(id, x, y, owner, color) {
+  const sx = SX(x), sy = SY(y), armed = time - born(id) >= 1, mine = friendly(owner), z = 9 * scale + 3;
+  const blink = armed && (time * 2.4 + id * 0.37) % 1 < 0.3;
+  if (armed && !mine) {
+    ctx.fillStyle = 'rgba(255,59,92,0.07)'; circle(sx, sy, 110 * scale); ctx.fill();
+    ctx.strokeStyle = blink ? 'rgba(255,59,92,0.95)' : 'rgba(255,59,92,0.45)'; ctx.lineWidth = PIX; ctx.setLineDash([6, 8]); ctx.lineDashOffset = time * 14;
+    circle(sx, sy, 110 * scale); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.fillStyle = color; // four prongs in the owner's color
+  ctx.fillRect(sx - PIX / 2, sy - z - PIX * 2, PIX, PIX * 2); ctx.fillRect(sx - PIX / 2, sy + z, PIX, PIX * 2);
+  ctx.fillRect(sx - z - PIX * 2, sy - PIX / 2, PIX * 2, PIX); ctx.fillRect(sx + z, sy - PIX / 2, PIX * 2, PIX);
+  ctx.fillStyle = '#252250'; ctx.strokeStyle = color; ctx.lineWidth = PIX; circle(sx, sy, z); ctx.fill(); ctx.stroke();
+  if (blink) glow(sx, sy, z * 2.6, mine ? color : '#ff3b5c', 0.9);
+  ctx.fillStyle = !armed ? '#ffd166' : blink ? '#ffffff' : '#7a2038';
+  ctx.fillRect(sx - PIX, sy - PIX, PIX * 2, PIX * 2);
+  if (!armed) { ctx.strokeStyle = '#ffd166'; ctx.beginPath(); ctx.arc(sx, sy, z + PIX * 2, -1.57, -1.57 + 6.28 * (time - born(id))); ctx.stroke(); }
+  else if (blink && !mine && Math.hypot(x - cam.x, y - cam.y) < 420) SND.play('mineTick', 0.6, x, y);
+}
+function drawTraps() { // triggered mines: a quick flashing fuse
+  mineTrips = mineTrips.filter(m => time < m.until);
+  for (const m of mineTrips) {
+    const k = 1 - (m.until - time) / 0.5, on = Math.sin(time * 60) > 0, sx = SX(m.x), sy = SY(m.y), r = 110 * scale;
+    ctx.fillStyle = on ? 'rgba(255,59,92,0.28)' : 'rgba(255,200,80,0.16)'; circle(sx, sy, r); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = PIX * 2; circle(sx, sy, r); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.3)'; circle(sx, sy, r * k); ctx.fill();
+  }
+}
+// Spinning disc; runs hotter with every bounce
+const DISC_HEAT = [null, '#ffd166', '#ff9f43', '#ff5d3d', '#ffffff'];
+function drawDisc(id, x, y, color) {
+  let d = discs.get(id);
+  if (!d) { discs.set(id, d = { n: 0, x, y }); if (discs.size > 60) discs.delete(discs.keys().next().value); }
+  const col = DISC_HEAT[Math.min(4, d.n)] || color, sx = SX(x), sy = SY(y), z = (11 + d.n * 1.5) * scale + 3;
+  if (Math.hypot(x - d.x, y - d.y) > 4) { neonLine(sx, sy, SX(d.x), SY(d.y), col, 3 * scale + 1 + d.n * 0.5, 0.6); }
+  d.x += (x - d.x) * 0.35; d.y += (y - d.y) * 0.35;
+  glow(sx, sy, z * 2.2, col, 0.55 + d.n * 0.1);
+  ctx.save(); ctx.translate(sx, sy); ctx.rotate(time * (16 + d.n * 5));
+  ctx.fillStyle = col; ctx.beginPath();
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = i % 2 ? z * 0.6 : z; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#0c0a26'; ctx.fillRect(-PIX, -PIX, PIX * 2, PIX * 2);
+  ctx.restore();
+}
+// a chain of square links between two screen points; gold beads run back along it while cargo is being siphoned
+function chain(x1, y1, x2, y2, color, siphon) {
+  const len = Math.hypot(x2 - x1, y2 - y1), n = Math.min(80, Math.floor(len / (PIX * 3)));
+  for (let i = 0; i <= n; i++) {
+    const t = n ? i / n : 0;
+    ctx.fillStyle = i % 2 ? '#c3cad4' : color;
+    ctx.fillRect(Math.round((x1 + (x2 - x1) * t) / PIX) * PIX, Math.round((y1 + (y2 - y1) * t) / PIX) * PIX, PIX * (i % 2 ? 1 : 2), PIX * (i % 2 ? 1 : 2));
+  }
+  if (siphon) for (let k = 0; k < 4; k++) { const t = 1 - (time * 1.6 + k / 4) % 1; glow(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, 7 * scale + 4, '#ffd166', 1); }
+}
+function drawHook(id, x, y, ang, owner, color, list) {
+  const sx = SX(x), sy = SY(y), o = list && list.find(s => s.id === owner && (s.flags & 1)), z = 8 * scale + 3;
+  if (o) chain(SX(o.x), SY(o.y), sx, sy, color, false);
+  ctx.save(); ctx.translate(sx, sy); ctx.rotate(ang);
+  ctx.strokeStyle = '#e8eefc'; ctx.lineWidth = PIX * 1.5;
+  ctx.beginPath(); ctx.moveTo(-z * 0.4, -z); ctx.lineTo(z, 0); ctx.lineTo(-z * 0.4, z); ctx.moveTo(z, 0); ctx.lineTo(-z, 0); ctx.stroke();
+  ctx.restore();
+}
+function drawTethers(list) {
+  for (const [owner, target] of tethers) {
+    const a = list.find(s => s.id === owner && (s.flags & 1)), b = list.find(s => s.id === target && (s.flags & 1));
+    if (!a || !b) continue;
+    const x2 = SX(b.x), y2 = SY(b.y), col = pcolor(owner);
+    chain(SX(a.x), SY(a.y), x2, y2, col, true);
+    ctx.strokeStyle = col; ctx.lineWidth = PIX; circle(x2, y2, (20 + 3 * Math.sin(time * 18)) * scale + 3); ctx.stroke();
+  }
+}
+// ---------- Streaks ----------
+function drawOnFire(s, sx, sy) {
+  glow(sx, sy, 34 * scale + 6, '#ff7a2f', 0.45);
+  for (let i = 0; i < 2; i++) if (Math.random() < 0.6) addParticle(s.x + (Math.random() - 0.5) * 22, s.y + (Math.random() - 0.5) * 22, -s.vx * 0.3 + (Math.random() - 0.5) * 30, -s.vy * 0.3 - 30 - Math.random() * 40, 0.35 + Math.random() * 0.25, Math.random() < 0.5 ? '#ffd166' : '#ff5d3d', 0, { block: 2 + (Math.random() < 0.3) });
+}
+function drawWanted(sx, sy) { // pulsing gold target around a wanted pilot
+  const r = (38 + 4 * Math.sin(time * 6)) * scale + 6, l = PIX * 4;
+  ctx.fillStyle = Math.sin(time * 9) > 0 ? '#ffd166' : '#ff5c7a';
+  for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) ctx.fillRect(sx + dx * r - (dx ? l / 2 : PIX), sy + dy * r - (dy ? l / 2 : PIX), dx ? l : PIX * 2, dy ? l : PIX * 2);
+}
+// ---------- Alien Mothership ----------
+let boss = { x: 0, y: 0, at: -9 }, bossTells = [];
+function mothershipSprite() {
+  let c = sprites.get('boss');
+  if (c) return c;
+  const w = 61, h = 41;
+  c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  const ell = (x, y, cx, cy, rx, ry) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const hull = ell(x, y, 30, 23, 30, 14), dome = ell(x, y, 30, 14, 14, 13), belly = ell(x, y, 30, 29, 17, 10);
+    let col = null;
+    if (belly <= 1) col = belly > 0.82 ? '#0c0a26' : '#2a1f46';
+    if (hull <= 1) col = hull > 0.88 ? '#0c0a26' : y < 20 ? '#8a7cc0' : y < 25 ? '#5a4a8e' : '#3a2f66';
+    if (dome <= 1 && y < 22) col = dome > 0.8 ? '#0c0a26' : ell(x, y, 26, 9, 5, 4) <= 1 ? '#e6fff4' : '#3ee8a0';
+    if (hull <= 0.86 && (y === 22 || (y > 24 && (x % 8 === 2)))) col = '#1d1840';
+    if (col) { g.fillStyle = col; g.fillRect(x, y, 1, 1); }
+  }
+  sprites.set('boss', c);
+  return c;
+}
+function drawMothership(x, y, hull) {
+  boss = { x, y, at: time };
+  const k = scale, sx = SX(x), sy = SY(y) + Math.sin(time * 1.4) * 4 * k;
+  const w = 190 * k, h = w * 41 / 61;
+  glow(sx, sy + 26 * k, 130 * k, '#3ee8a0', 0.28);
+  ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(mothershipSprite(), sx - w / 2, sy - h / 2, w, h); ctx.restore();
+  for (let i = 0; i < 9; i++) { // running lights round the rim
+    const a = i / 9 * Math.PI, lit = (i + Math.floor(time * 8)) % 3 === 0;
+    ctx.fillStyle = lit ? '#ffd166' : '#ff5c7a';
+    ctx.fillRect(sx - Math.cos(a) * 84 * k - PIX, sy + 6 * k + Math.sin(a) * 26 * k, PIX * 2, PIX * 2);
+  }
+  if (bossTells.length) glow(sx, sy + 20 * k, (40 + 30 * Math.sin(time * 30)) * k + 10, '#ff3b5c', 0.8);
+  const bw = 120 * k + 30, by = sy - h / 2 - 8;
+  ctx.fillStyle = '#0c0a26'; ctx.fillRect(sx - bw / 2 - PIX, by - PIX, bw + PIX * 2, 4 * PIX);
+  ctx.fillStyle = '#ff5c7a'; ctx.fillRect(sx - bw / 2, by, bw * hull / 100, 2 * PIX);
+}
+// attack warnings: red spokes for an aimed volley, a closing ring with a gap for the ring attack
+function drawBossTells() {
+  bossTells = bossTells.filter(t => time < t.until);
+  if (time - boss.at > 0.5) return;
+  const sx = SX(boss.x), sy = SY(boss.y);
+  for (const t of bossTells) {
+    const p = 1 - (t.until - time) / t.secs, on = Math.sin(time * (14 + 26 * p)) > 0;
+    ctx.strokeStyle = on ? 'rgba(255,255,255,0.85)' : 'rgba(255,59,92,0.85)'; ctx.lineWidth = PIX;
+    if (t.kind === 1) {
+      ctx.fillStyle = 'rgba(255,59,92,0.08)'; circle(sx, sy, 300 * scale); ctx.fill();
+      ctx.setLineDash([10, 9]); ctx.beginPath(); ctx.arc(sx, sy, (340 - 230 * p) * scale, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    } else {
+      for (const off of [-0.28, 0, 0.28]) {
+        const a = t.angle + off;
+        ctx.setLineDash([12, 8]); ctx.lineDashOffset = -time * 90;
+        strokeLine(sx + Math.cos(a) * 70 * scale, sy + Math.sin(a) * 70 * scale, sx + Math.cos(a) * (200 + 360 * p) * scale, sy + Math.sin(a) * (200 + 360 * p) * scale);
+        ctx.setLineDash([]);
+      }
+    }
+  }
+}
+// ---------- Heist alarm: your base is being robbed ----------
+function drawHeistAlarm(dt) {
+  if (heistT <= 0) return;
+  heistT -= dt;
+  const on = Math.sin(time * 14) > 0;
+  vignette(on ? '#ff1e1e' : '#ffd166', 0.3, 0.66, Math.min(0.55, heistT * 0.4));
+  SND.play('heist', 0.8);
+}
+
 // ---------- Server effect events (fx list in each snapshot) ----------
+function resetFx() { emotes.clear(); trails.clear(); shipHp.clear(); bubbled.clear(); tethers.clear(); discs.clear(); pjBorn.clear(); mineTrips = []; bossTells = []; killMarks = []; heistT = 0; hitStop = 0; punch = 0; }
 function onFx(f) {
   const [type] = f;
   if (type === 'x' && f[5]) { shipExplosion(f[1], f[2], f[5]); SND.play('boom', f[5] === myId ? 1.2 : 1, f[1], f[2]); return; }
@@ -651,6 +809,47 @@ function onFx(f) {
   } else if (type === 'em') { // quick chat bubble
     emotes.set(f[1], { e: f[2], until: time + 2.6 });
     SND.play('emote', f[1] === myId ? 0.8 : 0.6);
+  } else if (type === 'mnt') { // a mine was tripped: half a second to get out
+    mineTrips.push({ x: f[1], y: f[2], until: time + 0.5 });
+    SND.play('mineTick', 1.4, f[1], f[2]);
+  } else if (type === 'mx') {
+    const [, x, y, owner] = f;
+    rings.push({ x, y, r0: 15, r1: 110, life: 0.35, max: 0.35, color: '#ff9f43', w: 8 });
+    rings.push({ x, y, r0: 5, r1: 80, life: 0.25, max: 0.25, color: pcolor(owner), w: 5 });
+    addParticle(x, y, 0, 0, 0.2, 'flash', 50);
+    for (let i = 0; i < 26; i++) { const a = Math.random() * Math.PI * 2, sp = 80 + Math.random() * 260; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.3 + Math.random() * 0.4, i % 2 ? '#ffd166' : '#ff5d3d', 0, { block: 2 + (i % 3 === 0) }); }
+    SND.play('mineBoom', 1.2, x, y);
+    mineTrips = mineTrips.filter(m => Math.hypot(m.x - x, m.y - y) > 30);
+    if (Math.hypot(x - cam.x, y - cam.y) < 250) addShake(6);
+  } else if (type === 'rb') { // disc bounce
+    const [, x, y, n] = f;
+    let best = null, bd = 120;
+    for (const d of discs.values()) { const dd = Math.hypot(d.x - x, d.y - y); if (dd < bd) { bd = dd; best = d; } }
+    if (best) best.n = n;
+    const col = DISC_HEAT[Math.min(4, n)] || '#c4fdff';
+    rings.push({ x, y, r0: 3, r1: 30 + n * 6, life: 0.22, max: 0.22, color: col, w: 4 });
+    for (let i = 0; i < 5 + n * 2; i++) { const a = Math.random() * Math.PI * 2, sp = 90 + Math.random() * 180; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.25, col, 0, { block: 2 }); }
+    SND.play('bounce', 0.9, x, y, n);
+  } else if (type === 'hk') {
+    tethers.set(f[1], f[2]); SND.play('latch', f[1] === myId || f[2] === myId ? 1.4 : 0.6);
+    if (f[2] === myId) addShake(6);
+  } else if (type === 'hx') {
+    const target = tethers.get(f[1]); tethers.delete(f[1]);
+    const last = snaps[snaps.length - 1], t = last && last.ships.get(target);
+    if (t && f[2] === 1) { // snapped: links fly apart
+      for (let i = 0; i < 14; i++) { const a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 180; addParticle(t[1], t[2], Math.cos(a) * sp, Math.sin(a) * sp, 0.45, i % 2 ? '#ffffff' : '#c3cad4', 0, { block: 2 }); }
+      SND.play('snap', 1.3, t[1], t[2]);
+    }
+  } else if (type === 'bw') {
+    const [, kind, secs, angle] = f;
+    bossTells.push({ kind, secs, angle, until: time + secs });
+    SND.play('bossCharge', 0.9, boss.x, boss.y);
+  } else if (type === 'ht') { // a base was robbed
+    const [, thief, owner] = f;
+    if (owner === myId) { heistT = 2.5; addShake(6); }
+    else if (thief === myId) { SND.play('cash', 1); hitStop = 0.06; }
+    const last = snaps[snaps.length - 1], t = last && last.ships.get(thief);
+    if (t) for (let i = 0; i < 20; i++) { const a = Math.random() * Math.PI * 2, r = 70 + Math.random() * 50; addParticle(t[1] + Math.cos(a) * r, t[2] + Math.sin(a) * r, -Math.cos(a) * r * 2.4, -Math.sin(a) * r * 2.4, 0.55, '#ffd166', 0, { block: 2 }); }
   } else if (type === 'fl') { // core solar flare
     rings.push({ x: 0, y: 0, r0: 40, r1: CORE_R, life: 0.6, max: 0.6, color: '#ff8a3d', w: 18 });
     if (Math.hypot(cam.x, cam.y) < CORE_R + 300) addShake(8);

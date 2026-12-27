@@ -9,7 +9,7 @@ const SND = (() => {
     else { const old = Number(localStorage.getItem('aa_sound')) || 0; if (old >= 1) volM = 0; if (old >= 2) volS = 0; }
   } catch (_) {}
   const lastAt = {};
-  const GAP = { pulse: 0.06, scatter: 0.08, missile: 0.07, ion: 0.08, turret: 0.07, drone: 0.07, laser: 0.16, charge: 0.11, aimed: 0.45, bigshot: 0.1,
+  const GAP = { pulse: 0.06, scatter: 0.08, missile: 0.07, ion: 0.08, turret: 0.07, drone: 0.07, laser: 0.16, charge: 0.11, aimed: 0.45, bigshot: 0.1, mineTick: 0.45, disc: 0.06, bounce: 0.04, heist: 0.8,
     hit: 0.06, hm: 0.04, hmHull: 0.04, rock: 0.06, rockBig: 0.08, droneDown: 0.05, chain: 0.1, boom: 0.08, mine: 0.3, blip: 0.1, click: 0.05, coin: 0.1, hurt: 0.08 };
   function silentUrl() { // tiny silent wav, used to unlock audio and keep iPhone audio awake
     const n = 4000, b = new ArrayBuffer(44 + n), v = new DataView(b), w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
@@ -54,6 +54,16 @@ const SND = (() => {
     else if (name === 'bubblePop') { key = 'pop'; rate = 0.55; }
     else if (name === 'emote') { key = 'blip'; rate = 1.4; }
     else if (name === 'drop') { key = 'meteor'; rate = 1.3; }
+    else if (name === 'mineDrop') { key = 'pop'; rate = 0.7; }
+    else if (name === 'mineTick') { key = 'lock'; rate = 1.7; }
+    else if (name === 'mineBoom') { key = 'boom'; rate = 1.45; }
+    else if (name === 'disc') { key = 'drone'; rate = 0.6; }
+    else if (name === 'bounce') { key = 'hmHull'; rate = 1 + 0.2 * (extra || 0); }
+    else if (name === 'hook') { key = 'missile'; rate = 1.7; }
+    else if (name === 'latch') { key = 'hmHull'; rate = 0.6; }
+    else if (name === 'snap') { key = 'hit'; rate = 0.55; }
+    else if (name === 'bossCharge') { key = 'alarm'; rate = 1.35; }
+    else if (name === 'heist') { key = 'alarm'; rate = 1.7; }
     else if (name === 'bigshot') { key = 'gblast'; rate = 1.7; }                 // the crack of a full-charge shot
     if (name === 'hm' && extra) key = 'hmHull';
     if (name === 'laser' && extra) rate = 0.85 + 0.75 * extra; // pitch climbs as the beam heats up

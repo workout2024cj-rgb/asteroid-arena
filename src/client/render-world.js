@@ -331,6 +331,8 @@ function drawShip(s, isMe) {
     for (let i = 0; i < 2; i++) addParticle(s.x + (Math.random() - 0.5) * 20, s.y + (Math.random() - 0.5) * 20, 0, 0, 0.2, '#7df9ff', 2);
   }
   drawShipExtras(s, sx, sy, isMe);
+  if (s.flags & 512) drawOnFire(s, sx, sy);
+  if (s.flags & 1024) drawWanted(sx, sy);
   if (isMe) { // white corner brackets: always find your own ship in a pile-up
     const r = 24 * k + 5, l = PIX * 3;
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
@@ -404,7 +406,7 @@ function drawReticle(list, ip) {
   ctx.font = '400 10px "Jersey 10", monospace'; ctx.textAlign = 'center'; ctx.fillStyle = col;
   ctx.fillText(info.w === W_MISSILES ? STRINGS.world.locked : STRINGS.world.focus, x, y + r + 12);
 }
-function drawProjectiles(ip) {
+function drawProjectiles(ip, list) {
   if (!ip) return;
   const { s0, s1, a } = ip;
   for (const [id, b] of s1.pj) {
@@ -415,7 +417,7 @@ function drawProjectiles(ip) {
       pjSeen.add(id);
       if (pjSeen.size > 600) pjSeen.delete(pjSeen.values().next().value);
       if (kind !== 4) addParticle(b[2], b[3], 0, 0, 0.1, 'flash', kind === 3 ? 12 : 6);
-      const sn = ['pulse', 'scatter', 'missile', 'ion', 'turret', 'gravity', 'drone'][kind];
+      const sn = ['pulse', 'scatter', 'missile', 'ion', 'turret', 'gravity', 'drone', 'mineDrop', 'disc', 'hook'][kind];
       if (sn) SND.play(sn, b[4] === myId ? 1 : 0.7, b[2], b[3]);
     }
     if (!onScreen(x, y, 30)) continue;
@@ -471,8 +473,13 @@ function drawProjectiles(ip) {
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = rgba(color, 0.8); ctx.lineWidth = 1;
       for (let i = 0; i < 3; i++) { const r0 = (9 + i * 3) * scale; ctx.beginPath(); ctx.arc(sx, sy, r0, time * 8 + i * 2, time * 8 + i * 2 + 1.6); ctx.stroke(); }
       ctx.restore();
-    } else {                 // base turret
+    } else if (kind === 7) { drawMine(id, x, y, b[4], color);
+    } else if (kind === 8) { drawDisc(id, x, y, color);
+    } else if (kind === 9) { drawHook(id, x, y, d ? Math.atan2(dy, dx) : 0, b[4], color, list);
+    } else if (kind === 4) { // turrets and the mothership's shots
       glow(sx, sy, 16 * scale + 5, color, 1);
+    } else {                 // anything newer than this build: a plain dot
+      glow(sx, sy, 8 * scale + 3, color, 1);
     }
   }
 }
@@ -483,6 +490,7 @@ function drawFreighter(ip) {
   const x = p[0] + (b[0] - p[0]) * ip.a, y = p[1] + (b[1] - p[1]) * ip.a;
   if (!onScreen(x, y, 80)) return;
   const sx = SX(x), sy = SY(y), k = scale;
+  if (b[4] === 2) { drawMothership(x, y, b[3]); return; }
   if (b[4] === 1) { // derelict wreck
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(b[2] + Math.sin(time * 0.3) * 0.05);
     ctx.fillStyle = '#2b3140'; ctx.strokeStyle = '#7d8799'; ctx.lineWidth = 2;
