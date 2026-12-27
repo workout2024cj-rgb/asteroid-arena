@@ -75,3 +75,5 @@
 [0:58] ui: every screen now has the hangar look: your ship parked on the menu, a toad's shop counter, ships lined up in the lobby, a paper scoreboard, a paint shop and a paper manual. Smoke and unit tests pass. Next: checking the small details (tutorial, pause sheets, Gun Game counter).
 [1:00] ui: tidied the new look on small and notched phones and in the tutorial. The toad's lines are placeholders in strings.js under 'toad', rewrite them in your own voice.
 [1:01] lead: Checked every new screen in the real game: looks like an indie game now, no errors. To fix: ships need a clear nose (they look like striped blobs up close), the name field on the menu is hard to read, plus 8 smaller things.
+[1:04] fx: Ships redrawn to match the one in your hangar: long nose, cockpit, fins and stripe in your color, so you can see which way everyone points. The ship chase is back, outside the hangar window.
+[1:05] lead: Checked the redrawn ships in a real match: clear nose, cockpit and fins in your color, easy to read at phone size. fx is done for now.
