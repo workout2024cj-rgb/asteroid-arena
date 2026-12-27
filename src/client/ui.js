@@ -185,7 +185,11 @@ $('shareBtn').onclick = () => {
   if (navigator.share) navigator.share({ title: STRINGS.gameName, text: say(STRINGS.lobby.shareText, { code: lobbyCode }), url }).catch(() => {});
   else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => { $('lobbyStatus').textContent = STRINGS.lobby.copied; }).catch(() => {});
 };
-$('boostBtn').addEventListener('pointerdown', e => { e.preventDefault(); boostQueued = true; });
+$('boostBtn').addEventListener('pointerdown', e => {
+  e.preventDefault(); boostQueued = true; boostPtrs.add(e.pointerId);
+  try { $('boostBtn').setPointerCapture(e.pointerId); } catch (_) {} // keeps boosting if the thumb slides off
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('boostBtn').addEventListener(type, e => boostPtrs.delete(e.pointerId));
 $('swapBtn').addEventListener('pointerdown', e => { e.preventDefault(); sendMsg({ t: 'sw' }); });
 $('lbBtn').onclick = () => { boardOpen = !boardOpen; };
 $('decoyBtn').addEventListener('pointerdown', e => { e.preventDefault(); sendMsg({ t: 'dc' }); });
@@ -205,11 +209,12 @@ document.addEventListener('pointerdown', e => {
 updateMuteBtn();
 $('lbBtn').innerHTML = iconSVG('board', 3); $('fsBtn').innerHTML = iconSVG('full', 3);
 $('swapIcon').innerHTML = iconSVG('swap', 2); $('boardClose').innerHTML = iconSVG('close', 2); $('shareIcon').innerHTML = iconSVG('up', 2);
-document.addEventListener('click', e => { if (e.target.closest && e.target.closest('button') && e.target.id !== 'muteBtn') SND.play('click'); });
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('button') && e.target.id !== 'muteBtn' && !e.target.closest('#boostBtn')) SND.play('click'); });
 $('shopClose').onclick = () => { shopDismissed = true; };
 $('shopBtn').onclick = () => { shopDismissed = false; shopForced = true; shopKey = ''; };
 $('tabUp').onclick = () => { shopTab = 'up'; shopKey = ''; };
 $('tabWp').onclick = () => { shopTab = 'wp'; shopKey = ''; };
+$('tabIt').onclick = () => { shopTab = 'it'; shopKey = ''; };
 try { $('nameInput').value = localStorage.getItem('aa_name') || ''; } catch (_) {}
 const urlCode = new URLSearchParams(location.search).get('code');
 if (urlCode) $('codeInput').value = urlCode.replace(/\D/g, '').slice(0, 6);
@@ -240,11 +245,12 @@ function updatePanels() {
   $('swapBtn').classList.toggle('hidden', !two || !!showShop);
   if (two) $('swapName').textContent = weaponText(info.sl[1 - info.act])[2];
   if (showShop) {
-    const key = [shopTab, info.c, info.w, info.dc, info.sl.join(','), info.own.join(','), info.u.join('')].join('|');
+    const key = [shopTab, info.c, info.w, info.dc, info.bb, info.sl.join(','), info.own.join(','), info.u.join('')].join('|');
     if (key !== shopKey) { shopKey = key; renderShop(); }
   }
   $('tabUp').classList.toggle('on', shopTab === 'up');
   $('tabWp').classList.toggle('on', shopTab === 'wp');
+  $('tabIt').classList.toggle('on', shopTab === 'it');
   // leaderboard
   $('board').classList.toggle('hidden', !boardOpen);
   $('board').classList.toggle('side', dead);
@@ -274,19 +280,22 @@ function renderShop() {
       row.append(left, btn);
       list.append(row);
     });
-  } else {
-    list.append(el('div', 'note', STRINGS.shop.note));
-    { // Holo Decoy charges
-      const row = el('div', 'item');
-      const left = el('div');
-      left.append(el('div', 'nm', say(STRINGS.shop.decoy, { n: info.dc })), el('div', 'ds', STRINGS.shop.decoyDesc));
-      const btn = el('button', info.dc >= 2 ? 'own' : '', info.dc >= 2 ? STRINGS.shop.full : say(STRINGS.shop.buy, { n: 300 }));
-      btn.disabled = info.dc >= 2 || info.c < 300;
+  } else if (shopTab === 'it') {
+    // prices match BUBBLE and DECOY in the server's config.js
+    const item = (name, desc, have, max, price, msg) => {
+      const row = el('div', 'item big'), left = el('div');
+      left.append(el('div', 'nm', say(name, { n: have })), el('div', 'ds', desc));
+      const btn = el('button', have >= max ? 'own' : '', have >= max ? STRINGS.shop.full : say(STRINGS.shop.buy, { n: price }));
+      btn.disabled = have >= max || info.c < price;
       if (!btn.disabled) row.classList.add('can');
-      btn.onclick = () => sendMsg({ t: 'buy', d: 1 });
+      btn.onclick = () => sendMsg(msg);
       row.append(left, btn);
       list.append(row);
-    }
+    };
+    item(STRINGS.shop.bubble, STRINGS.shop.bubbleDesc, info.bb || 0, 1, 400, { t: 'buy', b: 1 });
+    item(STRINGS.shop.decoy, STRINGS.shop.decoyDesc, info.dc, 2, 300, { t: 'buy', d: 1 });
+  } else {
+    list.append(el('div', 'note', STRINGS.shop.note));
     const order = WEAPONS.map((w, i) => i).sort((a, b) => WEAPONS[a][3] - WEAPONS[b][3]);
     for (const i of order) {
       const [k, , , price] = WEAPONS[i], [name, desc] = weaponText(i);

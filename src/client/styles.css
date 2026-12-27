@@ -342,3 +342,20 @@
     #end .card { padding: 8px 16px; width: min(760px, calc(100% - 96px)); }
     #howto .card { padding: 10px 16px; }
   }
+
+  /* boost: big enough to hit without looking, never scrolls or zooms */
+  #boostBtn { width: 76px; height: 76px; right: calc(var(--sar) + 18px); bottom: 92px; touch-action: none; transition: none;
+    color: #fff; text-shadow: 2px 2px 0 #0c0a26; font-size: 12px; }
+  .item.big { grid-column: span 2; }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #shop .head { gap: 8px; }
+    #shop .seg button { font-size: 12px; }
+    #shop .item.big .nm { font-size: 13px; }
+    #shop .item.big .ds { font-size: 17px; }
+  }
+
+  /* alerts sit under the two top HUD lines */
+  #toast { top: 54px; opacity: 0; transition: transform .3s, opacity .3s; }
+  #toast.show { opacity: 1; }
+  #ui:has(#death:not(.hidden)) #toast { top: 74px; }
+  #ui:has(#tut:not(.hidden)) #toast { display: none; }

@@ -18,6 +18,50 @@ function pixBar(x, y, w, h, frac, color, segs) {
   }
 }
 function shadowText(t, x, y, color) { ctx.fillStyle = '#1d1850'; ctx.fillText(t, x + 2, y + 2); ctx.fillStyle = color; ctx.fillText(t, x, y); }
+// ---------- Boost bar: the button fills and drains; a small bar under your ship shows it where you're looking ----------
+let boostLook = '';
+function drawBoost() {
+  const s = me || {}, en = s.en === undefined ? (info.en === undefined ? 1 : info.en) : s.en;
+  const locked = !!s.bl, oc = info.oc > 0, pct = Math.round(en * 50) * 2;
+  const color = oc ? '#ffd166' : locked ? '#ff5c7a' : '#5ff2f2';
+  const look = pct + color;
+  if (look !== boostLook) {
+    boostLook = look;
+    const b = $('boostBtn');
+    b.style.background = `linear-gradient(to top, ${oc ? 'rgba(255,209,102,.6)' : locked ? 'rgba(255,92,122,.5)' : 'rgba(95,242,242,.5)'} ${pct}%, rgba(26,23,69,.82) ${pct}%)`;
+    b.style.borderColor = color;
+    $('boostLabel').textContent = locked ? STRINGS.hud.boostEmpty : STRINGS.hud.boost;
+  }
+  if (renderMe && (en < 0.995 || oc)) {
+    const w = 40, x = Math.round(SX(renderMe.x) - w / 2), y = Math.round(SY(renderMe.y) + 24 * scale + 10);
+    ctx.fillStyle = '#0c0a26'; ctx.fillRect(x - 2, y - 2, w + 4, 8);
+    ctx.fillStyle = color; ctx.fillRect(x, y, Math.round(w * en), 4);
+    if (locked) ctx.fillRect(x + Math.round(w * BOOST_UNLOCK), y - 3, 2, 10); // boost comes back at this mark
+  }
+}
+const BUBBLE_BITS = ['..###..', '.#...#.', '#.....#', '#.....#', '#.....#', '.#...#.', '..###..'];
+function drawBits(rows, x, y, px, color) {
+  ctx.fillStyle = color;
+  rows.forEach((row, iy) => { for (let ix = 0; ix < row.length; ix++) if (row[ix] === '#') ctx.fillRect(x + ix * px, y + iy * px, px, px); });
+}
+// ---------- Sniper charge bar: around the right stick on phones, under the crosshair on computers ----------
+let chargeShown = 0, snipeShots = 0;
+try { snipeShots = Number(localStorage.getItem('aa_snipes')) || 0; } catch (_) {}
+function myCharging() {
+  const mine = info && info.al && info.w === W_SNIPER ? myShipArr() : null, target = mine ? mine[14] / 10 : 0;
+  if (!target) {
+    if (chargeShown >= 0.99 && snipeShots < 3) { snipeShots++; try { localStorage.setItem('aa_snipes', snipeShots); } catch (_) {} }
+    chargeShown = 0;
+  } else chargeShown = target >= 1 ? 1 : Math.max(chargeShown + (target - chargeShown) * 0.3, target - 0.1);
+  return chargeShown;
+}
+function drawChargeBar(cx, y, c) {
+  const full = c >= 0.99, flash = full && Math.sin(time * 22) > 0;
+  pixBar(cx - 60, y, 120, 10, c, full ? (flash ? '#ffffff' : '#ff5c7a') : '#ffd166', 10);
+  if (full) stickLabel(STRINGS.hud.release, cx, y - 9, flash ? '#ffffff' : '#ff5c7a', 15);
+  else if (snipeShots < 3) stickLabel(STRINGS.hud.charging, cx, y - 9, '#ffd166', 11);
+}
+
 function drawHud(shipList) {
   const x0 = SAL + 14;
   ctx.textAlign = 'left';
@@ -34,6 +78,7 @@ function drawHud(shipList) {
     if (info.cm > 1.01) tags.push(say(STRINGS.hud.catchUpTag, { n: Math.round((info.cm - 1) * 100) }));
     if (info.al && leaderId() === myId) tags.push(say(STRINGS.hud.bountyOnYou, { n: global && global.bty || '' }));
     if (info.ud) tags.push(say(STRINGS.hud.underdogTag, { n: info.ud === 2 ? 35 : 20 }));
+    if (info.oc > 0) tags.push(`${STRINGS.hud.overchargeTag} ${Math.ceil(info.oc)}s`);
     if (info.al) tags.push(weaponText(info.w)[0].toUpperCase());
     ctx.fillText(tags.filter(Boolean).join(' · '), x0, 47);
   }
@@ -42,7 +87,7 @@ function drawHud(shipList) {
   killfeed = killfeed.filter(k => nowMs - k.t < 5000);
   ctx.font = '400 12px "Jersey 10", monospace';
   killfeed.forEach((k, i) => {
-    const y = (info && !info.al ? 96 : 64) + i * 17;
+    const y = (info && !info.al ? 124 : 108) + i * 17;
     const kn = k.k ? pname(k.k) : STRINGS.hud.space, vn = pname(k.v);
     const kw = ctx.measureText(kn).width, mid = '  >  ', mw = ctx.measureText(mid).width, vw = ctx.measureText(vn).width;
     let x = W / 2 - (kw + mw + vw) / 2;
@@ -70,10 +115,11 @@ function drawHud(shipList) {
       if (Math.hypot(b[1] - renderMe.x, b[2] - renderMe.y) < b[3] * 1.35) { ctx.fillStyle = '#ff4d4d'; ctx.fillText(b[4] ? STRINGS.hud.turretLock : STRINGS.hud.enemyBase, W / 2, H / 2 + 60); }
     }
   }
-  // boost button cooldown
-  const bb = $('boostBtn');
-  const ready = info.bc <= 0;
-  bb.style.background = ready ? 'rgba(125,249,255,0.22)' : `conic-gradient(rgba(125,249,255,0.25) ${(1 - info.bc / BOOST_CD) * 360}deg, rgba(255,255,255,0.06) 0)`;
+  drawBoost();
+  if (info.bb) { // bubble shield is up: it takes the next hit for you
+    drawBits(BUBBLE_BITS, bx - 40, by - 22, 4, '#7df9ff');
+    ctx.fillStyle = '#c4fdff'; ctx.fillRect(bx - 32, by - 14, 4, 4);
+  }
   // edge arrows
   const targets = [];
   const home = bases.find(b => b[0] === info.tm);
@@ -140,8 +186,9 @@ function stickLabel(text, x, y, color, size = 12) {
   ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
 }
 function drawStick(s) {
+  const right = s === sticks.R, charge = right ? myCharging() : 0;
   if (s.id === null) return;
-  const right = s === sticks.R, mag = Math.hypot(s.x, s.y), firing = right && mag >= 0.7;
+  const mag = Math.hypot(s.x, s.y), firing = right && mag >= 0.7;
   ctx.strokeStyle = firing ? 'rgba(255,107,107,0.7)' : 'rgba(255,255,255,0.22)'; ctx.lineWidth = 2;
   circle(s.ox, s.oy, STICK_R); ctx.stroke();
   if (right) { // fire threshold ring
@@ -150,7 +197,11 @@ function drawStick(s) {
   }
   ctx.fillStyle = firing ? 'rgba(255,107,107,0.6)' : 'rgba(255,255,255,0.28)';
   circle(s.ox + s.x * STICK_R, s.oy + s.y * STICK_R, 22); ctx.fill();
-  if (firing) stickLabel(STRINGS.hud.fire, s.ox, s.oy - STICK_R - 10, '#ff6b6b', 13);
+  if (charge > 0 && inputMode === 'touch') {
+    ctx.strokeStyle = charge >= 0.99 ? '#ff5c7a' : '#ffd166'; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.arc(s.ox, s.oy, STICK_R + 9, -Math.PI / 2, -Math.PI / 2 + charge * Math.PI * 2); ctx.stroke();
+    drawChargeBar(Math.max(70, Math.min(W - SAR - 70, s.ox)), Math.max(80, s.oy - STICK_R - 34), charge);
+  } else if (firing) stickLabel(STRINGS.hud.fire, s.ox, s.oy - STICK_R - 10, '#ff6b6b', 13);
   else if (right && aimHold > 0.8 && learned.fire < 99 && inputMode === 'touch') stickLabel(STRINGS.hud.pushFurther, s.ox, s.oy - STICK_R - 10, '#ffd166');
 }
 // Computer: a small key legend until you've moved and fired a bit
@@ -172,6 +223,8 @@ function drawCrosshair() {
   circle(x, y, 9); ctx.stroke();
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) strokeLine(x + dx * 13, y + dy * 13, x + dx * 19, y + dy * 19);
   ctx.fillStyle = c; ctx.fillRect(x - 1, y - 1, 2, 2);
+  const charge = myCharging();
+  if (charge > 0) drawChargeBar(x, y + 40, charge);
 }
 // Ghost sticks that show where to put your thumbs until you've used them
 function drawStickGhosts() {

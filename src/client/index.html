@@ -27,7 +27,7 @@
     <div class="txt" id="tutText"></div>
     <div class="split"><button class="ghost" id="tutSkip" data-s="tutorial.skip"></button><button id="tutNext"></button></div>
   </div>
-  <button id="boostBtn"><span data-s="hud.boost"></span><br><span class="key pcOnly hidden">SPACE</span></button>
+  <button id="boostBtn"><span id="boostLabel" data-s="hud.boost"></span><br><span class="key pcOnly hidden">SPACE</span></button>
   <button id="decoyBtn" class="hidden"><span data-s="hud.decoy"></span><br><span id="decoyCount">1</span><br><span class="key pcOnly hidden">R</span></button>
   <button id="swapBtn" class="hidden"><span id="swapIcon"></span><br><span id="swapName">-</span><br><span class="key pcOnly hidden">Q</span></button>
   <div id="toast"></div>
@@ -36,7 +36,7 @@
   <div id="shop" class="hidden">
     <div class="head">
       <span class="cash" id="shopCash">$0</span>
-      <div class="seg"><button id="tabUp" class="on" data-s="shop.upgrades"></button><button id="tabWp" data-s="shop.weapons"></button></div>
+      <div class="seg"><button id="tabUp" class="on" data-s="shop.upgrades"></button><button id="tabWp" data-s="shop.weapons"></button><button id="tabIt" data-s="shop.itemsTab"></button></div>
       <button class="ghost" id="shopClose" data-s="shop.close"></button>
     </div>
     <div class="list" id="shopList"></div>

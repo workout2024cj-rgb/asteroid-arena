@@ -192,9 +192,8 @@ const STRINGS = {
 
   // ---- Shop ----
   shop: {
-    upgrades: 'Upgrades', weapons: 'Weapons', close: 'Close',
+    upgrades: 'Upgrades', weapons: 'Weapons', itemsTab: 'Items', close: 'Close',
     buy: 'Buy ${n}', max: 'MAX', full: 'FULL', equip: 'Equip', equipped: 'EQUIPPED', inHand: 'IN HAND',
-    items: 'ITEMS', guns: 'WEAPONS',
     note: 'Weapons you buy are yours to keep. Two are equipped; the swap button switches between them. Equipping replaces the one in your hands.',
     decoy: 'Holo Decoy  ×{n}/2',
     decoyDesc: 'Fake copy of your ship. Fools enemies and their missiles.',

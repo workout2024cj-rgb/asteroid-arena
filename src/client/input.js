@@ -15,6 +15,10 @@ function setInputMode(m) {
   if (tutStep >= 0) showTut(tutStep);
 }
 
+// Boost is held: the button (any finger), the left stick after a double tap, or Space / Shift
+const boostPtrs = new Set();
+let lastLeftTap = -1000;
+const boostHeld = () => boostPtrs.size > 0 || (sticks.L.id !== null && sticks.L.boost) || !!(keys[' '] || keys.shift);
 canvas.addEventListener('pointerdown', e => {
   if (phase !== 'playing') return;
   e.preventDefault();
@@ -29,13 +33,16 @@ canvas.addEventListener('pointerdown', e => {
   const s = e.clientX < W / 2 ? sticks.L : sticks.R;
   if (s.id !== null) return;
   touchedOnce = true;
+  // second way to boost: tap the left side, then touch again and hold
+  s.boost = s === sticks.L && performance.now() - lastLeftTap < 300;
+  if (s.boost) boostQueued = true;
   s.id = e.pointerId; s.ox = e.clientX; s.oy = e.clientY; s.x = 0; s.y = 0;
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
 }, { passive: false });
 canvas.addEventListener('pointermove', e => {
   const tp = taps.get(e.pointerId);
   if (tp) tp.moved = Math.max(tp.moved, Math.hypot(e.clientX - tp.x, e.clientY - tp.y));
-  if (e.pointerType === 'mouse') { mouse.active = true; mouse.x = e.clientX; mouse.y = e.clientY; return; }
+  if (e.pointerType === 'mouse') { if (fakeMouse()) return; mouse.active = true; mouse.x = e.clientX; mouse.y = e.clientY; return; }
   for (const s of [sticks.L, sticks.R]) {
     if (s.id !== e.pointerId) continue;
     let dx = (e.clientX - s.ox) / STICK_R, dy = (e.clientY - s.oy) / STICK_R;
@@ -48,7 +55,8 @@ function endPointer(e) {
   const tp = taps.get(e.pointerId);
   taps.delete(e.pointerId);
   if (e.pointerType === 'mouse' && e.button === 0) mouse.down = false;
-  for (const s of [sticks.L, sticks.R]) if (s.id === e.pointerId) { s.id = null; s.x = 0; s.y = 0; }
+  if (tp && e.type === 'pointerup' && sticks.L.id === e.pointerId && tp.moved < 14 && performance.now() - tp.t < 220) lastLeftTap = performance.now();
+  for (const s of [sticks.L, sticks.R]) if (s.id === e.pointerId) { s.id = null; s.x = 0; s.y = 0; s.boost = false; }
   if (tp && e.pointerType !== 'mouse' && e.type === 'pointerup' && tp.moved < 14 && performance.now() - tp.t < 300) handleTap(e.clientX, e.clientY);
 }
 canvas.addEventListener('pointerup', endPointer);
@@ -78,9 +86,13 @@ canvas.addEventListener('wheel', e => {
   lastWheel = performance.now();
   sendMsg({ t: 'sw' });
 }, { passive: false });
-window.addEventListener('mousemove', () => { if (phase === 'playing' && !mouse.active) setInputMode('pc'); }, { once: false, passive: true });
+// phones fake mouse events right after a touch: those must not switch the screen into computer mode
+let lastTouchAt = -5000;
+for (const type of ['pointerdown', 'pointerup', 'pointercancel']) window.addEventListener(type, e => { if (e.pointerType !== 'mouse') lastTouchAt = performance.now(); }, true);
+const fakeMouse = () => performance.now() - lastTouchAt < 1000;
+window.addEventListener('mousemove', () => { if (phase === 'playing' && !mouse.active && !fakeMouse()) setInputMode('pc'); }, { passive: true });
 window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
-window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; boostPtrs.clear(); });
 
 function myShip() { return info && info.al && me ? renderMe : null; }
 function handleTap(sx, sy) {
@@ -134,7 +146,8 @@ function readInput() {
 function fixedTick() {
   if (phase !== 'playing' || !me || !connected || !info || !info.al) { boostQueued = false; return; }
   const inp = readInput();
-  if (boostQueued) { inp.b = 1; boostQueued = false; }
+  if (boostQueued || boostHeld()) inp.b = 1;
+  boostQueued = false;
   if (learned.move < 30 && Math.hypot(inp.mx, inp.my) > 0.5) learned.move++;
   if (learned.fire < 30 && Math.hypot(inp.ax, inp.ay) >= 0.7) learned.fire++;
   if (learned.move >= 30 && learned.fire >= 30 && learned.move < 99) {
