@@ -275,3 +275,108 @@ function drawParticles() {
   ctx.globalAlpha = 1;
 }
 
+// ---------- Server effect events (fx list in each snapshot) ----------
+function onFx(f) {
+  const [type] = f;
+  if (type === 'x' && f[5]) { shipExplosion(f[1], f[2], f[5]); SND.play('boom', f[5] === myId ? 1.2 : 1, f[1], f[2]); return; }
+  if (type === 'x') {
+    const [, x, y, size, ti] = f;
+    SND.play(size >= 3 ? 'rockBig' : 'rock', 1, x, y);
+    const color = ti >= 0 ? ORE_COLORS[ti].spec : null;
+    const n = size >= 5 ? 70 : size >= 3 ? 40 : 14;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, s = (size >= 3 ? 60 : 30) + Math.random() * (size * 60);
+      addParticle(x, y, Math.cos(a) * s, Math.sin(a) * s, 0.5 + Math.random() * 0.7,
+        color || (Math.random() < 0.5 ? '#ffb15a' : '#ff6b3d'), size >= 3 ? 3 : 2);
+    }
+    if (size >= 3) addParticle(x, y, 0, 0, 0.35, 'flash', size * 22);
+  } else if (type === 'h') {
+    const [, x, y, k] = f;
+    SND.play('hit', 0.8, x, y);
+    const c = k === 3 ? '#7df9ff' : k === 4 ? '#ff4d4d' : k === 7 ? '#ffffff' : '#fff3c4';
+    for (let i = 0; i < 6; i++) { const a = Math.random() * Math.PI * 2, s = 60 + Math.random() * 120; addParticle(x, y, Math.cos(a) * s, Math.sin(a) * s, 0.25, c, 2); }
+  } else if (type === 'd') {
+    const [, x, y, pts, pid] = f;
+    if (pid === myId) { floaters.push({ x, y, text: `+${pts.toLocaleString()}`, life: 1.6, max: 1.6, color: '#ffd166', size: 18 }); SND.play('coin'); }
+  } else if (type === 'k') {
+    killfeed.push({ k: f[1], v: f[2], w: f[3], t: performance.now() });
+    if (killfeed.length > 4) killfeed.shift();
+  } else if (type === 'w') {
+    SND.play('warp', 1, f[1], f[2]);
+    for (let i = 0; i < 20; i++) { const a = Math.random() * Math.PI * 2, s = 80 + Math.random() * 120; addParticle(f[1], f[2], Math.cos(a) * s, Math.sin(a) * s, 0.5, '#c77dff', 2); }
+  } else if (type === 'm') {
+    toast(f[1]); SND.play('blip');
+  } else if (type === 'sn') {
+    shots.push({ x1: f[1], y1: f[2], x2: f[3], y2: f[4], color: pcolor(f[5]), life: 0.4, max: 0.4 });
+    addParticle(f[1], f[2], 0, 0, 0.15, 'flash', 14);
+    SND.play('sniper', f[5] === myId ? 1 : 0.9, f[1], f[2]);
+    if (f[5] === myId) addShake(3);
+  } else if (type === 'hm') { // my shot landed
+    if (f[1] !== myId) return;
+    const [, , x, y, amt, hull] = f;
+    hitMarks.push({ x, y, life: 0.22, hull });
+    SND.play('hm', 1, undefined, undefined, hull);
+    const near = dmgNums.find(d => Math.hypot(d.x - x, d.y - y) < 70 && d.age < 0.45);
+    if (near) { near.amt += amt; near.x = x; near.y = y; near.age = 0; near.life = 0.8; near.hull = near.hull || hull; }
+    else dmgNums.push({ x, y, amt, life: 0.8, age: 0, hull, rise: 0 });
+  } else if (type === 'kb') { // a kill with its rewards
+    const [, kid, vid, cash, stolen, leader, streak] = f;
+    if (kid === myId) {
+      const now = performance.now();
+      multi = now - lastKillAt < 4500 ? multi + 1 : 1;
+      lastKillAt = now;
+      const multiTxt = ['', '', 'DOUBLE KILL', 'TRIPLE KILL', 'QUAD KILL'][multi] || (multi > 4 ? 'RAMPAGE' : '');
+      const streakTxt = streak >= 8 ? `GODLIKE · ${streak} STREAK` : streak >= 5 ? `UNSTOPPABLE · ${streak} STREAK` : streak >= 3 ? `${streak} KILL STREAK` : '';
+      banner(multiTxt || streakTxt, leader ? 'LEADER DOWN' : 'ELIMINATED',
+        `${pname(vid)} · +$${cash}${stolen ? ` · +${stolen.toLocaleString()} pts` : ''}`);
+      addShake(5);
+      SND.play('kill', 1, undefined, undefined, multi);
+      setTimeout(() => SND.play('cash', 0.8), 260);
+    }
+    if (vid === myId) { lostPts = stolen; SND.play('death'); }
+  } else if (type === 'ch') { // chain lightning path
+    const pts = [];
+    for (let i = 2; i + 1 < f.length; i += 2) pts.push([f[i], f[i + 1]]);
+    arcs.push({ pts, color: pcolor(f[1]), life: 0.28, max: 0.28 });
+    if (pts.length) SND.play('chain', 1, pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) for (let j = 0; j < 5; j++) {
+      const a = Math.random() * Math.PI * 2, sp = 50 + Math.random() * 100;
+      addParticle(pts[i][0], pts[i][1], Math.cos(a) * sp, Math.sin(a) * sp, 0.3, '#bfe9ff', 2);
+    }
+    if (f[1] === myId) addShake(2);
+  } else if (type === 'gx') { // gravity well detonation
+    const [, x, y, owner] = f;
+    rings.push({ x, y, r0: 20, r1: 200, life: 0.5, max: 0.5, color: '#c77dff', w: 8 });
+    SND.play('gblast', 1, x, y);
+    rings.push({ x, y, r0: 40, r1: 200, life: 0.4, max: 0.4, color: '#ffffff', w: 3 });
+    rings.push({ x, y, r0: 240, r1: 10, life: 0.3, max: 0.3, color: '#7df9ff', w: 3 });
+    addParticle(x, y, 0, 0, 0.35, 'flash', 70);
+    for (let i = 0; i < 60; i++) { const a = Math.random() * Math.PI * 2, sp = 100 + Math.random() * 320; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.7, Math.random() < 0.5 ? '#c77dff' : '#ffffff', 3); }
+    for (let i = 0; i < 9; i++) { const a = Math.random() * Math.PI * 2, sp = 150 + Math.random() * 200; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 1, '#8a6cb8', 6, { shard: true, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14 }); }
+    if (Math.hypot(x - cam.x, y - cam.y) < 700) addShake(owner === myId ? 8 : 5);
+  } else if (type === 'mi') { // meteor impact
+    const [, x, y] = f;
+    rings.push({ x, y, r0: 10, r1: 110, life: 0.45, max: 0.45, color: '#ff9f43', w: 6 });
+    SND.play('meteor', 1, x, y);
+    addParticle(x, y, 0, 0, 0.25, 'flash', 34);
+    for (let i = 0; i < 26; i++) { const a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 240; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.6, Math.random() < 0.5 ? '#ff9f43' : '#ffd166', 3); }
+    for (let i = 0; i < 6; i++) { const a = Math.random() * Math.PI * 2, sp = 100 + Math.random() * 160; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.9, '#7a5a40', 5, { shard: true, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12 }); }
+    if (Math.hypot(x - cam.x, y - cam.y) < 500) addShake(4);
+  } else if (type === 'dp') { // holo decoy pops
+    const [, x, y, owner] = f;
+    rings.push({ x, y, r0: 5, r1: 60, life: 0.35, max: 0.35, color: '#7df9ff', w: 3 });
+    SND.play('pop', 1, x, y);
+    for (let i = 0; i < 18; i++) { const a = Math.random() * Math.PI * 2, sp = 50 + Math.random() * 150; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.5, i % 2 ? '#7df9ff' : pcolor(owner), 2); }
+  } else if (type === 'dk') { // a drone was shot down
+    const [, x, y, owner] = f;
+    rings.push({ x, y, r0: 4, r1: 34, life: 0.3, max: 0.3, color: pcolor(owner), w: 3 });
+    addParticle(x, y, 0, 0, 0.15, 'flash', 16);
+    for (let i = 0; i < 12; i++) { const a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 160; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.45, i % 2 ? '#ffffff' : pcolor(owner), 2); }
+    SND.play('droneDown', 1, x, y);
+  } else if (type === 'pk') { // you picked something up: 0 decoy, 1 bubble, 2 overcharge
+    if (f[1] === myId) { toast(['Holo Decoy +1', 'Bubble shield up', 'Overcharge!'][f[2] || 0]); SND.play('pickup'); }
+  } else if (type === 'fl') { // core solar flare
+    rings.push({ x: 0, y: 0, r0: 40, r1: CORE_R, life: 0.6, max: 0.6, color: '#ff8a3d', w: 18 });
+    if (Math.hypot(cam.x, cam.y) < CORE_R + 300) addShake(8);
+  }
+}
