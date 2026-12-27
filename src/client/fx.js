@@ -30,11 +30,16 @@ function shipExplosion(x, y, vid) {
   }
   if (vid !== myId && Math.hypot(x - cam.x, y - cam.y) < 700) addShake(4);
 }
-let bannerTimer = null;
+let bannerTimer = null, bannerBox = null;
+// is this screen point underneath the big banner right now?
+const underBanner = (x, y) => !!bannerBox && performance.now() < bannerBox.until && x > bannerBox.x0 && x < bannerBox.x1 && y > bannerBox.y0 && y < bannerBox.y1;
 function banner(top, main, sub) {
   const b = $('banner');
   $('bannerTop').textContent = top || ''; $('bannerMain').textContent = main; $('bannerSub').textContent = sub || '';
   b.classList.remove('hidden', 'pop'); void b.offsetWidth; b.classList.add('pop');
+  const range = document.createRange(); range.selectNodeContents(b);
+  const box = range.getBoundingClientRect();
+  bannerBox = { x0: box.left - 14, x1: box.right + 14, y0: box.top - 14, y1: box.bottom + 14, until: performance.now() + 2000 };
   clearTimeout(bannerTimer);
   bannerTimer = setTimeout(() => b.classList.add('hidden'), 2000);
 }
@@ -322,6 +327,7 @@ function drawHitFeedback(dt) {
   hitMarks = hitMarks.filter(h => (h.life -= dt) > 0);
   for (const h of hitMarks) {
     const x = SX(h.x), y = SY(h.y), z = 7 + (1 - h.life / 0.22) * 4;
+    if (underBanner(x, y)) continue;
     ctx.strokeStyle = h.hull ? '#ff5d5d' : '#ffffff'; ctx.lineWidth = 2.5; ctx.globalAlpha = Math.min(1, h.life * 6);
     for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) strokeLine(x + sx * z * 0.5, y + sy * z * 0.5, x + sx * z * 1.3, y + sy * z * 1.3);
   }
@@ -335,6 +341,7 @@ function drawHitFeedback(dt) {
     ctx.font = `700 ${Math.round(15 * pop)}px "Silkscreen", monospace`;
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.9)';
     const t = String(Math.round(d.amt)), x = SX(d.x) + 18, y = SY(d.y) - 22 - d.rise;
+    if (underBanner(x, y)) continue;
     ctx.strokeText(t, x, y); ctx.fillStyle = d.hull ? '#ffb15a' : '#9fe8ff'; ctx.fillText(t, x, y);
   }
   ctx.globalAlpha = 1;
@@ -400,6 +407,7 @@ function drawParticles() {
   ctx.globalAlpha = 1;
   ctx.textAlign = 'center';
   for (const f of floaters) {
+    if (underBanner(SX(f.x), SY(f.y))) continue;
     ctx.globalAlpha = Math.min(1, f.life / f.max * 2);
     ctx.font = `700 ${f.size}px "Silkscreen", monospace`;
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.8)';
@@ -527,6 +535,7 @@ function drawKillMarks(dt) {
   for (const m of killMarks) {
     const t = 0.9 - m.life, z = PIX * (t < 0.1 ? 4 : 3), rows = ICONS.skull, w = rows[0].length * z;
     const x = Math.round((SX(m.x) - w / 2) / PIX) * PIX, y = Math.round((SY(m.y) - 30 - t * 30) / PIX) * PIX;
+    if (underBanner(x + w / 2, y)) continue;
     ctx.globalAlpha = Math.min(1, m.life * 3);
     drawIcon('skull', x + PIX, y + PIX, z, '#0c0a26'); drawIcon('skull', x, y, z, '#ff5c7a');
     ctx.globalAlpha = 1;
@@ -616,9 +625,14 @@ function drawTethers(list) {
   }
 }
 // ---------- Streaks ----------
-function drawOnFire(s, sx, sy) {
-  glow(sx, sy, 34 * scale + 6, '#ff7a2f', 0.45);
-  for (let i = 0; i < 2; i++) if (Math.random() < 0.6) addParticle(s.x + (Math.random() - 0.5) * 22, s.y + (Math.random() - 0.5) * 22, -s.vx * 0.3 + (Math.random() - 0.5) * 30, -s.vy * 0.3 - 30 - Math.random() * 40, 0.35 + Math.random() * 0.25, Math.random() < 0.5 ? '#ffd166' : '#ff5d3d', 0, { block: 2 + (Math.random() < 0.3) });
+function drawOnFire(s, sx, sy) { // a tail of flame strictly behind the engines: the hull and nose stay clear
+  const c = Math.cos(s.angle), n = Math.sin(s.angle);
+  glow(sx - c * 30 * scale, sy - n * 30 * scale, 18 * scale + 4, '#ff7a2f', 0.4);
+  for (let i = 0; i < 2; i++) if (Math.random() < 0.55) {
+    const back = 24 + Math.random() * 6, side = (Math.random() - 0.5) * 12, v = 60 + Math.random() * 70;
+    addParticle(s.x - c * back - n * side, s.y - n * back + c * side, -c * v + (Math.random() - 0.5) * 24, -n * v + (Math.random() - 0.5) * 24,
+      0.22 + Math.random() * 0.22, Math.random() < 0.5 ? '#ffd166' : '#ff5d3d', 0, { block: 2 + (Math.random() < 0.3) });
+  }
 }
 function drawWanted(sx, sy) { // pulsing gold target around a wanted pilot
   const r = (38 + 4 * Math.sin(time * 6)) * scale + 6, l = PIX * 4;

@@ -320,6 +320,7 @@ function drawShip(s, isMe) {
   }
   ctx.restore();
   drawTrail(s, color);
+  if (isMe) { ctx.fillStyle = 'rgba(5,4,18,0.45)'; circle(sx, sy, 21 * k + 4); ctx.fill(); } // contrast behind your own ship in bright fights
   glow(sx, sy, 22 * k + 6, color, isMe ? 0.5 : 0.35);
   const sk = (p && p.sk) || [0, 0];
   drawShipSprite(color, sx, sy, s.angle, prot || myDecoy ? 0.55 : 1, sk[0] | 0);

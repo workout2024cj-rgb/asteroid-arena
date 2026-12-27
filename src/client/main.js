@@ -116,12 +116,10 @@ function frame(now) {
     drawProjectiles(ip, all);
     drawFreighter(ip);
     for (const s of others) drawShip(s, false);
-    if (renderMe) drawShip(renderMe, true);
     drawDrones(all);
     drawTethers(all);
     drawWarps(all);
     drawTraps();
-    drawEmotes();
     drawShots(fxDt);
     drawParticles();
     drawFxExtras(fxDt);
@@ -129,6 +127,8 @@ function frame(now) {
     drawReticle(list, ip);
     drawFinalDelivery(list);
     drawNebulae();
+    if (renderMe) drawShip(renderMe, true); // your own ship goes on top of blasts, smoke and flames
+    drawEmotes();
     drawHitFeedback(dt);
     drawTwist();
     cam.x -= shX; cam.y -= shY;
