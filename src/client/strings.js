@@ -91,6 +91,7 @@ const STRINGS = {
   hud: {
     boost: 'Boost',
     boostEmpty: 'Empty',
+    boostKey: 'Space',
     decoy: 'Decoy',
     shop: 'Shop',
     emote: 'Emote',

@@ -411,7 +411,7 @@ body:not(.playing) #crt, body:has(#shop:not(.hidden)) #crt, body:has(#board:not(
   .manual { zoom: var(--z); width: min(760px, 56vw); }
   #menu .sub { font-size: calc(15px * var(--z)); }
   #volPanel { zoom: var(--z); top: calc(56px / var(--z)); }
-  body.playing #volPanel { right: calc((var(--sar) + 160px) / var(--z)); }
+  body.playing #volPanel { right: calc((var(--sar) + 208px) * var(--h, 1) / var(--z)); top: calc(56px * var(--h, 1) / var(--z)); }
   #board { zoom: var(--z); max-height: calc(92vh / var(--z)); }
 }
 @media (min-height: 600px) and (min-width: 1000px) {
@@ -420,3 +420,24 @@ body:not(.playing) #crt, body:has(#shop:not(.hidden)) #crt, body:has(#board:not(
   #pilot .chead { font-size: calc(16px * var(--z)); }
   #pilot .chead em, #pilot .nametag .career .cfoot { font-size: calc(13px * var(--z)); }
 }
+
+/* ---- computer HUD: buttons and alerts grow with the canvas HUD (render-hud.js sets --h; phones never do) ---- */
+body.pc #lbBtn, body.pc #fsBtn, body.pc #emBtn, body.pc.playing #muteBtn, body.pc #shopBtn, body.pc #warpBtn,
+body.pc #swapBtn, body.pc #decoyBtn, body.pc #toast, body.pc #tut { zoom: var(--h, 1); }
+/* the two big notices grow less: they sit over the fight */
+body.pc #banner, body.pc #death, body.pc #emotes { zoom: calc(1 + (var(--h, 1) - 1) * .6); }
+/* boost is drawn beside the health bars on a computer */
+body.pc #boostBtn { display: none; }
+/* "Level up!" flashes in ink on the cream paper (white vanished there) */
+.aside .cflag { animation-name: blinkInk; }
+@keyframes blinkInk { 50% { color: var(--o); } }
+/* "8/8 ships" sits in front of the ceiling lamp on small computer screens: give it its own chip */
+.launch .count { display: inline-block; padding: 2px 8px 1px; background: var(--k); }
+/* full HD and up: the menu board, the lobby paper and the end boards grow with the hangar */
+@media (min-height: 950px) and (min-width: 1500px) {
+  .cork { zoom: 1.8; top: 9vh; right: 3vw; }
+  .ticket, .sheet, .launch { zoom: 1.7; }
+  .score, .aside { zoom: 1.75; }
+}
+/* quick chat opens in the corner under the minimap, clear of the banner in the middle */
+body.pc #emotes { top: 130px; right: calc(var(--sar) + 12px); }

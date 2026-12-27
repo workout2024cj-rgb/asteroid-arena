@@ -1,4 +1,11 @@
 // ---------- HUD ----------
+// Computers with room draw the whole HUD bigger: it is laid out on a smaller sheet, then scaled up.
+// Phones and tablets stay at 1. HZ also drives the CSS var --h for the HUD's buttons and alerts.
+let HZ = 1;
+function syncHudScale() {
+  const z = inputMode !== 'pc' || W < 1000 || H < 600 ? 1 : H >= 950 && W >= 1500 ? 1.9 : 1.45;
+  if (z !== HZ) { HZ = z; document.documentElement.style.setProperty('--h', z); }
+}
 function fmtTime(s) { s = Math.max(0, s | 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
 function activeType(type) { return global && global.ev.some(e => EVENT_TYPES[e[1]] === type && !e[6]); }
 // Pixel-style bar: dark frame, purple border, lit segments with a highlight row
@@ -31,11 +38,20 @@ function drawBoost() {
     $('boostLabel').textContent = locked ? STRINGS.hud.boostEmpty : STRINGS.hud.boost;
   }
   if (renderMe && (en < 0.995 || oc)) {
-    const w = 40, x = Math.round(SX(renderMe.x) - w / 2), y = Math.round(SY(renderMe.y) + 24 * scale + 10);
+    const w = 40, x = Math.round(SX(renderMe.x) / HZ - w / 2), y = Math.round((SY(renderMe.y) + 24 * scale) / HZ + 10);
     ctx.fillStyle = '#191320'; ctx.fillRect(x - 2, y - 2, w + 4, 8);
     ctx.fillStyle = color; ctx.fillRect(x, y, Math.round(w * en), 4);
     if (locked) ctx.fillRect(x + Math.round(w * BOOST_UNLOCK), y - 3, 2, 10); // boost comes back at this mark
   }
+}
+// Computer: nobody clicks a boost button there, so it is a small bar with its key beside the health bars
+function drawBoostKey(x, y) {
+  const s = me || {}, en = s.en === undefined ? (info.en === undefined ? 1 : info.en) : s.en, locked = !!s.bl;
+  const color = info.oc > 0 ? '#efb144' : locked ? '#c9333d' : '#86c9a4';
+  pixBar(x, y, 74, 8, en, color, 5);
+  if (locked) { ctx.fillStyle = color; ctx.fillRect(Math.round(x + 74 * BOOST_UNLOCK), y - 3, 2, 14); }
+  ctx.font = '400 15px "Jersey 10", monospace'; ctx.textAlign = 'left';
+  shadowText(`${locked ? STRINGS.hud.boostEmpty : STRINGS.hud.boost} · ${STRINGS.hud.boostKey}`, x, y - 7, locked ? color : '#f5e6c4');
 }
 // 9x7 pixel icon for each weapon, used in the shop, on the swap button and in the kill feed
 const WEAPON_ICONS = {
@@ -106,11 +122,12 @@ function drawStatus(bx, by) {
   const robbing = info.hs > 0, warping = info.wt > 0;
   let slots = 2 - !$('banner').classList.contains('hidden') - $('toast').classList.contains('show') - robbing - warping;
   if (robbing || warping) { // progress bar under the ship
-    const y = H / 2 + 62, f = robbing ? info.hs / 100 : 1 - info.wt / 2;
+    const y = H / HZ / 2 + 62, f = robbing ? info.hs / 100 : 1 - info.wt / 2;
+    const W = window.innerWidth / HZ; // the HUD sheet
     pixBar(W / 2 - 70, y, 140, 10, Math.max(0, Math.min(1, f)), robbing ? '#efb144' : '#c9ad84', 10);
     ctx.textAlign = 'center'; stickLabel(robbing ? H_.robbing : H_.warping, W / 2, y - 9, robbing ? '#efb144' : '#fffaf0', 13);
   }
-  const blink = Math.sin(time * 9) > 0;
+  const blink = Math.sin(time * 9) > 0, vw = W / HZ, vh = H / HZ;
   let chipX = bx - (info.bb ? 72 : 34), big = 0;
   for (const [key, on, text, color] of [
     ['home', home && home[4], H_.intruder, blink ? '#c9333d' : '#efb144'],
@@ -125,9 +142,9 @@ function drawStatus(bx, by) {
     if ((!st || time - st.at < 2) && slots > 0) {
       if (!st) statusSeen.set(key, st = { at: time });
       slots--;
-      const ty = big++ ? H / 2 + (robbing || warping ? 92 : 64) : H / 2 - 64;
-      ctx.textAlign = 'center'; if (!underBanner(W / 2, ty - 5)) stickLabel(text, W / 2, ty, color, 13); // never through the kill banner
-    } else if (!underBanner(chipX + 10, by - 11)) {
+      const ty = big++ ? vh / 2 + (robbing || warping ? 92 : 64) : vh / 2 - 64;
+      ctx.textAlign = 'center'; if (!underBanner(W / 2, (ty - 5) * HZ)) stickLabel(text, vw / 2, ty, color, 13); // never through the kill banner
+    } else if (!underBanner((chipX + 10) * HZ, (by - 11) * HZ)) {
       ctx.fillStyle = '#191320'; ctx.fillRect(chipX - 2, by - 22, 24, 22);
       ctx.fillStyle = color; ctx.globalAlpha = 0.5; ctx.fillRect(chipX - 2, by - 2, 24, 2); ctx.globalAlpha = 1;
       drawBits(STATUS_BITS[key], chipX + 3, by - 19, 2, color);
@@ -137,7 +154,11 @@ function drawStatus(bx, by) {
   }
 }
 
-function drawHud(shipList) {
+// run a drawing on the scaled HUD sheet
+function onSheet(fn) { syncHudScale(); ctx.save(); ctx.scale(HZ, HZ); fn(); ctx.restore(); }
+function drawHud(shipList) { onSheet(() => hudSheet(shipList)); }
+function hudSheet(shipList) {
+  const W = window.innerWidth / HZ, H = window.innerHeight / HZ; // the sheet's own size
   const x0 = SAL + 14;
   ctx.textAlign = 'left';
   if (info) {
@@ -173,7 +194,8 @@ function drawHud(shipList) {
   const nowMs = performance.now();
   killfeed = killfeed.filter(k => nowMs - k.t < 5000);
   ctx.font = '400 15px "Jersey 10", monospace';
-  killfeed.forEach((k, i) => {
+  const covered = HZ > 1 && !$('board').classList.contains('hidden'); // the big death scoreboard lies over this corner
+  if (!covered) killfeed.forEach((k, i) => {
     const y = 84 + i * 19; // top left, clear of the alerts and kill banners in the middle
     const kn = k.k ? pname(k.k) : k.w === -2 ? STRINGS.hud.turret : STRINGS.hud.space, vn = pname(k.v);
     const kw = ctx.measureText(kn).width, mw = 30, vw = ctx.measureText(vn).width;
@@ -193,6 +215,7 @@ function drawHud(shipList) {
   ctx.font = '400 15px "Jersey 10", monospace'; ctx.textAlign = 'center';
   if (mode !== 'gun') shadowText(say(cf >= 0.999 ? STRINGS.hud.cargoFull : STRINGS.hud.cargo, { units: Math.floor(info.cu), cap: info.cap, value: info.cv }), W / 2, by - 27, '#f5e6c4');
   drawBoost();
+  if (inputMode === 'pc') drawBoostKey(bx + bw + 16, by);
   drawStatus(bx, by);
   if (info.bb) { // bubble shield is up: it takes the next hit for you
     drawBits(BUBBLE_BITS, bx - 40, by - 22, 4, '#86c9a4');
@@ -208,7 +231,7 @@ function drawHud(shipList) {
   }
   if (global) for (const e of global.ev) if (e[4]) targets.push([e[2], e[3], '#efb144', '!']);
   for (const [x, y, color, label] of targets) {
-    const sx = SX(x), sy = SY(y);
+    const sx = SX(x) / HZ, sy = SY(y) / HZ;
     if (sx > 40 && sy > 40 && sx < W - 40 && sy < H - 40) continue;
     const ang = Math.atan2(sy - H / 2, sx - W / 2);
     const hw = W / 2 - 34, hh = H / 2 - 34;
@@ -224,7 +247,9 @@ function drawHud(shipList) {
     ctx.fillText(label, ax - Math.cos(ang) * 16, ay - Math.sin(ang) * 16 + 4);
   }
 }
-function drawMinimap(shipList) {
+function drawMinimap(shipList) { onSheet(() => minimapSheet(shipList)); }
+function minimapSheet(shipList) {
+  const W = window.innerWidth / HZ;
   const R = 48, cx = W - SAR - R - 14, cy = R + 14;
   ctx.save();
   ctx.fillStyle = 'rgba(25,19,32,0.82)'; ctx.strokeStyle = '#8a6a52'; ctx.lineWidth = 1;
@@ -287,7 +312,7 @@ function drawStick(s) {
 function drawKeyLegend() {
   if (learned.move >= 30 && learned.fire >= 30) return;
   const lines = STRINGS.hud.keys;
-  const x = SAL + 14, y0 = H - 20 - lines.length * 18;
+  const x = SAL + 14, y0 = window.innerHeight / HZ - 20 - lines.length * 18;
   ctx.textAlign = 'left';
   lines.forEach(([k, v], i) => {
     const y = y0 + i * 18;
@@ -297,18 +322,20 @@ function drawKeyLegend() {
 }
 function drawCrosshair() {
   if (inputMode !== 'pc' || !mouse.active || !info || !info.al) return;
-  const x = mouse.x, y = mouse.y, firing = mouse.down, c = firing ? '#d9692f' : 'rgba(245,230,196,0.9)';
+  ctx.save(); ctx.translate(mouse.x, mouse.y); ctx.scale(HZ, HZ);
+  const x = 0, y = 0, firing = mouse.down, c = firing ? '#d9692f' : 'rgba(245,230,196,0.9)';
   ctx.strokeStyle = c; ctx.lineWidth = 2;
   circle(x, y, 9); ctx.stroke();
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) strokeLine(x + dx * 13, y + dy * 13, x + dx * 19, y + dy * 19);
   ctx.fillStyle = c; ctx.fillRect(x - 1, y - 1, 2, 2);
   const charge = myCharging();
   if (charge > 0) drawChargeBar(x, y + 40, charge);
+  ctx.restore();
 }
 // Ghost sticks that show where to put your thumbs until you've used them
 function drawStickGhosts() {
   if (!info || !info.al) return;
-  if (inputMode === 'pc') { drawKeyLegend(); return; }
+  if (inputMode === 'pc') { onSheet(drawKeyLegend); return; }
   const pulse = 0.55 + 0.25 * Math.sin(time * 4);
   const y = H * 0.66;
   if (sticks.L.id === null && !usedStick.L) {
