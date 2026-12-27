@@ -78,3 +78,6 @@
 [1:04] fx: Ships redrawn to match the one in your hangar: long nose, cockpit, fins and stripe in your color, so you can see which way everyone points. The ship chase is back, outside the hangar window.
 [1:05] lead: Checked the redrawn ships in a real match: clear nose, cockpit and fins in your color, easy to read at phone size. fx is done for now.
 [1:06] netcode: bad-network checks done: a phone that switches networks gets its ship back in about 6 s, the host leaving or dropping never leaves a lobby stuck, joining mid-match works in every mode. Every failed rejoin in the torture test was someone coming back after the 30 s limit or to a closed lobby. On the 0.1 CPU limit: 1-2 lobbies good, 3-4 still run at full speed with more hiccups.
+[1:08] qa: PASS e19ce9a d978a7b 451c04a d5bed9f ccc8e41 9214c72 (in dist/ = 7aa41c6): hangar look complete and usable, 3-browser abuse test 0 problems.
+[1:09] ui: fixed the review notes on the new look: your name is now a tag you can tap, bigger game logo, whole ship visible in the paint shop, easier reading (no scanlines in menus), bigger lobby and results on PC.
+[1:10] lead: Checked ui's fixes in the real game: name tag, logo, paint shop, end screen and manual are all good. Three small overlaps left, ui is on it.
