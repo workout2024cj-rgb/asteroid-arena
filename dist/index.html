@@ -2646,8 +2646,8 @@ function onFx(f) {
       const K = STRINGS.kill;
       const multiTxt = multi > 1 ? K.multi[Math.min(multi, 5) - 2] : '';
       const streakTxt = streak >= 3 ? say(streak >= 8 ? K.streak8 : streak >= 5 ? K.streak5 : K.streak3, { n: streak }) : '';
-      banner(multiTxt || streakTxt, leader ? K.leaderDown : K.eliminated,
-        say(K.cash, { name: pname(vid), cash }) + (stolen ? say(K.stolen, { n: stolen.toLocaleString() }) : ''));
+      banner(multiTxt || streakTxt, leader && mode !== 'gun' ? K.leaderDown : K.eliminated,
+        mode === 'gun' ? pname(vid) : say(K.cash, { name: pname(vid), cash }) + (stolen ? say(K.stolen, { n: stolen.toLocaleString() }) : ''));
       addShake(6); hitStop = 0.09; punch = 1;
       const last = snaps[snaps.length - 1], v = last && last.ships.get(vid);
       if (v) killMarks.push({ x: v[1], y: v[2], life: 0.9 });
@@ -3616,7 +3616,7 @@ function drawBases() {
     ctx.fillStyle = color; circle(sx, sy, 6 * scale); ctx.fill();
     ctx.font = '400 11px "Jersey 10", monospace'; ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(232,238,252,0.7)';
-    ctx.fillText(mine ? STRINGS.world.home : name.toUpperCase(), sx, sy + rr + 14);
+    if (mode !== 'gun') ctx.fillText(mine ? STRINGS.world.home : name.toUpperCase(), sx, sy + rr + 14);
   }
 }
 function drawAsteroids(myMine) {
@@ -3823,7 +3823,7 @@ function drawShip(s, isMe) {
     const isLeader = pid === leaderId(), bty = global && global.bty;
     const revenge = info && info.rv === pid && pid !== myId;
     const WS = STRINGS.world;
-    const label = myDecoy ? WS.decoyTag : (p ? p.name : '?') + (isLeader && bty && pid !== myId ? ` $${bty}` : '') + (s.flags & 64 ? ' ' + WS.reconnectingTag : '');
+    const label = myDecoy ? WS.decoyTag : (p ? p.name : '?') + (isLeader && bty && pid !== myId && mode !== 'gun' ? ` $${bty}` : '') + (s.flags & 64 ? ' ' + WS.reconnectingTag : '');
     const half = ctx.measureText(label).width / 2 + 3;
     for (let n = 0; n < 6; n++) {
       const hitBox = tags.find(t => Math.abs(t.x - sx) < t.w + half && Math.abs(t.y - ty) < 19);
