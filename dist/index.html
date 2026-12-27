@@ -114,6 +114,7 @@
   body.playing #volPanel { right: calc(var(--sar) + 208px); }
   #volPanel label { display: block; font-size: 12px; font-weight: 700; letter-spacing: .5px; margin: 2px 0 8px; }
   #volPanel label span { float: right; opacity: .7; }
+  #volPanel label b { font-weight: inherit; }
   #volPanel input { display: block; width: 100%; margin-top: 4px; accent-color: #7df9ff; }
   #muteBtn small { position: absolute; bottom: 1px; left: 0; right: 0; font-size: 7px; font-weight: 800; letter-spacing: .5px; }
   #reconn {
@@ -317,6 +318,47 @@
   .code { font-size: 30px; letter-spacing: .08em; }
   #shop .cash { font-size: 16px; }
   body.playing #muteBtn, body.playing #volPanel { z-index: 9; }
+
+  .code { line-height: 1.35; margin: 4px 0 2px; }
+  #howto .split { position: sticky; bottom: -16px; background: var(--panel); padding-bottom: 6px; }
+
+  /* ---- Phones held sideways (short screens): everything important fits without scrolling ---- */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .screen { padding: 6px calc(var(--sar) + 6px) 6px calc(var(--sal) + 6px); }
+    #menu .card { width: min(720px, calc(100% - 96px)); padding: 12px 16px; }
+    .menuGrid { display: grid; grid-template-columns: 1fr 1.1fr; gap: 16px; align-items: center; }
+    #menu h1 { font-size: clamp(28px, 5vw, 40px); }
+    #menu .sub { margin: 4px 0 0; font-size: 15px; }
+    .menuR input { padding: 9px 12px; }
+    .menuR button { margin-top: 6px; padding: 9px 8px 12px; min-height: 46px; }
+    .menuR .row button { margin-top: 0; }
+    .menuR .split button { font-size: 12px; }
+    .menuR .or { margin: 8px 0 6px; }
+    .menuR .status { margin-top: 4px; font-size: 14px; }
+    .iosTip { margin-top: 8px; padding: 8px 10px; font-size: 14px; }
+    #lobby .card { padding: 10px 16px; }
+    #lobby .lobbyGrid { grid-template-columns: 1fr 1fr; }
+    #lobby .code { font-size: 26px; }
+    #lobby button { margin-top: 6px; padding: 8px 8px 11px; }
+    #lobby .seg { margin-top: 6px; }
+    #lobby .seg button { margin: 0; padding: 7px 4px; }
+    #lobby .x { padding: 0; margin: 0 0 0 6px; }
+    #lobby .status { margin-top: 4px; min-height: 0; }
+    #shop { height: calc(100% - 12px); padding: 8px 10px; }
+    #shop .list { gap: 6px; margin-top: 8px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    #shop .item { padding: 7px 8px; gap: 3px; }
+    #shop .item .nm { font-size: 11px; }
+    #shop .item .ds { font-size: 14px; line-height: 1.05; }
+    #shop .item button { padding: 8px 4px 11px; font-size: 13px; }
+    #tut { top: 46px; width: min(540px, calc(100vw - var(--sal) - var(--sar) - 140px)); padding: 8px 12px;
+      display: grid; grid-template-columns: 1fr 108px; column-gap: 10px; align-items: center; }
+    #tut .step { grid-column: 1; font-size: 9px; }
+    #tut .txt { grid-column: 1; grid-row: 2; font-size: 16px; line-height: 1.1; margin: 2px 0 0; }
+    #tut .split { grid-column: 2; grid-row: 1 / span 2; flex-direction: column-reverse; gap: 4px; }
+    #tut .split button { margin: 0; padding: 7px 6px 10px; font-size: 12px; min-height: 40px; }
+    #end .card { padding: 8px 16px; width: min(760px, calc(100% - 96px)); }
+    #howto .card { padding: 10px 16px; }
+  }
 </style>
 </head>
 <body>
@@ -325,105 +367,104 @@
 <div id="ui" class="hidden">
   <button id="lbBtn" aria-label="Leaderboard"></button>
   <button id="fsBtn" aria-label="Full screen" class="hidden"></button>
-  <button id="shopBtn" class="hidden">SHOP <span class="key pcOnly hidden">(B)</span></button>
+  <button id="shopBtn" class="hidden"><span data-s="hud.shop"></span> <span class="key pcOnly hidden">(B)</span></button>
   <div id="tut" class="hidden">
-    <div class="step" id="tutStep">HOW TO PLAY · 1/3</div>
+    <div class="step" id="tutStep"></div>
     <div class="txt" id="tutText"></div>
-    <div class="split"><button class="ghost" id="tutSkip">Skip</button><button id="tutNext">Next</button></div>
+    <div class="split"><button class="ghost" id="tutSkip" data-s="tutorial.skip"></button><button id="tutNext"></button></div>
   </div>
-  <button id="boostBtn">BOOST<br><span class="key pcOnly hidden">SPACE</span></button>
-  <button id="decoyBtn" class="hidden">DECOY<br><span id="decoyCount">1</span><br><span class="key pcOnly hidden">R</span></button>
+  <button id="boostBtn"><span data-s="hud.boost"></span><br><span class="key pcOnly hidden">SPACE</span></button>
+  <button id="decoyBtn" class="hidden"><span data-s="hud.decoy"></span><br><span id="decoyCount">1</span><br><span class="key pcOnly hidden">R</span></button>
   <button id="swapBtn" class="hidden"><span id="swapIcon"></span><br><span id="swapName">-</span><br><span class="key pcOnly hidden">Q</span></button>
   <div id="toast"></div>
   <div id="banner" class="hidden"><div class="b0" id="bannerTop"></div><div class="b1" id="bannerMain"></div><div class="b2" id="bannerSub"></div></div>
-  <div id="death" class="hidden"><div class="t1" id="deathT1">DESTROYED</div><div class="t2" id="deathT2"></div></div>
+  <div id="death" class="hidden"><div class="t1" id="deathT1"></div><div class="t2" id="deathT2"></div></div>
   <div id="shop" class="hidden">
     <div class="head">
       <span class="cash" id="shopCash">$0</span>
-      <div class="seg"><button id="tabUp" class="on">Upgrades</button><button id="tabWp">Weapons</button></div>
-      <button class="ghost" id="shopClose">Close</button>
+      <div class="seg"><button id="tabUp" class="on" data-s="shop.upgrades"></button><button id="tabWp" data-s="shop.weapons"></button></div>
+      <button class="ghost" id="shopClose" data-s="shop.close"></button>
     </div>
     <div class="list" id="shopList"></div>
   </div>
   <div id="board" class="hidden">
     <div class="head" style="display:flex;justify-content:space-between;align-items:center;font-weight:700">
-      <span>LEADERBOARD <small id="boardCode" style="color:var(--dim);font-family:'Press Start 2P',monospace;font-size:9px;margin-left:6px"></small></span><button class="x" id="boardClose"></button>
+      <span><span data-s="board.title"></span> <small id="boardCode" style="color:var(--dim);font-family:'Press Start 2P',monospace;font-size:9px;margin-left:6px"></small></span><button class="x" id="boardClose"></button>
     </div>
     <div id="boardTeams" class="teams hidden"></div>
     <div id="boardRows" style="margin-top:6px"></div>
-    <div class="split"><button class="ghost" id="howBtn">How to play</button><button class="ghost" id="quitBtn">Leave match</button></div>
+    <div class="split"><button class="ghost" id="howBtn" data-s="board.howTo"></button><button class="ghost" id="quitBtn" data-s="board.leave"></button></div>
   </div>
 </div>
 
 <button id="muteBtn" aria-label="Sound"></button>
 <div id="crt"></div>
 <div id="volPanel" class="hidden">
-  <label>Music <span id="volMv"></span><input id="volM" type="range" min="0" max="100" step="5"></label>
-  <label>Effects <span id="volSv"></span><input id="volS" type="range" min="0" max="100" step="5"></label>
-  <label class="chk"><input id="crtChk" type="checkbox"> Scanlines</label>
+  <label><b data-s="misc.music"></b> <span id="volMv"></span><input id="volM" type="range" min="0" max="100" step="5"></label>
+  <label><b data-s="misc.effects"></b> <span id="volSv"></span><input id="volS" type="range" min="0" max="100" step="5"></label>
+  <label class="chk"><input id="crtChk" type="checkbox"> <b data-s="misc.scanlines"></b></label>
 </div>
-<div id="reconn" class="hidden"><div>RECONNECTING…</div><div class="t2" id="reconnT">Your ship is waiting with shields up</div></div>
+<div id="reconn" class="hidden"><div data-s="misc.reconnTitle"></div><div class="t2" id="reconnT"></div></div>
 <div id="menu" class="screen">
   <div class="card">
-    <h1>ASTEROID<br>ARENA</h1>
-    <div class="sub">Collect asteroids and bring them back to your base.<br><span style="color:var(--accent)">(And kill your friends in the process lol)</span></div>
-    <input id="nameInput" maxlength="12" placeholder="Your name" autocomplete="off" spellcheck="false">
-    <button id="createBtn" disabled>Create lobby</button>
-    <div class="split"><button class="ghost" id="menuHowBtn">How to play</button><button class="ghost" id="practiceBtn" disabled>Practice vs bots</button></div>
-    <div class="or">OR JOIN WITH A CODE</div>
-    <div class="row">
-      <input id="codeInput" maxlength="6" inputmode="numeric" pattern="[0-9]*" placeholder="6-digit code" autocomplete="off">
-      <button id="joinBtn" disabled>Join</button>
+    <div class="menuGrid">
+      <div class="menuL">
+        <h1 id="menuTitle"></h1>
+        <div class="sub"><span data-s="menu.sub"></span><br><span data-s="menu.sub2" style="color:var(--accent)"></span></div>
+        <div class="iosTip hidden" id="iosTip"></div>
+      </div>
+      <div class="menuR">
+        <input id="nameInput" maxlength="12" data-ph="menu.namePlaceholder" autocomplete="off" spellcheck="false">
+        <button id="createBtn" data-s="menu.create" disabled></button>
+        <div class="split"><button class="ghost" id="menuHowBtn" data-s="menu.howTo"></button><button class="ghost" id="practiceBtn" data-s="menu.practice" disabled></button></div>
+        <div class="or" id="menuOr" data-s="menu.or"></div>
+        <div class="row">
+          <input id="codeInput" maxlength="6" inputmode="numeric" pattern="[0-9]*" data-ph="menu.codePlaceholder" autocomplete="off">
+          <button id="joinBtn" data-s="menu.join" disabled></button>
+        </div>
+        <div class="status" id="menuStatus"></div>
+      </div>
     </div>
-    <div class="status" id="menuStatus">Connecting…</div>
-    <div class="iosTip hidden" id="iosTip">On iPhone, play full screen: tap <b>Share</b> <span id="shareIcon"></span> in Safari, choose <b>Add to Home Screen</b>, then open Asteroid Arena from your home screen.</div>
   </div>
 </div>
 
 <div id="howto" class="screen hidden">
   <div class="card">
-    <h1 style="font-size:18px">HOW TO PLAY</h1>
+    <h1 style="font-size:18px" data-s="how.title"></h1>
     <div class="howGrid">
       <div>
-        <h3>GOAL</h3>
-        <p>Bank the most points in 15 minutes. Points come from <b>delivering ore</b> to your base, and from <b>stealing</b> them in kills.</p>
-        <h3 id="ctrlTitle">CONTROLS</h3>
-        <div class="touchOnly">
-          <p><b>Left thumb</b>: drag to fly. <b>Right thumb</b>: drag to aim, <b>push to the edge to fire</b>. <b>BOOST</b> dashes, <b>&#8646;</b> swaps weapons. <b>Tap an asteroid</b> to mine it.</p>
-        </div>
-        <div class="pcOnly hidden">
-          <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly &middot; <b>mouse</b> aims &middot; <b>hold left click</b> to fire</p>
-          <p><kbd>Space</kbd> boost &middot; <kbd>Q</kbd> or <b>scroll</b> swap weapons</p>
-          <p><b>Right-click an asteroid</b> or <kbd>E</kbd> to mine &middot; <kbd>B</kbd> shop at base</p>
-          <p><kbd>R</kbd> holo decoy &middot; <kbd>Tab</kbd> scores &middot; <kbd>F</kbd> full screen &middot; <kbd>Esc</kbd> close menus</p>
-        </div>
-        <h3>MINING</h3>
-        <p>Common ore is near the edge. <b>Rare ore is only in the core</b>, inside the debris ring. Everyone wants it, so expect a fight.</p>
+        <h3 data-s="how.goalH"></h3>
+        <p data-s="how.goal"></p>
+        <h3 id="ctrlTitle" data-s="how.controlsH"></h3>
+        <div class="touchOnly"><p data-s="how.touch"></p></div>
+        <div class="pcOnly hidden"><p data-s="how.pc1"></p><p data-s="how.pc2"></p><p data-s="how.pc3"></p><p data-s="how.pc4"></p></div>
+        <h3 data-s="how.miningH"></h3>
+        <p data-s="how.mining"></p>
       </div>
       <div>
-        <h3>BANKING &amp; SHOP</h3>
-        <p>Follow the <b>H</b> arrow home. Cargo turns into points and cash. Spend cash in the <b>SHOP</b> at base. Weapons you buy are yours to keep; equip any two.</p>
-        <h3>COMBAT</h3>
-        <p>A kill drops their cargo (yours for 5s) and <b>steals some of their points</b>: the leader (&#9819;) loses the most, last place the least. Killing the leader pays a <b>big bounty</b>.</p>
-        <p style="margin-top:4px"><b>Missiles</b> lose their lock if you <b>boost</b> or duck behind an asteroid. A <b>Holo Decoy</b> (from derelict crates, or $300 in the shop) sends out a fake copy of your ship that fools enemies and missiles.</p>
-        <h3>COMEBACKS</h3>
-        <p>Players who are behind earn <b>up to +50%</b> per delivery. The <b>last 3 minutes score double</b>, and huge rare-ore drops land in the core. In the <b>last 30 seconds</b>, whoever carries the richest cargo is revealed to everyone: bank it for a big bonus, or hunt it down.</p>
+        <h3 data-s="how.bankH"></h3>
+        <p data-s="how.bank"></p>
+        <h3 data-s="how.combatH"></h3>
+        <p data-s="how.combat"></p>
+        <p style="margin-top:4px" data-s="how.items"></p>
+        <h3 data-s="how.comebackH"></h3>
+        <p data-s="how.comeback"></p>
       </div>
     </div>
-    <div class="split" style="margin-top:6px"><button class="ghost" id="howBack">Back</button><button id="howPractice">Practice vs bots</button></div>
+    <div class="split" style="margin-top:6px"><button class="ghost" id="howBack" data-s="how.back"></button><button id="howPractice" data-s="menu.practice"></button></div>
   </div>
 </div>
 
 <div id="installHelp" class="help hidden">
   <div class="card">
-    <div class="label">FULL SCREEN ON IPHONE</div>
+    <div class="label" data-s="menu.installTitle"></div>
     <ol>
-      <li>Tap the <b>Share</b> button in Safari (square with an arrow).</li>
-      <li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
-      <li>Open <b>Asteroid Arena</b> from your home screen. No tabs or bars.</li>
+      <li data-s="menu.install1"></li>
+      <li data-s="menu.install2"></li>
+      <li data-s="menu.install3"></li>
     </ol>
-    <div class="small">iPhone Safari doesn't let websites go full screen by themselves, so this is the way to do it.</div>
-    <button id="installOk">Got it</button>
+    <div class="small" data-s="menu.installNote"></div>
+    <button id="installOk" data-s="menu.gotIt"></button>
   </div>
 </div>
 
@@ -431,18 +472,18 @@
   <div class="card">
     <div class="lobbyGrid">
       <div>
-        <div class="label">LOBBY CODE</div>
+        <div class="label" data-s="lobby.code"></div>
         <div class="code" id="lobbyCode">------</div>
-        <div class="label" id="lobbyCount">1/8 ships</div>
-        <div class="seg"><button id="modeFfa" class="on">Free-for-All</button><button id="modeTeam">Teams</button></div>
-        <button id="teamBtn" class="ghost hidden">Switch team</button>
+        <div class="label" id="lobbyCount"></div>
+        <div class="seg"><button id="modeFfa" class="on" data-s="lobby.ffa"></button><button id="modeTeam" data-s="lobby.teams"></button></div>
+        <button id="teamBtn" class="ghost hidden" data-s="lobby.switchTeam"></button>
         <div id="botBox">
-          <div class="seg" id="diffSeg"><button data-d="0">Easy</button><button data-d="1" class="on">Normal</button><button data-d="2">Hard</button></div>
-          <button id="addBotBtn" class="ghost">Add bot</button>
+          <div class="seg" id="diffSeg"><button data-d="0" data-s="lobby.easy"></button><button data-d="1" class="on" data-s="lobby.normal"></button><button data-d="2" data-s="lobby.hard"></button></div>
+          <button id="addBotBtn" class="ghost" data-s="lobby.addBot"></button>
         </div>
-        <button id="startBtn" class="hidden">Start match</button>
-        <div class="status" id="waitMsg">Waiting for the host to start…</div>
-        <div class="split"><button id="shareBtn" class="ghost">Invite</button><button id="leaveBtn" class="ghost">Leave</button></div>
+        <button id="startBtn" class="hidden" data-s="lobby.start"></button>
+        <div class="status" id="waitMsg" data-s="lobby.waiting"></div>
+        <div class="split"><button id="shareBtn" class="ghost" data-s="lobby.invite"></button><button id="leaveBtn" class="ghost" data-s="lobby.leave"></button></div>
         <div class="status" id="lobbyStatus"></div>
       </div>
       <div><ul id="playerList"></ul></div>
@@ -452,22 +493,22 @@
 
 <div id="end" class="screen hidden">
   <div class="card">
-    <div class="label">MATCH OVER</div>
+    <div class="label" data-s="end.over"></div>
     <div id="endTitle"></div>
     <div id="endTeams" class="teams hidden"></div>
     <div class="endGrid">
       <div id="endRows" style="margin-top:4px"></div>
       <div>
         <div id="endAwards"></div>
-        <button id="againBtn" class="hidden">Play again</button>
-        <div class="status" id="endWait">Waiting for the host…</div>
-        <button id="endLeaveBtn" class="ghost">Leave</button>
+        <button id="againBtn" class="hidden" data-s="end.again"></button>
+        <div class="status" id="endWait" data-s="end.waitHost"></div>
+        <button id="endLeaveBtn" class="ghost" data-s="end.leave"></button>
       </div>
     </div>
   </div>
 </div>
 
-<div id="rotate">Turn your phone sideways to play</div>
+<div id="rotate" data-s="menu.rotate"></div>
 
 <script>
 (() => {
@@ -475,16 +516,34 @@
 
 let MAP_R = 2000;
 // ===== Shared physics: this is the only copy, the build puts it in both client and server =====
-const BOOST_T = 0.5, BOOST_CD = 4, SHIP_R = 14;
+const SHIP_R = 14;
+// Boost bar (safe to tweak; used by both the server and the phone's prediction)
+const BOOST_DRAIN_S = 1.6;   // seconds a full bar lasts while boost is held
+const BOOST_REFILL_S = 4;    // seconds to refill from empty to full
+const BOOST_DELAY_S = 0.5;   // pause after boosting before the bar refills
+const BOOST_UNLOCK = 0.25;   // after running dry, boost stays locked until the bar is this full
+const BOOST_TAP_S = 0.2;     // a quick tap still gives a dash this long
+const BOOST_KICK = 0.3;      // instant shove when boost starts, as a share of top speed
+const BOOST_CD = 4;          // old cooldown, only still read by the old HUD button
 function step(s, inp, dt, walls, rocks) {
   let mx = inp.mx, my = inp.my;
   const m = Math.hypot(mx, my);
   if (m > 1) { mx /= m; my /= m; }
   const dis = s.dis > 0;
   if (dis) { mx = 0; my = 0; }
-  if (inp.b && s.boostCd <= 0 && !dis) { s.boostT = BOOST_T; s.boostCd = BOOST_CD; }
-  const boosting = s.boostT > 0;
+  // boost state: en = bar 0..1, bl = 1 while locked after running dry, bd = refill pause, oc = overcharge seconds (no drain)
+  let en = s.en === undefined ? 1 : s.en, bl = s.bl || 0, bt = dis ? 0 : s.boostT;
+  const oc = s.oc > 0;
+  if (oc) bl = 0;
+  let kick = false;
+  if (inp.b && !dis && !bl && (bt > 0 || oc || en > 0.05)) {
+    if (bt <= 0) { bt = BOOST_TAP_S; kick = true; }
+    bt = Math.max(bt, dt * 1.5); // stays lit for as long as it is held
+  }
+  const boosting = bt > 0;
   if (boosting && m < 0.15) { mx = Math.cos(s.angle); my = Math.sin(s.angle); }
+  if (kick) { const k = s.spd * BOOST_KICK / (Math.hypot(mx, my) || 1); s.vx += mx * k; s.vy += my * k; }
+  if (s.hv) { const c = Math.hypot(s.x, s.y); if (c > 1) { s.vx -= s.x / c * s.hv * dt; s.vy -= s.y / c * s.hv * dt; } } // heavy twist
   const acc = s.acc * (boosting ? 2.5 : 1), maxSp = s.spd * (boosting ? 1.7 : 1);
   s.vx += mx * acc * dt; s.vy += my * acc * dt;
   const damp = Math.pow(0.4, dt);
@@ -527,14 +586,336 @@ function step(s, inp, dt, walls, rocks) {
     const out = s.vx * nx + s.vy * ny;
     if (out > 0) { s.vx -= out * nx; s.vy -= out * ny; }
   }
-  s.boostT = Math.max(0, s.boostT - dt);
-  s.boostCd = Math.max(0, s.boostCd - dt);
+  if (boosting) {
+    if (!oc) en -= dt / BOOST_DRAIN_S;
+    s.bd = BOOST_DELAY_S;
+    if (en <= 0) { en = 0; bl = 1; bt = 0; }
+  } else if (s.bd > 0) s.bd -= dt;
+  else en = Math.min(1, en + dt * (s.rg || 1) / BOOST_REFILL_S);
+  if (bl && en >= BOOST_UNLOCK) bl = 0;
+  s.en = en; s.bl = bl;
+  s.boostT = Math.max(0, bt - dt);
+  if (s.oc > 0) s.oc = Math.max(0, s.oc - dt);
   s.dis = Math.max(0, s.dis - dt);
   if (m > 0.15) s.angle = Math.atan2(inp.my, inp.mx);
   const am = Math.hypot(inp.ax, inp.ay);
   s.aim = am > 0.25 ? Math.atan2(inp.ay, inp.ax) : s.angle;
 }
 // ====================================================================
+// =====================================================================================
+//  EVERY LINE OF TEXT A PLAYER CAN READ IS IN THIS FILE.
+//
+//  Christian, this is the one file to edit to put the game in your own words:
+//   - Change only what is between the 'quotes'. Leave the names on the left alone.
+//   - Keep the {curly} bits: the game swaps them for a name or a number.
+//     Example: '{name} is back in the fight!'  shows as  'Nova is back in the fight!'
+//   - To use an apostrophe inside a line, type \' like this: 'That\'s mine'
+//   - <b>bold</b> and <br> (new line) work in the menu, tutorial and how-to-play lines.
+//   - {game} anywhere means the game's name below, so a rename is one edit.
+// =====================================================================================
+const STRINGS = {
+  gameName: 'Asteroid Arena',
+
+  // ---- Main menu ----
+  menu: {
+    sub: 'Collect asteroids and bring them back to your base.',
+    sub2: '(And kill your friends in the process lol)',
+    namePlaceholder: 'Your name',
+    defaultName: 'Pilot',
+    create: 'Create lobby',
+    howTo: 'How to play',
+    practice: 'Practice vs bots',
+    or: 'OR JOIN WITH A CODE',
+    codePlaceholder: '6-digit code',
+    join: 'Join',
+    badCode: 'Codes are 6 digits.',
+    connecting: 'Connecting… (a sleeping server can take about a minute to wake up)',
+    reconnecting: 'Reconnecting…',
+    rejoining: 'Rejoining your match…',
+    lostLobby: 'Lost connection to the lobby.',
+    rejoinFail: 'Could not rejoin: the match moved on without you.',
+    iosTip: 'On iPhone, play full screen: tap <b>Share</b> {share} in Safari, choose <b>Add to Home Screen</b>, then open {game} from your home screen.',
+    installTitle: 'FULL SCREEN ON IPHONE',
+    install1: 'Tap the <b>Share</b> button in Safari (square with an arrow).',
+    install2: 'Tap <b>Add to Home Screen</b>, then <b>Add</b>.',
+    install3: 'Open <b>{game}</b> from your home screen. No tabs or bars.',
+    installNote: 'iPhone Safari doesn\'t let websites go full screen by themselves, so this is the way to do it.',
+    gotIt: 'Got it',
+    rotate: 'Turn your phone sideways to play',
+  },
+
+  // ---- Error messages the server can send ----
+  errors: {
+    serverBusy: 'Server is busy, try again.',
+    noLobby: 'No lobby with that code.',
+    lobbyFull: 'That lobby is full (8 ships).',
+  },
+
+  // ---- Lobby ----
+  lobby: {
+    code: 'LOBBY CODE',
+    ships: '{n}/8 ships',
+    ffa: 'Free-for-All',
+    teams: 'Teams',
+    switchTeam: 'Switch team',
+    easy: 'Easy', normal: 'Normal', hard: 'Hard',
+    botTag: '{level} bot',
+    host: 'host',
+    you: 'you',
+    away: 'reconnecting…',
+    addBot: 'Add bot',
+    start: 'Start match',
+    waiting: 'Waiting for the host to start…',
+    invite: 'Invite',
+    leave: 'Leave',
+    copied: 'Invite link copied',
+    shareText: 'Join my {game} lobby: {code}',
+    twist: 'MATCH TWIST',
+  },
+
+  // ---- Match twists (the host picks one in the lobby). Name, then what it does ----
+  twists: {
+    none: ['None', 'Normal rules'],
+    random: ['Random', 'Surprise me'],
+    turbo: ['Turbo', 'Boost refills twice as fast'],
+    glass: ['Glass Cannons', 'All damage is 60% higher'],
+    rich: ['Gold Rush', 'Ore is worth 50% more, more events'],
+    heavy: ['Heavy Core', 'Gravity drags everyone to the middle'],
+    storm: ['Storm Season', 'Meteor storms all match'],
+  },
+
+  // ---- Buttons and labels during a match ----
+  hud: {
+    boost: 'BOOST',
+    boostEmpty: 'EMPTY',
+    decoy: 'DECOY',
+    shop: 'SHOP',
+    emote: 'EMOTE',
+    pts: '{n} PTS',
+    goldenTag: 'FINAL 3 MIN: 2X POINTS',
+    rushTag: 'RUSH +50%',
+    catchUpTag: 'CATCH-UP +{n}%',
+    bountyOnYou: '${n} BOUNTY ON YOU',
+    underdogTag: 'UNDERDOG +{n}% DMG',
+    overchargeTag: 'OVERCHARGE',
+    cargo: 'CARGO {units}/{cap} · ${value}',
+    cargoFull: 'CARGO FULL · ${value} · HEAD HOME',
+    enginesOffline: 'ENGINES OFFLINE',
+    hullCritical: 'HULL CRITICAL · REPAIR AT BASE',
+    turretLock: 'TURRET LOCKING ON!',
+    enemyBase: 'ENEMY BASE',
+    tooFar: 'Too far',
+    space: 'Space',          // who "killed" you when it was the map
+    turret: 'Turret',
+    release: 'RELEASE!',
+    charging: 'CHARGING',
+    fire: 'FIRE',
+    pushFurther: 'push further to fire',
+    move: 'MOVE', dragHere: 'drag here',
+    aimFire: 'AIM + FIRE', pushEdge: 'push to edge to fire',
+    // key list in the corner on computers
+    keys: [['WASD', 'fly'], ['MOUSE', 'aim'], ['HOLD CLICK', 'fire'], ['HOLD SPACE', 'boost'], ['Q / SCROLL', 'swap'],
+      ['RIGHT-CLICK / E', 'mine'], ['R', 'decoy'], ['T', 'emote'], ['B', 'shop'], ['TAB', 'scores']],
+  },
+
+  // ---- Words drawn inside the game world ----
+  world: {
+    home: 'HOME',
+    incoming: 'INCOMING {s}s',
+    doubleOre: '2X ORE',
+    decoyTag: 'DECOY',
+    revengeTag: 'REVENGE',
+    reconnectingTag: '(reconnecting)',
+    fdYou: 'YOU HAVE THE FINAL DELIVERY: ${value}. BANK IT!',
+    fdOther: 'FINAL DELIVERY ${value}',
+    locked: 'LOCKED',
+    focus: 'FOCUS',
+    derelict: 'DERELICT: SHOOT IT OPEN',
+    flare: 'SOLAR FLARE IN {s}',
+    core: 'CORE · RARE ORE',
+    supply: 'SUPPLY DROP',
+    supplyHold: 'HOLD THE ZONE',
+    supplyContested: 'CONTESTED',
+  },
+
+  // ---- Big banner when YOU get a kill ----
+  kill: {
+    eliminated: 'ELIMINATED',
+    leaderDown: 'LEADER DOWN',
+    multi: ['DOUBLE KILL', 'TRIPLE KILL', 'QUAD KILL', 'RAMPAGE'],
+    streak3: '{n} KILL STREAK',
+    streak5: 'UNSTOPPABLE · {n} STREAK',
+    streak8: 'GODLIKE · {n} STREAK',
+    cash: '{name} · +${cash}',
+    stolen: ' · +{n} pts',
+  },
+
+  // ---- When you die ----
+  death: {
+    title: 'DESTROYED',
+    by: 'DESTROYED BY {name}',
+    lost: 'Lost {n} pts · ',
+    respawn: 'Respawning in {s}',
+  },
+
+  // ---- Pop-up alerts at the top of the screen ----
+  toast: {
+    underdog: 'UNDERDOG: +{n}% damage & extra hull until your next kill',
+    revengeHunt: 'REVENGE: get {name} for +$250',
+    decoyPickup: 'Holo Decoy +1',
+    bubblePickup: 'Bubble Shield! It blocks one hit',
+    overchargePickup: 'OVERCHARGE!',
+    // sent by the server to everybody
+    revenge: 'REVENGE! {name} got back at {victim} (+${cash})',
+    backInFight: '{name} is back in the fight!',
+    leaderDown: '{name} took down the leader {victim}!',
+    fdStopped: '{name} stopped the final delivery! +${cash}',
+    derelictBy: '{name} cracked the derelict open! Grab the crates!',
+    derelict: 'The derelict broke apart! Grab the crates!',
+    freighterDown: '{name} destroyed the freighter!',
+    freighterDownAnon: 'Someone destroyed the freighter!',
+    fdStart: 'FINAL DELIVERY: the richest cargo is marked. Stop it or bank it!',
+    fdCarry: '{name} is carrying ${cash}: stop them!',
+    freighterEscaped: 'The freighter escaped.',
+    fdBanked: '{name} banked the final delivery! +{pts} pts',
+  },
+
+  // ---- Map events. First line: warning 10 seconds ahead ('' = no warning). Second: when it starts ----
+  events: {
+    ore2x: ['Double Ore Zone opens in 10s', 'Double Ore Zone is open!'],
+    shower: ['Rare asteroid shower incoming', 'Rare asteroids have landed!'],
+    giant: ['A giant Void Crystal is coming', 'Giant Void Crystal spotted!'],
+    rush: ['', 'Resource Rush! Deliveries pay +50%'],
+    freighter: ['Cargo freighter arriving in 10s', 'Freighter in range: blow it up!'],
+    blackhole: ['Black hole forming in 10s', 'Black hole! Rich plasma on its edge'],
+    golden: ['', 'FINAL 3 MINUTES: deliveries score double!'],
+    derelict: ['A derelict ship is drifting in: 10s', 'Derelict ship! Shoot it open for crates'],
+    meteor: ['Meteor storm incoming in 10s', 'Meteor storm! Dodge the red markers, grab the ore'],
+    supply: ['Supply drop inbound: 10s', 'Supply pod landed! Hold the zone alone to crack it'],
+  },
+
+  // ---- Shop ----
+  shop: {
+    upgrades: 'Upgrades', weapons: 'Weapons', close: 'Close',
+    buy: 'Buy ${n}', max: 'MAX', full: 'FULL', equip: 'Equip', equipped: 'EQUIPPED', inHand: 'IN HAND',
+    items: 'ITEMS', guns: 'WEAPONS',
+    note: 'Weapons you buy are yours to keep. Two are equipped; the swap button switches between them. Equipping replaces the one in your hands.',
+    decoy: 'Holo Decoy  ×{n}/2',
+    decoyDesc: 'Fake copy of your ship. Fools enemies and their missiles.',
+    bubble: 'Bubble Shield  ×{n}/1',
+    bubbleDesc: 'Blocks one hit, even a full sniper shot. Lost when you die.',
+  },
+  upgrades: { // name, what one level gives
+    cargo: ['Cargo Hold', '+20% capacity'],
+    mining: ['Mining Laser', '+15% speed, +10% range'],
+    engines: ['Engines', '+8% speed, +12% accel'],
+    shields: ['Shields', '+15% shields'],
+    hull: ['Hull Plating', '+12% hull'],
+    dmg: ['Weapon Damage', '+12% damage'],
+    sys: ['Weapon Systems', '−10% cooldown'],
+  },
+  weapons: { // name, description, short name on the swap button
+    pulse: ['Pulse Cannon', 'Reliable all-rounder', 'PULSE'],
+    laser: ['Heat Laser', 'Beam heats up the longer you hold it on a target', 'HEAT'],
+    scatter: ['Scatter Gun', 'Shotgun blast up close', 'SCAT'],
+    missiles: ['Swarm Missiles', 'Lock on to who you aim at', 'MSL'],
+    ion: ['Ion Lance', 'Drains shields, stalls engines', 'ION'],
+    sniper: ['Sniper Beam', 'Hold to charge, release to fire. Full charge kills', 'SNIPE'],
+    drones: ['Combat Drones', 'Orbit you and auto-shoot', 'DRONE'],
+    gravity: ['Gravity Well', 'Sucks ships into grinding debris, then explodes', 'GRAV'],
+    chain: ['Chain Lightning', 'Arcs between nearby enemies', 'ZAP'],
+  },
+
+  // ---- Quick chat bubbles over your ship ----
+  emotes: ['GG', 'lol', 'Mine!', 'Run!', 'Truce?', 'Come here'],
+
+  // ---- Leaderboard ----
+  board: {
+    title: 'LEADERBOARD', code: 'CODE {code}', ms: ' · {n}MS', howTo: 'How to play', leave: 'Leave match',
+    blue: 'Blue {n}', red: 'Red {n}',
+  },
+
+  // ---- End of match ----
+  end: {
+    over: 'MATCH OVER', draw: 'It\'s a draw!', wins: '{name} wins!', bot: '(bot)',
+    again: 'Play again', waitHost: 'Waiting for the host…', leave: 'Leave',
+    blue: 'Blue', red: 'Red',
+  },
+  awards: { // award name, then the number line under it
+    topMiner: ['Top Miner', '{n} ore mined'],
+    pirate: ['Pirate', '{n} value stolen'],
+    survivor: ['Survivor', '{n} deaths'],
+    survivorOne: ['Survivor', '{n} death'],
+  },
+
+  // ---- Your pilot career (saved on this device only) ----
+  career: {
+    level: 'LVL {n}',
+    xp: '{have}/{need} XP',
+    xpGain: '+{n} XP',
+    levelUp: 'LEVEL UP!',
+    newBest: 'NEW BEST!',
+    totals: '{matches} matches · {kills} kills · best {best} pts',
+    // ranks: [level you need, title]
+    ranks: [[1, 'Space Rookie'], [3, 'Rock Hauler'], [5, 'Ore Runner'], [8, 'Belt Raider'], [12, 'Void Hunter'], [16, 'Star Captain'], [20, 'Arena Legend'], [30, 'Asteroid God']],
+    // where the XP came from
+    xpMatch: 'Match', xpKills: 'Kills', xpPoints: 'Points', xpPlace: 'Placing',
+  },
+
+  // ---- How to play screen ----
+  how: {
+    title: 'HOW TO PLAY',
+    goalH: 'GOAL',
+    goal: 'Bank the most points in 15 minutes. Points come from <b>delivering ore</b> to your base, and from <b>stealing</b> them in kills.',
+    controlsH: 'CONTROLS',
+    touch: '<b>Left thumb</b>: drag to fly. <b>Right thumb</b>: drag to aim, <b>push to the edge to fire</b>. <b>Hold BOOST</b> to dash, <b>&#8646;</b> swaps weapons. <b>Tap an asteroid</b> to mine it.',
+    pc1: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly &middot; <b>mouse</b> aims &middot; <b>hold left click</b> to fire',
+    pc2: '<b>Hold</b> <kbd>Space</kbd> to boost &middot; <kbd>Q</kbd> or <b>scroll</b> swap weapons',
+    pc3: '<b>Right-click an asteroid</b> or <kbd>E</kbd> to mine &middot; <kbd>B</kbd> shop at base',
+    pc4: '<kbd>R</kbd> holo decoy &middot; <kbd>T</kbd> emotes &middot; <kbd>Tab</kbd> scores &middot; <kbd>F</kbd> full screen &middot; <kbd>Esc</kbd> close menus',
+    miningH: 'MINING',
+    mining: 'Common ore is near the edge. <b>Rare ore is only in the core</b>, inside the debris ring. Everyone wants it, so expect a fight.',
+    bankH: 'BANKING &amp; SHOP',
+    bank: 'Follow the <b>H</b> arrow home. Cargo turns into points and cash. Spend cash in the <b>SHOP</b> at base. Weapons you buy are yours to keep; equip any two.',
+    combatH: 'COMBAT',
+    combat: 'A kill drops their cargo (yours for 5s) and <b>steals some of their points</b>: the leader (&#9819;) loses the most, last place the least. Killing the leader pays a <b>big bounty</b>.',
+    items: '<b>Missiles</b> lose their lock if you <b>boost</b> or duck behind an asteroid. A <b>Holo Decoy</b> fools enemies and missiles. A <b>Bubble Shield</b> blocks one hit. The <b>Sniper</b> charges while you hold fire: watch for its aiming laser.',
+    comebackH: 'COMEBACKS',
+    comeback: 'Players who are behind earn <b>up to +50%</b> per delivery. The <b>last 3 minutes score double</b>, and huge rare-ore drops land in the core. In the <b>last 30 seconds</b>, whoever carries the richest cargo is revealed to everyone: bank it for a big bonus, or hunt it down.',
+    back: 'Back',
+  },
+
+  // ---- First-time tutorial (3 short steps) ----
+  tutorial: {
+    step: 'HOW TO PLAY · {n}/{total}', skip: 'Skip', next: 'Next', done: 'Got it',
+    touch: [
+      'Fly: put your <b>left thumb</b> anywhere on the left side of the screen and drag.',
+      'Shoot: put your <b>right thumb</b> on the right side and drag to aim. <b>Push all the way to the edge to fire</b>: the circle turns red.',
+      'Mine: <b>tap an asteroid</b> to lock your mining laser on. When cargo is full, follow the <b>H</b> arrow home to bank it and open the <b>SHOP</b>.',
+    ],
+    pc: [
+      'Fly with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> (or the arrow keys). Hold <kbd>Space</kbd> to boost.',
+      'Aim with the <b>mouse</b> and <b>hold left click to fire</b>. Press <kbd>Q</kbd> or <b>scroll</b> to swap weapons.',
+      '<b>Right-click an asteroid</b> (or press <kbd>E</kbd> near one) to mine. When cargo is full, follow the <b>H</b> arrow home, then press <kbd>B</kbd> for the shop. <kbd>Tab</kbd> shows scores.',
+    ],
+  },
+
+  // ---- "Reconnecting" box and sound menu ----
+  misc: {
+    reconnTitle: 'RECONNECTING…',
+    reconnSub: 'Your ship is waiting with shields up · {s}s',
+    music: 'Music', effects: 'Effects', scanlines: 'Scanlines',
+  },
+};
+
+// Fills the {curly} bits in a line. Unknown names are left as they are.
+function say(line, vals) {
+  return String(line).replace(/\{(\w+)\}/g, (m, k) => k === 'game' ? STRINGS.gameName : vals && vals[k] !== undefined ? vals[k] : m);
+}
+// Text sent by the server: a key into one of the lists above (with its values), or an already written line.
+function serverSay(group, x, vals) {
+  return say(Object.prototype.hasOwnProperty.call(STRINGS[group], x) ? STRINGS[group][x] : x, vals);
+}
 
 const DT = 1 / 20;
 const INTERP_DELAY = 110;
@@ -673,7 +1054,11 @@ let ctx = mainCtx; // points at the low-res pixel canvas while the world is draw
 // Pixel look: the world is drawn on a small canvas (1 game pixel = PIX screen px), then scaled up with hard edges.
 // Text drawn in the world is collected and written afterwards at full resolution so it stays readable.
 const pixCanvas = document.createElement('canvas');
-const pixCtx = pixCanvas.getContext('2d');
+const pixCtx = pixCanvas.getContext('2d', { alpha: false });
+// The browser scales the small canvas up (crisp, and off the main thread); #game on top holds text and HUD.
+pixCanvas.id = 'world';
+pixCanvas.style.cssText = 'right:auto;bottom:auto;pointer-events:none';
+canvas.parentNode.insertBefore(pixCanvas, canvas);
 let PIX = 2;
 const worldText = [];
 for (const fn of ['fillText', 'strokeText']) {
@@ -696,14 +1081,13 @@ function flushWorldText() {
 }
 function beginWorld() {
   ctx = pixCtx;
-  pixCtx.setTransform(1, 0, 0, 1, 0, 0); pixCtx.clearRect(0, 0, pixCanvas.width, pixCanvas.height);
+  pixCtx.setTransform(1, 0, 0, 1, 0, 0);
   pixCtx.setTransform(1 / PIX, 0, 0, 1 / PIX, 0, 0); // world code keeps drawing in screen px
 }
 function endWorld() {
   ctx = mainCtx;
   mainCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  mainCtx.imageSmoothingEnabled = false;
-  mainCtx.drawImage(pixCanvas, 0, 0, pixCanvas.width * PIX, pixCanvas.height * PIX);
+  mainCtx.clearRect(0, 0, W, H);
   flushWorldText();
 }
 let W = 0, H = 0, DPR = 1, SAL = 0, SAR = 0;
@@ -713,6 +1097,7 @@ function resize() {
   canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
   PIX = Math.max(2, Math.round(Math.min(W, H) / 190)); // medium pixels: ~190 game pixels top to bottom
   pixCanvas.width = Math.ceil(W / PIX); pixCanvas.height = Math.ceil(H / PIX);
+  pixCanvas.style.width = pixCanvas.width * PIX + 'px'; pixCanvas.style.height = pixCanvas.height * PIX + 'px';
   const cs = getComputedStyle(document.documentElement);
   SAL = parseFloat(cs.getPropertyValue('--sal')) || 0;
   SAR = parseFloat(cs.getPropertyValue('--sar')) || 0;
@@ -759,7 +1144,7 @@ const SND = (() => {
     else { const old = Number(localStorage.getItem('aa_sound')) || 0; if (old >= 1) volM = 0; if (old >= 2) volS = 0; }
   } catch (_) {}
   const lastAt = {};
-  const GAP = { pulse: 0.06, scatter: 0.08, missile: 0.07, ion: 0.08, turret: 0.07, drone: 0.07, laser: 0.16,
+  const GAP = { pulse: 0.06, scatter: 0.08, missile: 0.07, ion: 0.08, turret: 0.07, drone: 0.07, laser: 0.16, charge: 0.11, aimed: 0.45, bigshot: 0.1,
     hit: 0.06, hm: 0.04, hmHull: 0.04, rock: 0.06, rockBig: 0.08, droneDown: 0.05, chain: 0.1, boom: 0.08, mine: 0.3, blip: 0.1, click: 0.05, coin: 0.1, hurt: 0.08 };
   function silentUrl() { // tiny silent wav, used to unlock audio and keep iPhone audio awake
     const n = 4000, b = new ArrayBuffer(44 + n), v = new DataView(b), w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
@@ -798,12 +1183,15 @@ const SND = (() => {
     if (ac.state !== 'running') { ac.resume().catch(() => {}); return; }
     if (x !== undefined) { const d = Math.hypot(x - cam.x, y - cam.y); v *= Math.max(0, 1 - d / 1150); if (v < 0.06) return; }
     let key = name, rate = 0.95 + Math.random() * 0.1; // small pitch wobble so repeats don't sound robotic
+    if (name === 'charge') { key = 'laser'; rate = 0.55 + 1.6 * (extra || 0); } // sniper charge: rising whine
+    else if (name === 'aimed') { key = 'lock'; rate = 0.7; }                     // someone is aiming at you
+    else if (name === 'bigshot') { key = 'gblast'; rate = 1.7; }                 // the crack of a full-charge shot
     if (name === 'hm' && extra) key = 'hmHull';
     if (name === 'laser' && extra) rate = 0.85 + 0.75 * extra; // pitch climbs as the beam heats up
     if (name === 'kill') rate = Math.pow(2, Math.min(4, (extra || 1) - 1) / 12 * 2); // climbs on multi-kills
-    const now = ac.currentTime, gap = GAP[key] || 0.03;
-    if (lastAt[key] && now - lastAt[key] < gap) return;
-    lastAt[key] = now;
+    const now = ac.currentTime, gap = GAP[name] || GAP[key] || 0.03;
+    if (lastAt[name] && now - lastAt[name] < gap) return;
+    lastAt[name] = now;
     const m = SFX_MAP[key];
     if (!sprite || !m) return;
     const src = ac.createBufferSource(), g = ac.createGain();
@@ -1056,7 +1444,7 @@ function onSnapshot(m) {
   const mine = ships.get(myId);
   if (!mine) return;
   const srv = { x: mine[1], y: mine[2], vx: mine[3], vy: mine[4], angle: mine[5], aim: mine[6],
-    boostT: info.bt, boostCd: info.bc, dis: info.dis, acc: info.acc, spd: info.spd };
+    boostT: info.bt, boostCd: info.bc || 0, en: info.en, bl: info.bl, bd: info.bd || 0, oc: info.oc || 0, rg: info.rg || 1, hv: info.hv || 0, dis: info.dis, acc: info.acc, spd: info.spd };
   pending = pending.filter(p => p.seq > m.a);
   if (!me) { me = { ...srv }; mePrev = { ...srv }; offset.x = 0; offset.y = 0; return; }
   const ox = me.x, oy = me.y;
@@ -1077,7 +1465,7 @@ function onGlobal(g) {
     const type = EVENT_TYPES[e[1]], key = e[0] + ':' + e[6];
     if (seenEvents.has(key)) continue;
     seenEvents.add(key);
-    const txt = EVENT_TEXT[type][e[6] ? 0 : 1];
+    const txt = (EVENT_TEXT[type] || [])[e[6] ? 0 : 1];
     if (txt) { toast(txt); SND.play('alarm'); }
   }
 }
@@ -1089,6 +1477,404 @@ function leaderId() {
 }
 function pname(id) { const p = players.get(id); return p ? p.name : '?'; }
 function pcolor(id) { const p = players.get(id); return p ? p.color : '#ffffff'; }
+// Phones get a smaller particle budget and less shake; past the cap new particles replace old ones
+const LOWFX = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+const MAX_PARTICLES = LOWFX ? 260 : 480;
+let pRing = 0;
+function addParticle(x, y, vx, vy, life, color, size, extra) {
+  const p = { x, y, vx, vy, life, max: life, color, size };
+  if (extra) Object.assign(p, extra);
+  if (particles.length < MAX_PARTICLES) particles.push(p);
+  else particles[pRing = (pRing + 1) % MAX_PARTICLES] = p;
+}
+// Ships blow apart: flash, shockwave, hull shards in the ship's color, fire and smoke
+function shipExplosion(x, y, vid) {
+  const color = pcolor(vid);
+  addParticle(x, y, 0, 0, 0.3, 'flash', 70);
+  rings.push({ x, y, r0: 10, r1: 150, life: 0.5, max: 0.5, color: '#ffd9a0', w: 5 });
+  for (let i = 0; i < 12; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 90 + Math.random() * 200;
+    addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 1 + Math.random() * 0.6, color, 4 + Math.random() * 6,
+      { shard: true, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14 });
+  }
+  for (let i = 0; i < 40; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 260;
+    addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.4 + Math.random() * 0.6, Math.random() < 0.5 ? '#ffb15a' : '#ff5d3d', 3);
+  }
+  for (let i = 0; i < 14; i++) {
+    const a = Math.random() * Math.PI * 2, sp = 20 + Math.random() * 60;
+    addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 1.2 + Math.random(), 'rgba(140,145,160,0.35)', 8, { smoke: true });
+  }
+  if (vid !== myId && Math.hypot(x - cam.x, y - cam.y) < 700) addShake(4);
+}
+let bannerTimer = null;
+function banner(top, main, sub) {
+  const b = $('banner');
+  $('bannerTop').textContent = top || ''; $('bannerMain').textContent = main; $('bannerSub').textContent = sub || '';
+  b.classList.remove('hidden', 'pop'); void b.offsetWidth; b.classList.add('pop');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => b.classList.add('hidden'), 2000);
+}
+
+// ---------- Toast ----------
+let toastTimer = null;
+function toast(text) {
+  const el = $('toast');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+// ---------- Neon effects ----------
+function rgba(hex, a) {
+  const h = hex.replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+function strokeLine(x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+// Glowing line in screen space: soft outer glow, colored body, white-hot core
+function neonLine(x1, y1, x2, y2, color, width, alpha = 1) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = 0.14 * alpha; ctx.lineWidth = width * 3.2; strokeLine(x1, y1, x2, y2);
+  ctx.globalAlpha = 0.45 * alpha; ctx.lineWidth = width * 1.5; strokeLine(x1, y1, x2, y2);
+  ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 0.95 * alpha; ctx.lineWidth = Math.max(1, width * 0.45); strokeLine(x1, y1, x2, y2);
+  ctx.restore();
+}
+// Glows and soft discs are drawn once into small sprites and stamped from then on (no per-frame gradients or shadowBlur)
+const sprites = new Map();
+function radialSprite(key, stops, size = 64) {
+  let c = sprites.get(key);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'), h = size / 2, gr = g.createRadialGradient(h, h, 0, h, h, h);
+  for (const [at, col] of stops) gr.addColorStop(at, col);
+  g.fillStyle = gr; g.fillRect(0, 0, size, size);
+  sprites.set(key, c);
+  return c;
+}
+function glow(x, y, r, color, alpha = 1) {
+  if (r <= 0 || alpha <= 0 || x + r < 0 || y + r < 0 || x - r > W || y - r > H) return;
+  const spr = sprites.get(color) || radialSprite(color, [[0, 'rgba(255,255,255,0.9)'], [0.25, rgba(color, 0.75)], [1, rgba(color, 0)]]);
+  const op = ctx.globalCompositeOperation, ga = ctx.globalAlpha;
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = ga * Math.min(1, alpha);
+  ctx.drawImage(spr, x - r, y - r, r * 2, r * 2);
+  ctx.globalCompositeOperation = op; ctx.globalAlpha = ga;
+}
+// screen-edge tint (hurt, golden minutes): one cached picture per color and screen size
+function vignette(color, inner, outer, alpha) {
+  const w = pixCanvas.width, h = pixCanvas.height, key = 'v' + color + w + 'x' + h;
+  let c = sprites.get(key);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * inner, w / 2, h / 2, Math.max(w, h) * outer);
+    gr.addColorStop(0, rgba(color, 0)); gr.addColorStop(1, rgba(color, 1));
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    sprites.set(key, c);
+  }
+  ctx.globalAlpha = Math.min(1, alpha); ctx.drawImage(c, 0, 0, W, H); ctx.globalAlpha = 1;
+}
+function drawBeams(list) {
+  for (const s of list) {
+    if (!(s.flags & 1)) continue;
+    const p = players.get(s.owner || s.id), color = p ? p.color : '#ffffff';
+    const nx = s.x + Math.cos(s.angle) * 16, ny = s.y + Math.sin(s.angle) * 16;
+    // Mining laser: pulsing beam, a crackling energy strand, ore flowing back into the ship
+    if (s.mine) {
+      const a = world.ast.get(s.mine);
+      if (a && a.amount > 0) {
+        const oc = ORE_COLORS[a.ti].spec;
+        const dx = a.x - nx, dy = a.y - ny, d = Math.hypot(dx, dy) || 1, er = astR(a) * 0.7;
+        const ex = a.x - dx / d * er, ey = a.y - dy / d * er;
+        const x1 = SX(nx), y1 = SY(ny), x2 = SX(ex), y2 = SY(ey);
+        const pulse = 0.85 + 0.15 * Math.sin(time * 18 + s.id);
+        neonLine(x1, y1, x2, y2, color, (2.6 * scale + 1.4) * pulse, 0.9);
+        // crackling strand
+        const len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = rgba(oc, 0.7); ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        const segs = Math.max(6, Math.floor(len / 14));
+        for (let i = 0; i <= segs; i++) {
+          const t = i / segs, amp = Math.sin(t * Math.PI) * (4 + 3 * Math.sin(time * 9 + i)) * scale;
+          const off = Math.sin(t * 22 - time * 26 + s.id) * amp;
+          ctx.lineTo(x1 + ux * len * t - uy * off, y1 + uy * len * t + ux * off);
+        }
+        ctx.stroke(); ctx.restore();
+        // ore flowing to the ship
+        for (let k = 0; k < 4; k++) {
+          const t = 1 - ((time * 1.1 + k / 4 + s.id * 0.13) % 1);
+          glow(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, 5 * scale + 3, oc, 0.9);
+        }
+        glow(x2, y2, (16 + 4 * Math.sin(time * 14)) * scale + 6, oc, 0.95);
+        glow(x1, y1, 7 * scale + 3, color, 0.8);
+        if (Math.random() < 0.35) {
+          const ang = Math.atan2(-dy, -dx) + (Math.random() - 0.5) * 2.2, sp = 40 + Math.random() * 90;
+          addParticle(ex, ey, Math.cos(ang) * sp, Math.sin(ang) * sp, 0.45, oc, 2);
+        }
+      }
+    }
+    // Beam Laser
+    if (s.beam > 0 && s.w !== W_SNIPER) {
+      const ex = s.x + Math.cos(s.aim) * s.beam, ey = s.y + Math.sin(s.aim) * s.beam;
+      const flick = 0.8 + Math.random() * 0.25, heat = Math.min(1, (s.ch || 0) / 10);
+      neonLine(SX(s.x), SY(s.y), SX(ex), SY(ey), color, (4.5 * scale + 2) * flick * (1 + 1.4 * heat), 1);
+      if (heat > 0.15) neonLine(SX(s.x), SY(s.y), SX(ex), SY(ey), '#ffffff', (2 * scale + 1) * (0.5 + heat) * flick, heat); // white-hot core
+      glow(SX(ex), SY(ey), (20 * flick) * scale * (1 + heat) + 8, heat > 0.6 ? '#ffffff' : color, 1);
+      if (heat > 0.5 && Math.random() < heat) { const ang = Math.random() * Math.PI * 2, sp = 90 + Math.random() * 200; addParticle(ex, ey, Math.cos(ang) * sp, Math.sin(ang) * sp, 0.35, '#ffd166', 2); }
+      glow(SX(s.x), SY(s.y), 10 * scale + 4, color, 0.9);
+      if (Math.random() < 0.5) { const ang = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 120; addParticle(ex, ey, Math.cos(ang) * sp, Math.sin(ang) * sp, 0.3, color, 2); }
+    }
+    if (s.w === W_SNIPER && s.ch > 0) drawSniperAim(s, color);
+  }
+}
+// ---------- Sniper ----------
+const AIM_WARN = '#ff3b5c';
+const nose = (s, d) => [s.x + Math.cos(s.aim) * d, s.y + Math.sin(s.aim) * d];
+// While a sniper charges everyone sees the thin aim line: it steadies and brightens, and turns warning red when full
+function drawSniperAim(s, color) {
+  const c = Math.min(1, s.ch / 10), full = s.ch >= 10, col = full ? AIM_WARN : color;
+  const [mx, my] = nose(s, 22), gx = SX(mx), gy = SY(my);
+  if (s.beam > 0) {
+    const [ex, ey] = nose(s, s.beam), x2 = SX(ex), y2 = SY(ey);
+    const wob = (1 - c) * 7 * Math.sin(time * 37 + s.id);
+    const nx = -Math.sin(s.aim) * wob * scale, ny = Math.cos(s.aim) * wob * scale;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = 0.1 + 0.2 * c; ctx.lineWidth = PIX * (full ? 4 : 2.5); strokeLine(gx, gy, x2 + nx, y2 + ny);
+    ctx.globalAlpha = full ? (Math.sin(time * 30) > -0.3 ? 1 : 0.6) : 0.35 + 0.45 * c; ctx.lineWidth = PIX;
+    if (!full) { ctx.setLineDash([3 + 14 * c, 6 - 4 * c]); ctx.lineDashOffset = -time * 90; }
+    strokeLine(gx, gy, x2 + nx, y2 + ny);
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+    ctx.restore();
+    ctx.fillStyle = col; ctx.fillRect(x2 + nx - PIX, y2 + ny - PIX, PIX * 2, PIX * 2);
+    glow(x2 + nx, y2 + ny, (8 + 8 * c) * scale + 3, col, 0.4 + 0.5 * c);
+  }
+  // energy gathering at the muzzle
+  glow(gx, gy, (8 + 26 * c) * scale + 2, col, 0.55 + 0.45 * c);
+  if (full) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = PIX; circle(gx, gy, (13 + 3 * Math.sin(time * 24)) * scale); ctx.stroke(); }
+  for (let i = 0; i < 5; i++) { // pixel motes spiralling in
+    const t = (time * (1.4 + c * 2) + i / 5) % 1, a = i * 1.26 + time * 3, r = (1 - t) * (24 + 22 * c) * scale;
+    ctx.fillStyle = i % 2 ? '#ffffff' : col; ctx.globalAlpha = t * (0.4 + 0.6 * c);
+    ctx.fillRect(gx + Math.cos(a) * r, gy + Math.sin(a) * r, PIX, PIX);
+  }
+  ctx.globalAlpha = 1;
+}
+// Is an enemy's aim line on my ship? Returns that sniper (the most charged one).
+function sniperOn(list, me) {
+  let best = null;
+  const mine = players.get(myId);
+  for (const s of list) {
+    if (s.id === myId || s.owner === myId || s.w !== W_SNIPER || !(s.ch > 0) || !(s.beam > 0) || !(s.flags & 1)) continue;
+    const p = players.get(s.owner || s.id);
+    if (mode === 'team' && p && mine && p.ti === mine.ti) continue;
+    const dx = Math.cos(s.aim), dy = Math.sin(s.aim), rx = me.x - s.x, ry = me.y - s.y, t = rx * dx + ry * dy;
+    if (t < 0 || t > s.beam + 40 || Math.abs(rx * dy - ry * dx) > 34) continue;
+    if (!best || s.ch > best.ch) best = s;
+  }
+  return best;
+}
+// Big unmistakable warning over your own ship, pointing back at the shooter
+function drawAimedWarning(sn, me) {
+  const sx = SX(me.x), sy = SY(me.y), full = sn.ch >= 10, on = Math.sin(time * (full ? 30 : 16)) > 0;
+  vignette(AIM_WARN, 0.3, 0.68, 0.18 + 0.2 * (sn.ch / 10) + (on ? 0.12 : 0));
+  const r = (34 - 8 * (sn.ch / 10)) * scale + 6;
+  ctx.strokeStyle = on ? '#ffffff' : AIM_WARN; ctx.lineWidth = PIX;
+  for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(sx, sy, r, i * Math.PI / 2 + time * 3, i * Math.PI / 2 + time * 3 + 0.7); ctx.stroke(); }
+  const a = Math.atan2(sn.y - me.y, sn.x - me.x), ax = sx + Math.cos(a) * (r + 14), ay = sy + Math.sin(a) * (r + 14);
+  ctx.save(); ctx.translate(ax, ay); ctx.rotate(a);
+  ctx.fillStyle = on ? '#ffffff' : AIM_WARN;
+  ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-4, -8); ctx.lineTo(-4, 8); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+// charge whine for every sniper in earshot, a tick when yours is ready, a warning beep when one points at you
+let myCharge = 0;
+function sniperSounds(list, me) {
+  let mine = 0;
+  for (const s of list) {
+    if (s.w !== W_SNIPER || !(s.ch > 0) || !(s.flags & 1)) continue;
+    if (s.id === myId) mine = s.ch;
+    if (s.ch < 10) SND.play('charge', s.id === myId ? 0.55 : 0.35, s.x, s.y, s.ch / 10);
+  }
+  if (mine >= 10 && myCharge < 10) SND.play('lock', 1.3);
+  myCharge = mine;
+  if (me && sniperOn(list, me)) SND.play('aimed', 1);
+}
+// The shot itself: the harder it was charged the fatter the beam; a full one is huge
+function sniperShot(x1, y1, x2, y2, owner, power) {
+  const full = power >= 10, k = power / 10, color = pcolor(owner), life = full ? 0.6 : 0.22 + 0.15 * k;
+  shots.push({ x1, y1, x2, y2, color, life, max: life, k, full });
+  const len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / (len || 1), uy = (y2 - y1) / (len || 1);
+  addParticle(x1, y1, 0, 0, 0.15, 'flash', 12 + 26 * k);
+  const n = Math.round((full ? 36 : 6 + 10 * k));
+  for (let i = 0; i < n; i++) {
+    const t = Math.random() * len, side = (Math.random() - 0.5) * (full ? 220 : 90);
+    addParticle(x1 + ux * t, y1 + uy * t, -uy * side, ux * side, 0.25 + Math.random() * 0.4, i % 3 ? color : '#ffffff', full ? 4 : 2);
+  }
+  if (full) {
+    rings.push({ x: x1, y: y1, r0: 8, r1: 90, life: 0.35, max: 0.35, color: '#ffffff', w: 5 });
+    rings.push({ x: x2, y: y2, r0: 8, r1: 130, life: 0.45, max: 0.45, color, w: 7 });
+    addParticle(x2, y2, 0, 0, 0.25, 'flash', 40);
+    SND.play('bigshot', 0.9, x1, y1);
+  }
+  SND.play('sniper', owner === myId ? 1.2 : 0.9, x1, y1);
+  if (owner === myId) addShake(full ? 7 : 2 + 2 * k);
+}
+function drawSniperShot(b) {
+  const a = b.life / b.max, x1 = SX(b.x1), y1 = SY(b.y1), x2 = SX(b.x2), y2 = SY(b.y2);
+  if (!b.full) {
+    neonLine(x1, y1, x2, y2, b.color, (3 + 5 * b.k) * a * (scale + 0.4) + 1, a);
+  } else {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'butt';
+    const w = PIX * Math.max(1, Math.round(9 * a));
+    ctx.strokeStyle = b.color; ctx.globalAlpha = 0.3 * a; ctx.lineWidth = w * 2.6; strokeLine(x1, y1, x2, y2);
+    ctx.globalAlpha = 0.85 * Math.min(1, a * 1.5); ctx.lineWidth = w * 1.4; strokeLine(x1, y1, x2, y2);
+    ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = Math.min(1, a * 2); ctx.lineWidth = Math.max(PIX, w * 0.6); strokeLine(x1, y1, x2, y2);
+    // pixel blocks jittering along both edges
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+    ctx.fillStyle = '#ffffff'; ctx.globalAlpha = a;
+    for (let d = (time * 900) % 26; d < len; d += 26) {
+      const off = (Math.random() < 0.5 ? -1 : 1) * (w * 0.9 + Math.random() * 6);
+      ctx.fillRect(x1 + ux * d - uy * off, y1 + uy * d + ux * off, PIX * 2, PIX * 2);
+    }
+    ctx.restore();
+  }
+  glow(x2, y2, (b.full ? 60 : 24) * a * scale + 6, b.color, a);
+  glow(x1, y1, (b.full ? 40 : 16) * a * scale + 4, b.color, a);
+}
+function drawDrones(list) {
+  for (const s of list) {
+    if (!(s.flags & 1) || s.w !== W_DRONES || !s.dn) continue;
+    const p = players.get(s.owner || s.id), color = p ? p.color : '#ffffff';
+    const n = s.dn & 7, alive = s.dn >> 3;
+    const st = srvClock.st + (performance.now() - srvClock.at) / 1000 - (s.id === myId ? 0 : 0.11);
+    for (let i = 0; i < n; i++) {
+      if (!(alive & (1 << i))) continue; // wrecked, rebuilding
+      const a = st * 2.2 + i * Math.PI * 2 / n;
+      const x = SX(s.x + Math.cos(a) * 46), y = SY(s.y + Math.sin(a) * 46), r = 5 * scale + 2;
+      glow(x, y, r * 3, color, 0.6);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a + Math.PI / 2);
+      ctx.fillStyle = '#0b1020'; ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(0, -r * 1.3); ctx.lineTo(r, 0); ctx.lineTo(0, r * 1.3); ctx.lineTo(-r, 0); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+    }
+  }
+}
+function drawShots(dt) {
+  shots = shots.filter(b => (b.life -= dt) > 0);
+  for (const b of shots) drawSniperShot(b);
+}
+function drawFxExtras(dt) {
+  // shockwaves
+  rings = rings.filter(r => (r.life -= dt) > 0);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const r of rings) {
+    const t = 1 - r.life / r.max, rad = (r.r0 + (r.r1 - r.r0) * t) * scale;
+    ctx.globalAlpha = r.life / r.max; ctx.strokeStyle = r.color; ctx.lineWidth = r.w * (1 - t) + 1;
+    circle(SX(r.x), SY(r.y), Math.max(1, rad)); ctx.stroke();
+  }
+  ctx.restore();
+  // chain lightning
+  arcs = arcs.filter(a => (a.life -= dt) > 0);
+  for (const a of arcs) {
+    const k = a.life / a.max;
+    for (let i = 0; i + 1 < a.pts.length; i++) {
+      const [x1, y1] = a.pts[i], [x2, y2] = a.pts[i + 1];
+      const pts = [[SX(x1), SY(y1)]], n = 7, len = Math.hypot(x2 - x1, y2 - y1) || 1;
+      for (let j = 1; j < n; j++) {
+        const t = j / n, off = (Math.random() - 0.5) * 26 * scale;
+        pts.push([SX(x1 + (x2 - x1) * t - (y2 - y1) / len * off), SY(y1 + (y2 - y1) * t + (x2 - x1) / len * off)]);
+      }
+      pts.push([SX(x2), SY(y2)]);
+      for (let j = 0; j + 1 < pts.length; j++) neonLine(pts[j][0], pts[j][1], pts[j + 1][0], pts[j + 1][1], '#7fd4ff', 2.4 * scale + 1, k);
+      glow(SX(x2), SY(y2), 16 * scale + 5, '#7fd4ff', k);
+    }
+  }
+}
+function drawHitFeedback(dt) {
+  hitMarks = hitMarks.filter(h => (h.life -= dt) > 0);
+  for (const h of hitMarks) {
+    const x = SX(h.x), y = SY(h.y), z = 7 + (1 - h.life / 0.22) * 4;
+    ctx.strokeStyle = h.hull ? '#ff5d5d' : '#ffffff'; ctx.lineWidth = 2.5; ctx.globalAlpha = Math.min(1, h.life * 6);
+    for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) strokeLine(x + sx * z * 0.5, y + sy * z * 0.5, x + sx * z * 1.3, y + sy * z * 1.3);
+  }
+  ctx.globalAlpha = 1;
+  dmgNums = dmgNums.filter(d => (d.life -= dt) > 0);
+  ctx.textAlign = 'center';
+  for (const d of dmgNums) {
+    d.age += dt; d.rise += 40 * dt;
+    const pop = d.age < 0.1 ? 1.35 - d.age * 3.5 : 1;
+    ctx.globalAlpha = Math.min(1, d.life * 2.5);
+    ctx.font = `700 ${Math.round(15 * pop)}px "Silkscreen", monospace`;
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.9)';
+    const t = String(Math.round(d.amt)), x = SX(d.x) + 18, y = SY(d.y) - 22 - d.rise;
+    ctx.strokeText(t, x, y); ctx.fillStyle = d.hull ? '#ffb15a' : '#9fe8ff'; ctx.fillText(t, x, y);
+  }
+  ctx.globalAlpha = 1;
+}
+function drawScreenEffects(dt) {
+  hurt = Math.max(0, hurt - dt * 1.6);
+  let a = hurt;
+  if (info && info.al) {
+    const hf = info.h / info.mh;
+    if (hf < 0.35) {
+      const k = 1 - hf / 0.35, beat = Math.pow(0.5 + 0.5 * Math.sin(time * (5 + 6 * k)), 3);
+      a = Math.max(a, (0.12 + 0.3 * beat) * (0.5 + 0.5 * k));
+    }
+  }
+  if (a > 0.01) vignette('#ff1e1e', 0.32, 0.7, a);
+}
+function updateParticles(dt) {
+  let n = 0;
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i];
+    p.life -= dt;
+    if (p.life <= 0) continue;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96; p.vy *= 0.96;
+    particles[n++] = p;
+  }
+  particles.length = n;
+  for (const f of floaters) { f.life -= dt; f.y -= 30 * dt; }
+  floaters = floaters.filter(f => f.life > 0);
+}
+function drawParticles() {
+  for (const p of particles) {
+    if (!onScreen(p.x, p.y, 40)) continue;
+    const a = p.life / p.max;
+    if (p.color === 'flash') {
+      ctx.globalAlpha = a * 0.8; ctx.fillStyle = '#fff2c4';
+      circle(SX(p.x), SY(p.y), p.size * scale * (1.5 - a)); ctx.fill();
+    } else if (p.shard) {
+      p.rot += p.vr * 0.016;
+      ctx.globalAlpha = Math.min(1, a * 1.5); ctx.fillStyle = p.color;
+      ctx.save(); ctx.translate(SX(p.x), SY(p.y)); ctx.rotate(p.rot);
+      const z = p.size * scale + 1;
+      ctx.beginPath(); ctx.moveTo(z, 0); ctx.lineTo(-z * 0.6, z * 0.5); ctx.lineTo(-z * 0.4, -z * 0.6); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    } else if (p.smoke) {
+      ctx.globalAlpha = a * 0.8; ctx.fillStyle = p.color;
+      circle(SX(p.x), SY(p.y), (p.size + (1 - a) * 22) * scale + 2); ctx.fill();
+    } else {
+      ctx.globalAlpha = a; ctx.fillStyle = p.color;
+      ctx.fillRect(SX(p.x) - p.size / 2, SY(p.y) - p.size / 2, p.size, p.size);
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'center';
+  for (const f of floaters) {
+    ctx.globalAlpha = Math.min(1, f.life / f.max * 2);
+    ctx.font = `700 ${f.size}px "Silkscreen", monospace`;
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.8)';
+    ctx.strokeText(f.text, SX(f.x), SY(f.y)); ctx.fillStyle = f.color; ctx.fillText(f.text, SX(f.x), SY(f.y));
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ---------- Server effect events (fx list in each snapshot) ----------
 function onFx(f) {
   const [type] = f;
   if (type === 'x' && f[5]) { shipExplosion(f[1], f[2], f[5]); SND.play('boom', f[5] === myId ? 1.2 : 1, f[1], f[2]); return; }
@@ -1112,7 +1898,7 @@ function onFx(f) {
     const [, x, y, pts, pid] = f;
     if (pid === myId) { floaters.push({ x, y, text: `+${pts.toLocaleString()}`, life: 1.6, max: 1.6, color: '#ffd166', size: 18 }); SND.play('coin'); }
   } else if (type === 'k') {
-    killfeed.push({ k: f[1], v: f[2], t: performance.now() });
+    killfeed.push({ k: f[1], v: f[2], w: f[3], t: performance.now() });
     if (killfeed.length > 4) killfeed.shift();
   } else if (type === 'w') {
     SND.play('warp', 1, f[1], f[2]);
@@ -1120,10 +1906,7 @@ function onFx(f) {
   } else if (type === 'm') {
     toast(f[1]); SND.play('blip');
   } else if (type === 'sn') {
-    shots.push({ x1: f[1], y1: f[2], x2: f[3], y2: f[4], color: pcolor(f[5]), life: 0.4, max: 0.4 });
-    addParticle(f[1], f[2], 0, 0, 0.15, 'flash', 14);
-    SND.play('sniper', f[5] === myId ? 1 : 0.9, f[1], f[2]);
-    if (f[5] === myId) addShake(3);
+    sniperShot(f[1], f[2], f[3], f[4], f[5], f[6] === undefined ? 6 : f[6]);
   } else if (type === 'hm') { // my shot landed
     if (f[1] !== myId) return;
     const [, , x, y, amt, hull] = f;
@@ -1186,288 +1969,12 @@ function onFx(f) {
     addParticle(x, y, 0, 0, 0.15, 'flash', 16);
     for (let i = 0; i < 12; i++) { const a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 160; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.45, i % 2 ? '#ffffff' : pcolor(owner), 2); }
     SND.play('droneDown', 1, x, y);
-  } else if (type === 'pk') { // you picked up a decoy charge
-    if (f[1] === myId) { toast('Holo Decoy +1'); SND.play('pickup'); }
+  } else if (type === 'pk') { // you picked something up: 0 decoy, 1 bubble, 2 overcharge
+    if (f[1] === myId) { toast(['Holo Decoy +1', 'Bubble shield up', 'Overcharge!'][f[2] || 0]); SND.play('pickup'); }
   } else if (type === 'fl') { // core solar flare
     rings.push({ x: 0, y: 0, r0: 40, r1: CORE_R, life: 0.6, max: 0.6, color: '#ff8a3d', w: 18 });
     if (Math.hypot(cam.x, cam.y) < CORE_R + 300) addShake(8);
   }
-}
-function addParticle(x, y, vx, vy, life, color, size, extra) {
-  if (particles.length > 600) particles.shift();
-  const p = { x, y, vx, vy, life, max: life, color, size };
-  if (extra) Object.assign(p, extra);
-  particles.push(p);
-}
-// Ships blow apart: flash, shockwave, hull shards in the ship's color, fire and smoke
-function shipExplosion(x, y, vid) {
-  const color = pcolor(vid);
-  addParticle(x, y, 0, 0, 0.3, 'flash', 70);
-  rings.push({ x, y, r0: 10, r1: 150, life: 0.5, max: 0.5, color: '#ffd9a0', w: 5 });
-  for (let i = 0; i < 12; i++) {
-    const a = Math.random() * Math.PI * 2, sp = 90 + Math.random() * 200;
-    addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 1 + Math.random() * 0.6, color, 4 + Math.random() * 6,
-      { shard: true, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 14 });
-  }
-  for (let i = 0; i < 40; i++) {
-    const a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 260;
-    addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.4 + Math.random() * 0.6, Math.random() < 0.5 ? '#ffb15a' : '#ff5d3d', 3);
-  }
-  for (let i = 0; i < 14; i++) {
-    const a = Math.random() * Math.PI * 2, sp = 20 + Math.random() * 60;
-    addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 1.2 + Math.random(), 'rgba(140,145,160,0.35)', 8, { smoke: true });
-  }
-  if (vid !== myId && Math.hypot(x - cam.x, y - cam.y) < 700) addShake(4);
-}
-let bannerTimer = null;
-function banner(top, main, sub) {
-  const b = $('banner');
-  $('bannerTop').textContent = top || ''; $('bannerMain').textContent = main; $('bannerSub').textContent = sub || '';
-  b.classList.remove('hidden', 'pop'); void b.offsetWidth; b.classList.add('pop');
-  clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(() => b.classList.add('hidden'), 2000);
-}
-
-// ---------- Toast ----------
-let toastTimer = null;
-function toast(text) {
-  const el = $('toast');
-  el.textContent = text;
-  el.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
-}
-
-// ---------- Neon effects ----------
-function rgba(hex, a) {
-  const h = hex.replace('#', '');
-  const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
-}
-function strokeLine(x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
-// Glowing line in screen space: soft outer glow, colored body, white-hot core
-function neonLine(x1, y1, x2, y2, color, width, alpha = 1) {
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
-  ctx.strokeStyle = color;
-  ctx.globalAlpha = 0.14 * alpha; ctx.lineWidth = width * 3.2; strokeLine(x1, y1, x2, y2);
-  ctx.globalAlpha = 0.45 * alpha; ctx.lineWidth = width * 1.5; strokeLine(x1, y1, x2, y2);
-  ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = 0.95 * alpha; ctx.lineWidth = Math.max(1, width * 0.45); strokeLine(x1, y1, x2, y2);
-  ctx.restore();
-}
-function glow(x, y, r, color, alpha = 1) {
-  if (r <= 0) return;
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, `rgba(255,255,255,${0.9 * alpha})`);
-  g.addColorStop(0.25, rgba(color, 0.75 * alpha));
-  g.addColorStop(1, rgba(color, 0));
-  ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
-  ctx.restore();
-}
-function drawBeams(list) {
-  for (const s of list) {
-    if (!(s.flags & 1)) continue;
-    const p = players.get(s.owner || s.id), color = p ? p.color : '#ffffff';
-    const nx = s.x + Math.cos(s.angle) * 16, ny = s.y + Math.sin(s.angle) * 16;
-    // Mining laser: pulsing beam, a crackling energy strand, ore flowing back into the ship
-    if (s.mine) {
-      const a = world.ast.get(s.mine);
-      if (a && a.amount > 0) {
-        const oc = ORE_COLORS[a.ti].spec;
-        const dx = a.x - nx, dy = a.y - ny, d = Math.hypot(dx, dy) || 1, er = astR(a) * 0.7;
-        const ex = a.x - dx / d * er, ey = a.y - dy / d * er;
-        const x1 = SX(nx), y1 = SY(ny), x2 = SX(ex), y2 = SY(ey);
-        const pulse = 0.85 + 0.15 * Math.sin(time * 18 + s.id);
-        neonLine(x1, y1, x2, y2, color, (2.6 * scale + 1.4) * pulse, 0.9);
-        // crackling strand
-        const len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len;
-        ctx.save(); ctx.globalCompositeOperation = 'lighter';
-        ctx.strokeStyle = rgba(oc, 0.7); ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        const segs = Math.max(6, Math.floor(len / 14));
-        for (let i = 0; i <= segs; i++) {
-          const t = i / segs, amp = Math.sin(t * Math.PI) * (4 + 3 * Math.sin(time * 9 + i)) * scale;
-          const off = Math.sin(t * 22 - time * 26 + s.id) * amp;
-          ctx.lineTo(x1 + ux * len * t - uy * off, y1 + uy * len * t + ux * off);
-        }
-        ctx.stroke(); ctx.restore();
-        // ore flowing to the ship
-        for (let k = 0; k < 4; k++) {
-          const t = 1 - ((time * 1.1 + k / 4 + s.id * 0.13) % 1);
-          glow(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, 5 * scale + 3, oc, 0.9);
-        }
-        glow(x2, y2, (16 + 4 * Math.sin(time * 14)) * scale + 6, oc, 0.95);
-        glow(x1, y1, 7 * scale + 3, color, 0.8);
-        if (Math.random() < 0.35) {
-          const ang = Math.atan2(-dy, -dx) + (Math.random() - 0.5) * 2.2, sp = 40 + Math.random() * 90;
-          addParticle(ex, ey, Math.cos(ang) * sp, Math.sin(ang) * sp, 0.45, oc, 2);
-        }
-      }
-    }
-    // Beam Laser
-    if (s.beam > 0) {
-      const ex = s.x + Math.cos(s.aim) * s.beam, ey = s.y + Math.sin(s.aim) * s.beam;
-      const flick = 0.8 + Math.random() * 0.25, heat = Math.min(1, (s.ch || 0) / 10);
-      neonLine(SX(s.x), SY(s.y), SX(ex), SY(ey), color, (4.5 * scale + 2) * flick * (1 + 1.4 * heat), 1);
-      if (heat > 0.15) neonLine(SX(s.x), SY(s.y), SX(ex), SY(ey), '#ffffff', (2 * scale + 1) * (0.5 + heat) * flick, heat); // white-hot core
-      glow(SX(ex), SY(ey), (20 * flick) * scale * (1 + heat) + 8, heat > 0.6 ? '#ffffff' : color, 1);
-      if (heat > 0.5 && Math.random() < heat) { const ang = Math.random() * Math.PI * 2, sp = 90 + Math.random() * 200; addParticle(ex, ey, Math.cos(ang) * sp, Math.sin(ang) * sp, 0.35, '#ffd166', 2); }
-      glow(SX(s.x), SY(s.y), 10 * scale + 4, color, 0.9);
-      if (Math.random() < 0.5) { const ang = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 120; addParticle(ex, ey, Math.cos(ang) * sp, Math.sin(ang) * sp, 0.3, color, 2); }
-    }
-    // Sniper charging: a thin targeting line that brightens, energy gathering at the nose
-    if (s.w === W_SNIPER && s.ch > 0) {
-      const c = s.ch / 10, ex = s.x + Math.cos(s.aim) * 1200, ey = s.y + Math.sin(s.aim) * 1200;
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = rgba(color, 0.15 + 0.5 * c); ctx.lineWidth = 1; ctx.setLineDash([2, 6]);
-      strokeLine(SX(s.x), SY(s.y), SX(ex), SY(ey)); ctx.restore();
-      const gx = SX(s.x + Math.cos(s.aim) * 22), gy = SY(s.y + Math.sin(s.aim) * 22);
-      glow(gx, gy, (6 + 18 * c) * scale + 2, color, 0.6 + 0.4 * c);
-      if (Math.random() < c) {
-        const ang = Math.random() * Math.PI * 2, r0 = 40;
-        const px = s.x + Math.cos(s.aim) * 22 + Math.cos(ang) * r0, py = s.y + Math.sin(s.aim) * 22 + Math.sin(ang) * r0;
-        addParticle(px, py, -Math.cos(ang) * r0 * 3, -Math.sin(ang) * r0 * 3, 0.3, color, 2);
-      }
-    }
-  }
-}
-function drawDrones(list) {
-  for (const s of list) {
-    if (!(s.flags & 1) || s.w !== W_DRONES || !s.dn) continue;
-    const p = players.get(s.owner || s.id), color = p ? p.color : '#ffffff';
-    const n = s.dn & 7, alive = s.dn >> 3;
-    const st = srvClock.st + (performance.now() - srvClock.at) / 1000 - (s.id === myId ? 0 : 0.11);
-    for (let i = 0; i < n; i++) {
-      if (!(alive & (1 << i))) continue; // wrecked, rebuilding
-      const a = st * 2.2 + i * Math.PI * 2 / n;
-      const x = SX(s.x + Math.cos(a) * 46), y = SY(s.y + Math.sin(a) * 46), r = 5 * scale + 2;
-      glow(x, y, r * 3, color, 0.6);
-      ctx.save(); ctx.translate(x, y); ctx.rotate(a + Math.PI / 2);
-      ctx.fillStyle = '#0b1020'; ctx.strokeStyle = color; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(0, -r * 1.3); ctx.lineTo(r, 0); ctx.lineTo(0, r * 1.3); ctx.lineTo(-r, 0); ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(-1, -1, 2, 2);
-      ctx.restore();
-    }
-  }
-}
-function drawShots(dt) {
-  shots = shots.filter(b => (b.life -= dt) > 0);
-  for (const b of shots) {
-    const a = b.life / b.max;
-    neonLine(SX(b.x1), SY(b.y1), SX(b.x2), SY(b.y2), b.color, (7 * a + 1.5) * (scale + 0.4), a);
-    glow(SX(b.x2), SY(b.y2), 26 * a * scale + 6, b.color, a);
-  }
-}
-function drawFxExtras(dt) {
-  // shockwaves
-  rings = rings.filter(r => (r.life -= dt) > 0);
-  ctx.save(); ctx.globalCompositeOperation = 'lighter';
-  for (const r of rings) {
-    const t = 1 - r.life / r.max, rad = (r.r0 + (r.r1 - r.r0) * t) * scale;
-    ctx.globalAlpha = r.life / r.max; ctx.strokeStyle = r.color; ctx.lineWidth = r.w * (1 - t) + 1;
-    circle(SX(r.x), SY(r.y), Math.max(1, rad)); ctx.stroke();
-  }
-  ctx.restore();
-  // chain lightning
-  arcs = arcs.filter(a => (a.life -= dt) > 0);
-  for (const a of arcs) {
-    const k = a.life / a.max;
-    for (let i = 0; i + 1 < a.pts.length; i++) {
-      const [x1, y1] = a.pts[i], [x2, y2] = a.pts[i + 1];
-      const pts = [[SX(x1), SY(y1)]], n = 7, len = Math.hypot(x2 - x1, y2 - y1) || 1;
-      for (let j = 1; j < n; j++) {
-        const t = j / n, off = (Math.random() - 0.5) * 26 * scale;
-        pts.push([SX(x1 + (x2 - x1) * t - (y2 - y1) / len * off), SY(y1 + (y2 - y1) * t + (x2 - x1) / len * off)]);
-      }
-      pts.push([SX(x2), SY(y2)]);
-      for (let j = 0; j + 1 < pts.length; j++) neonLine(pts[j][0], pts[j][1], pts[j + 1][0], pts[j + 1][1], '#7fd4ff', 2.4 * scale + 1, k);
-      glow(SX(x2), SY(y2), 16 * scale + 5, '#7fd4ff', k);
-    }
-  }
-}
-function drawHitFeedback(dt) {
-  hitMarks = hitMarks.filter(h => (h.life -= dt) > 0);
-  for (const h of hitMarks) {
-    const x = SX(h.x), y = SY(h.y), z = 7 + (1 - h.life / 0.22) * 4;
-    ctx.strokeStyle = h.hull ? '#ff5d5d' : '#ffffff'; ctx.lineWidth = 2.5; ctx.globalAlpha = Math.min(1, h.life * 6);
-    for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) strokeLine(x + sx * z * 0.5, y + sy * z * 0.5, x + sx * z * 1.3, y + sy * z * 1.3);
-  }
-  ctx.globalAlpha = 1;
-  dmgNums = dmgNums.filter(d => (d.life -= dt) > 0);
-  ctx.textAlign = 'center';
-  for (const d of dmgNums) {
-    d.age += dt; d.rise += 40 * dt;
-    const pop = d.age < 0.1 ? 1.35 - d.age * 3.5 : 1;
-    ctx.globalAlpha = Math.min(1, d.life * 2.5);
-    ctx.font = `700 ${Math.round(15 * pop)}px "Silkscreen", monospace`;
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.9)';
-    const t = String(Math.round(d.amt)), x = SX(d.x) + 18, y = SY(d.y) - 22 - d.rise;
-    ctx.strokeText(t, x, y); ctx.fillStyle = d.hull ? '#ffb15a' : '#9fe8ff'; ctx.fillText(t, x, y);
-  }
-  ctx.globalAlpha = 1;
-}
-function drawScreenEffects(dt) {
-  hurt = Math.max(0, hurt - dt * 1.6);
-  let a = hurt;
-  if (info && info.al) {
-    const hf = info.h / info.mh;
-    if (hf < 0.35) {
-      const k = 1 - hf / 0.35, beat = Math.pow(0.5 + 0.5 * Math.sin(time * (5 + 6 * k)), 3);
-      a = Math.max(a, (0.12 + 0.3 * beat) * (0.5 + 0.5 * k));
-    }
-  }
-  if (a > 0.01) {
-    const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.32, W / 2, H / 2, Math.max(W, H) * 0.7);
-    g.addColorStop(0, 'rgba(255,30,30,0)'); g.addColorStop(1, `rgba(255,30,30,${a})`);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  }
-}
-function updateParticles(dt) {
-  const keep = [];
-  for (const p of particles) {
-    p.life -= dt;
-    if (p.life <= 0) continue;
-    p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.96; p.vy *= 0.96;
-    keep.push(p);
-  }
-  particles = keep;
-  for (const f of floaters) { f.life -= dt; f.y -= 30 * dt; }
-  floaters = floaters.filter(f => f.life > 0);
-}
-function drawParticles() {
-  for (const p of particles) {
-    if (!onScreen(p.x, p.y, 40)) continue;
-    const a = p.life / p.max;
-    if (p.color === 'flash') {
-      ctx.globalAlpha = a * 0.8; ctx.fillStyle = '#fff2c4';
-      circle(SX(p.x), SY(p.y), p.size * scale * (1.5 - a)); ctx.fill();
-    } else if (p.shard) {
-      p.rot += p.vr * 0.016;
-      ctx.globalAlpha = Math.min(1, a * 1.5); ctx.fillStyle = p.color;
-      ctx.save(); ctx.translate(SX(p.x), SY(p.y)); ctx.rotate(p.rot);
-      const z = p.size * scale + 1;
-      ctx.beginPath(); ctx.moveTo(z, 0); ctx.lineTo(-z * 0.6, z * 0.5); ctx.lineTo(-z * 0.4, -z * 0.6); ctx.closePath(); ctx.fill();
-      ctx.restore();
-    } else if (p.smoke) {
-      ctx.globalAlpha = a * 0.8; ctx.fillStyle = p.color;
-      circle(SX(p.x), SY(p.y), (p.size + (1 - a) * 22) * scale + 2); ctx.fill();
-    } else {
-      ctx.globalAlpha = a; ctx.fillStyle = p.color;
-      ctx.fillRect(SX(p.x) - p.size / 2, SY(p.y) - p.size / 2, p.size, p.size);
-    }
-  }
-  ctx.globalAlpha = 1;
-  ctx.textAlign = 'center';
-  for (const f of floaters) {
-    ctx.globalAlpha = Math.min(1, f.life / f.max * 2);
-    ctx.font = `700 ${f.size}px "Silkscreen", monospace`;
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.8)';
-    ctx.strokeText(f.text, SX(f.x), SY(f.y)); ctx.fillStyle = f.color; ctx.fillText(f.text, SX(f.x), SY(f.y));
-  }
-  ctx.globalAlpha = 1;
 }
 // ---------- Input ----------
 const sticks = { L: { id: null, ox: 0, oy: 0, x: 0, y: 0 }, R: { id: null, ox: 0, oy: 0, x: 0, y: 0 } };
@@ -1567,7 +2074,7 @@ function handleTap(sx, sy) {
   const mine = myShipArr();
   if (mine && mine[9] === best.id) { sendMsg({ t: 'm', id: 0 }); return; }
   if (Math.hypot(best.x - me.x, best.y - me.y) > info.mr + astR(best) + 40) {
-    floaters.push({ x: best.x, y: best.y - astR(best) - 10, text: 'Too far', life: 1, max: 1, color: '#8a97b8', size: 13 });
+    floaters.push({ x: best.x, y: best.y - astR(best) - 10, text: STRINGS.hud.tooFar, life: 1, max: 1, color: '#8a97b8', size: 13 });
     return;
   }
   sendMsg({ t: 'm', id: best.id });
@@ -1620,6 +2127,14 @@ function fixedTick() {
   mePrev = { ...me };
   step(me, inp, DT, world.walls, rockList());
 }
+// ---------- Words (all of them live in strings.js) ----------
+const lookup = path => path.split('.').reduce((o, k) => o[k], STRINGS);
+for (const e of document.querySelectorAll('[data-s]')) e.innerHTML = say(lookup(e.dataset.s));
+for (const e of document.querySelectorAll('[data-ph]')) e.placeholder = say(lookup(e.dataset.ph));
+$('menuTitle').innerHTML = STRINGS.gameName.toUpperCase().split(' ').join('<br>');
+document.title = STRINGS.gameName;
+$('iosTip').innerHTML = say(STRINGS.menu.iosTip, { share: '<span id="shareIcon"></span>' });
+
 // ---------- Screens ----------
 function setMenuStatus(t) { $('menuStatus').textContent = t; }
 function updateButtons() { $('createBtn').disabled = !connected; $('joinBtn').disabled = !connected; $('practiceBtn').disabled = !connected; $('howPractice').disabled = !connected; }
@@ -1664,10 +2179,11 @@ function renderLobby() {
     const li = el('li');
     const dot = el('span', 'dot'); dot.style.background = p.color;
     const tags = [];
-    if (p.bot) tags.push(['Easy', 'Normal', 'Hard'][p.diff] + ' bot');
-    if (p.id === hostId) tags.push('host');
-    if (p.id === myId) tags.push('you');
-    if (p.away) tags.push('reconnecting…');
+    const L = STRINGS.lobby;
+    if (p.bot) tags.push(say(L.botTag, { level: [L.easy, L.normal, L.hard][p.diff] }));
+    if (p.id === hostId) tags.push(L.host);
+    if (p.id === myId) tags.push(L.you);
+    if (p.away) tags.push(L.away);
     li.append(dot, el('span', '', p.name), el('span', 'tag', tags.join(' · ')));
     if (isHost && p.bot) {
       const x = el('button', 'x', ''); x.innerHTML = iconSVG('close', 2);
@@ -1676,7 +2192,7 @@ function renderLobby() {
     }
     ul.append(li);
   }
-  $('lobbyCount').textContent = `${list.length}/8 ships`;
+  $('lobbyCount').textContent = say(STRINGS.lobby.ships, { n: list.length });
   $('modeFfa').classList.toggle('on', mode !== 'team');
   $('modeTeam').classList.toggle('on', mode === 'team');
   $('modeFfa').disabled = !isHost; $('modeTeam').disabled = !isHost;
@@ -1691,28 +2207,30 @@ function showEnd() {
   $('end').classList.remove('hidden');
   const r = results;
   if (!r) return;
-  $('endTitle').textContent = r.winner === 'Draw' ? "It's a draw!" : `${r.winner} wins!`;
+  $('endTitle').textContent = r.winner === 'Draw' ? STRINGS.end.draw : say(STRINGS.end.wins, { name: r.teams ? (r.winner === 'Blue' ? STRINGS.end.blue : STRINGS.end.red) : r.winner });
   const teams = $('endTeams');
   teams.classList.toggle('hidden', !r.teams);
   teams.innerHTML = '';
   if (r.teams) {
-    const a = el('span', '', `Blue ${r.teams[0].toLocaleString()}`); a.style.color = '#4fc3ff';
-    const b = el('span', '', `Red ${r.teams[1].toLocaleString()}`); b.style.color = '#ff6b6b';
+    const a = el('span', '', say(STRINGS.board.blue, { n: r.teams[0].toLocaleString() })); a.style.color = '#4fc3ff';
+    const b = el('span', '', say(STRINGS.board.red, { n: r.teams[1].toLocaleString() })); b.style.color = '#ff6b6b';
     teams.append(a, b);
   }
   const rows = $('endRows'); rows.innerHTML = '';
   r.standings.forEach((s, i) => {
     const row = el('div', 'lbRow' + (s[0] === myId ? ' me' : ''));
     const dot = el('span', 'dot'); dot.style.background = s[2];
-    row.append(el('span', 'rk', String(i + 1)), dot, el('span', '', s[1] + (s[7] ? ' (bot)' : '')),
+    row.append(el('span', 'rk', String(i + 1)), dot, el('span', '', s[1] + (s[7] ? ' ' + STRINGS.end.bot : '')),
       el('span', 'sc', s[4].toLocaleString()), el('span', 'kd', `${s[5]}/${s[6]}`));
     rows.append(row);
   });
   const aw = $('endAwards'); aw.innerHTML = '';
   for (const a of r.awards) {
     const row = el('div', 'award');
-    const left = el('span'); left.append(el('b', '', a[0]), document.createTextNode('  ' + a[1]));
-    row.append(left, el('span', 'tag', a[2]));
+    // a = [key, name, number], or an already written [title, name, detail]
+    const def = STRINGS.awards[a[0] === 'survivor' && a[2] === 1 ? 'survivorOne' : a[0]];
+    const left = el('span'); left.append(el('b', '', def ? def[0] : a[0]), document.createTextNode('  ' + a[1]));
+    row.append(left, el('span', 'tag', !def ? a[2] : a[2] == null ? '' : say(def[1], { n: a[2].toLocaleString() })));
     aw.append(row);
   }
   const isHost = hostId === myId;
@@ -1740,17 +2258,7 @@ $('fsBtn').onclick = () => { if (canFullscreen()) goFullscreen(); else $('instal
 $('installOk').onclick = () => $('installHelp').classList.add('hidden');
 
 // ---------- First-time tutorial ----------
-const TUT_TOUCH = [
-  'Fly: put your <b>left thumb</b> anywhere on the left side of the screen and drag.',
-  'Shoot: put your <b>right thumb</b> on the right side and drag to aim. <b>Push all the way to the edge to fire</b>: the circle turns red.',
-  'Mine: <b>tap an asteroid</b> to lock your mining laser on. When cargo is full, follow the <b>H</b> arrow home to bank it and open the <b>SHOP</b>.',
-];
-const TUT_PC = [
-  'Fly with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> (or the arrow keys). Tap <kbd>Space</kbd> to boost.',
-  'Aim with the <b>mouse</b> and <b>hold left click to fire</b>. Press <kbd>Q</kbd> or <b>scroll</b> to swap weapons.',
-  '<b>Right-click an asteroid</b> (or press <kbd>E</kbd> near one) to mine. When cargo is full, follow the <b>H</b> arrow home, then press <kbd>B</kbd> for the shop. <kbd>Tab</kbd> shows scores.',
-];
-const tutList = () => inputMode === 'pc' ? TUT_PC : TUT_TOUCH;
+const tutList = () => STRINGS.tutorial[inputMode === 'pc' ? 'pc' : 'touch'];
 let tutStep = -1;
 function showTut(i) {
   tutStep = i;
@@ -1760,9 +2268,9 @@ function showTut(i) {
     try { localStorage.setItem('aa_tut', '1'); } catch (_) {}
     return;
   }
-  $('tutStep').textContent = `HOW TO PLAY · ${i + 1}/${TUT.length}`;
-  $('tutText').innerHTML = TUT[i];
-  $('tutNext').textContent = i === TUT.length - 1 ? 'Got it' : 'Next';
+  $('tutStep').textContent = say(STRINGS.tutorial.step, { n: i + 1, total: TUT.length });
+  $('tutText').innerHTML = say(TUT[i]);
+  $('tutNext').textContent = i === TUT.length - 1 ? STRINGS.tutorial.done : STRINGS.tutorial.next;
   $('tut').classList.remove('hidden');
 }
 $('tutNext').onclick = () => showTut(tutStep + 1);
@@ -1771,7 +2279,7 @@ $('howBtn').onclick = () => { boardOpen = false; showTut(0); };
 let learned = { move: 0, fire: 0 };
 try { if (localStorage.getItem('aa_learned')) learned = { move: 99, fire: 99 }; } catch (_) {}
 function getName() {
-  const n = $('nameInput').value.trim() || 'Pilot';
+  const n = $('nameInput').value.trim() || STRINGS.menu.defaultName;
   try { localStorage.setItem('aa_name', n); } catch (_) {}
   return n;
 }
@@ -1783,7 +2291,7 @@ $('menuHowBtn').onclick = () => { $('menu').classList.add('hidden'); $('howto').
 $('howBack').onclick = () => { $('howto').classList.add('hidden'); $('menu').classList.remove('hidden'); };
 $('joinBtn').onclick = () => {
   const code = $('codeInput').value.replace(/\D/g, '');
-  if (code.length !== 6) { setMenuStatus('Codes are 6 digits.'); return; }
+  if (code.length !== 6) { setMenuStatus(STRINGS.menu.badCode); return; }
   goFullscreen(); sendMsg({ t: 'join', code, name: getName() });
 };
 $('codeInput').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); });
@@ -1803,8 +2311,8 @@ $('quitBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''
 $('againBtn').onclick = () => sendMsg({ t: 'again' });
 $('shareBtn').onclick = () => {
   const url = `${location.origin}/?code=${lobbyCode}`;
-  if (navigator.share) navigator.share({ title: 'Asteroid Arena', text: `Join my Asteroid Arena lobby: ${lobbyCode}`, url }).catch(() => {});
-  else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => { $('lobbyStatus').textContent = 'Invite link copied'; }).catch(() => {});
+  if (navigator.share) navigator.share({ title: STRINGS.gameName, text: say(STRINGS.lobby.shareText, { code: lobbyCode }), url }).catch(() => {});
+  else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => { $('lobbyStatus').textContent = STRINGS.lobby.copied; }).catch(() => {});
 };
 $('boostBtn').addEventListener('pointerdown', e => { e.preventDefault(); boostQueued = true; });
 $('swapBtn').addEventListener('pointerdown', e => { e.preventDefault(); sendMsg({ t: 'sw' }); });
@@ -1838,14 +2346,14 @@ if (urlCode) $('codeInput').value = urlCode.replace(/\D/g, '').slice(0, 6);
 // ---------- HTML panels (updated a few times a second) ----------
 let shopKey = '', boardKey = '';
 function updatePanels() {
-  $('boardCode').textContent = lobbyCode ? `CODE ${lobbyCode}${rtt ? ' · ' + Math.round(rtt) + 'MS' : ''}` : '';
+  $('boardCode').textContent = lobbyCode ? say(STRINGS.board.code, { code: lobbyCode }) + (rtt ? say(STRINGS.board.ms, { n: Math.round(rtt) }) : '') : '';
   if (phase !== 'playing' || !info) return;
   // death banner
   const dead = !info.al;
   $('death').classList.toggle('hidden', !dead);
   if (dead) {
-    $('deathT1').textContent = info.k ? `DESTROYED BY ${pname(info.k).toUpperCase()}` : 'DESTROYED';
-    $('deathT2').textContent = (lostPts ? `Lost ${lostPts.toLocaleString()} pts · ` : '') + `Respawning in ${info.rs}`;
+    $('deathT1').textContent = info.k ? say(STRINGS.death.by, { name: pname(info.k).toUpperCase() }) : STRINGS.death.title;
+    $('deathT2').textContent = (lostPts ? say(STRINGS.death.lost, { n: lostPts.toLocaleString() }) : '') + say(STRINGS.death.respawn, { s: info.rs });
   } else lostPts = 0;
   // shop
   if (!info.dk) { shopDismissed = false; shopForced = false; }
@@ -1859,7 +2367,7 @@ function updatePanels() {
   if (hasDecoy) $('decoyCount').textContent = '\u00D7' + info.dc;
   const two = info.al && info.sl && info.sl[1] >= 0;
   $('swapBtn').classList.toggle('hidden', !two || !!showShop);
-  if (two) $('swapName').textContent = WEAPONS[info.sl[1 - info.act]][4];
+  if (two) $('swapName').textContent = weaponText(info.sl[1 - info.act])[2];
   if (showShop) {
     const key = [shopTab, info.c, info.w, info.dc, info.sl.join(','), info.own.join(','), info.u.join('')].join('|');
     if (key !== shopKey) { shopKey = key; renderShop(); }
@@ -1874,11 +2382,13 @@ function updatePanels() {
     if (key !== boardKey) { boardKey = key; renderBoard(); }
   }
 }
+const weaponText = i => STRINGS.weapons[WEAPONS[i][0]] || [WEAPONS[i][1], WEAPONS[i][2], WEAPONS[i][4]];
 function renderShop() {
   $('shopCash').textContent = '$' + info.c.toLocaleString();
   const list = $('shopList'); list.innerHTML = '';
   if (shopTab === 'up') {
-    UPGRADES.forEach(([k, name, desc], i) => {
+    UPGRADES.forEach(([k], i) => {
+      const [name, desc] = STRINGS.upgrades[k];
       const lvl = info.u[i];
       const row = el('div', 'item');
       const left = el('div');
@@ -1886,7 +2396,7 @@ function renderShop() {
       const pips = el('div', 'pips');
       for (let j = 0; j < 5; j++) pips.append(el('i', j < lvl ? 'on' : ''));
       left.append(pips);
-      const btn = el('button', lvl >= 5 ? 'own' : '', lvl >= 5 ? 'MAX' : 'Buy $' + UPGRADE_COST[lvl]);
+      const btn = el('button', lvl >= 5 ? 'own' : '', lvl >= 5 ? STRINGS.shop.max : say(STRINGS.shop.buy, { n: UPGRADE_COST[lvl] }));
       btn.disabled = lvl >= 5 || info.c < UPGRADE_COST[lvl];
       if (!btn.disabled) row.classList.add('can');
       btn.onclick = () => sendMsg({ t: 'buy', u: k });
@@ -1894,12 +2404,12 @@ function renderShop() {
       list.append(row);
     });
   } else {
-    list.append(el('div', 'note', 'Weapons you buy are yours to keep. Two are equipped; the swap button switches between them. Equipping replaces the one in your hands.'));
+    list.append(el('div', 'note', STRINGS.shop.note));
     { // Holo Decoy charges
       const row = el('div', 'item');
       const left = el('div');
-      left.append(el('div', 'nm', `Holo Decoy  \u00D7${info.dc}/2`), el('div', 'ds', 'Fake copy of your ship. Fools enemies and their missiles.'));
-      const btn = el('button', info.dc >= 2 ? 'own' : '', info.dc >= 2 ? 'FULL' : 'Buy $300');
+      left.append(el('div', 'nm', say(STRINGS.shop.decoy, { n: info.dc })), el('div', 'ds', STRINGS.shop.decoyDesc));
+      const btn = el('button', info.dc >= 2 ? 'own' : '', info.dc >= 2 ? STRINGS.shop.full : say(STRINGS.shop.buy, { n: 300 }));
       btn.disabled = info.dc >= 2 || info.c < 300;
       if (!btn.disabled) row.classList.add('can');
       btn.onclick = () => sendMsg({ t: 'buy', d: 1 });
@@ -1908,16 +2418,16 @@ function renderShop() {
     }
     const order = WEAPONS.map((w, i) => i).sort((a, b) => WEAPONS[a][3] - WEAPONS[b][3]);
     for (const i of order) {
-      const [k, name, desc, price] = WEAPONS[i];
+      const [k, , , price] = WEAPONS[i], [name, desc] = weaponText(i);
       const row = el('div', 'item');
       const left = el('div');
       left.append(el('div', 'nm', name), el('div', 'ds', desc));
       const slot = info.sl.indexOf(i), owned = info.own.includes(i);
       let btn;
-      if (slot >= 0) { btn = el('button', 'own', info.act === slot ? 'IN HAND' : `EQUIPPED`); btn.disabled = true; }
-      else if (owned) { btn = el('button', '', 'Equip'); btn.onclick = () => sendMsg({ t: 'eq', w: k }); row.classList.add('can'); }
+      if (slot >= 0) { btn = el('button', 'own', info.act === slot ? STRINGS.shop.inHand : STRINGS.shop.equipped); btn.disabled = true; }
+      else if (owned) { btn = el('button', '', STRINGS.shop.equip); btn.onclick = () => sendMsg({ t: 'eq', w: k }); row.classList.add('can'); }
       else {
-        btn = el('button', '', 'Buy $' + price.toLocaleString());
+        btn = el('button', '', say(STRINGS.shop.buy, { n: price.toLocaleString() }));
         btn.disabled = info.c < price;
         if (!btn.disabled) row.classList.add('can');
         btn.onclick = () => sendMsg({ t: 'buy', w: k });
@@ -1932,8 +2442,8 @@ function renderBoard() {
   t.classList.toggle('hidden', !global.ts);
   t.innerHTML = '';
   if (global.ts) {
-    const a = el('span', '', `Blue ${global.ts[0].toLocaleString()}`); a.style.color = '#4fc3ff';
-    const b = el('span', '', `Red ${global.ts[1].toLocaleString()}`); b.style.color = '#ff6b6b';
+    const a = el('span', '', say(STRINGS.board.blue, { n: global.ts[0].toLocaleString() })); a.style.color = '#4fc3ff';
+    const b = el('span', '', say(STRINGS.board.red, { n: global.ts[1].toLocaleString() })); b.style.color = '#ff6b6b';
     t.append(a, b);
   }
   const rows = $('boardRows'); rows.innerHTML = '';
@@ -1971,9 +2481,9 @@ function drawBackground() {
   for (const n of bgNebulae) {
     if (!onScreen(n.x, n.y, n.r)) continue;
     const sx = SX(n.x), sy = SY(n.y), r = n.r * scale;
-    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
-    g.addColorStop(0, `rgba(${n.c},${n.a})`); g.addColorStop(1, `rgba(${n.c},0)`);
-    ctx.fillStyle = g; ctx.fillRect(sx - r, sy - r, r * 2, r * 2);
+    ctx.globalAlpha = n.a;
+    ctx.drawImage(radialSprite('bg' + n.c, [[0, `rgba(${n.c},1)`], [1, `rgba(${n.c},0)`]], 128), sx - r, sy - r, r * 2, r * 2);
+    ctx.globalAlpha = 1;
   }
   const T = 1024, P = PIX; // P = one game pixel
   for (const L of starLayers) {
@@ -2029,9 +2539,8 @@ function drawEvents() {
     } else if (type === 'blackhole') {
       ctx.strokeStyle = 'rgba(199,125,255,0.18)'; ctx.lineWidth = 1.5;
       ctx.setLineDash([6, 12]); circle(sx, sy, rr); ctx.stroke(); ctx.setLineDash([]);
-      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, 260 * scale);
-      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.3, 'rgba(10,0,25,0.95)'); g.addColorStop(0.55, 'rgba(120,60,220,0.25)'); g.addColorStop(1, 'rgba(120,60,220,0)');
-      ctx.fillStyle = g; circle(sx, sy, 260 * scale); ctx.fill();
+      const hr = 260 * scale;
+      ctx.drawImage(radialSprite('hole', [[0, 'rgba(0,0,0,1)'], [0.3, 'rgba(10,0,25,0.95)'], [0.55, 'rgba(120,60,220,0.25)'], [1, 'rgba(120,60,220,0)']], 128), sx - hr, sy - hr, hr * 2, hr * 2);
       ctx.strokeStyle = 'rgba(210,170,255,0.5)'; ctx.lineWidth = 2;
       for (let i = 0; i < 4; i++) {
         const a0 = time * (1.5 + i * 0.3) + i * 1.6, rad = (110 + i * 40) * scale;
@@ -2063,8 +2572,8 @@ function drawGates() {
   for (const g of world.gates) {
     if (!onScreen(g[0], g[1], 60)) continue;
     const sx = SX(g[0]), sy = SY(g[1]);
+    glow(sx, sy, 52 * scale, '#c77dff', 0.4);
     ctx.save();
-    ctx.shadowColor = '#c77dff'; ctx.shadowBlur = 16;
     ctx.strokeStyle = 'rgba(199,125,255,0.9)'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(sx, sy, 38 * scale, time * 2, time * 2 + Math.PI * 1.5); ctx.stroke();
     ctx.strokeStyle = 'rgba(125,249,255,0.7)'; ctx.lineWidth = 2;
@@ -2104,14 +2613,14 @@ function drawAsteroids(myMine) {
     const rr = astR(a);
     if (!onScreen(a.x, a.y, rr + 10)) continue;
     const sx = SX(a.x), sy = SY(a.y), c = ORE_COLORS[a.ti], sr = rr * scale;
+    if (a.ti >= 4) glow(sx, sy, sr * 1.6, c.spec, a.r > 70 ? 0.5 : 0.35);
     ctx.save();
     ctx.translate(sx, sy); ctx.rotate(a.shape.rot + time * 0.05 * ((a.id % 2) ? 1 : -1));
-    if (a.ti >= 4) { ctx.shadowColor = c.spec; ctx.shadowBlur = a.r > 70 ? 30 : 16; }
     ctx.fillStyle = c.fill; ctx.strokeStyle = c.edge; ctx.lineWidth = 2;
     ctx.beginPath();
     for (const p of a.shape.pts) ctx.lineTo(p[0] * p[2] * sr, p[1] * p[2] * sr);
     ctx.closePath(); ctx.fill();
-    ctx.shadowBlur = 0; ctx.stroke();
+    ctx.stroke();
     ctx.fillStyle = c.spec;
     for (const s of a.shape.specks) { circle(s[0] * sr, s[1] * sr, Math.max(1.5, s[2] * sr)); ctx.fill(); }
     ctx.restore();
@@ -2139,7 +2648,7 @@ function drawLoot() {
     const bob = Math.sin(time * 3 + x) * 2;
     ctx.save();
     ctx.globalAlpha = can ? 1 : 0.4;
-    ctx.shadowColor = col; ctx.shadowBlur = 12; ctx.fillStyle = col;
+    glow(sx, sy + bob, s * 2.2, col, 0.55); ctx.fillStyle = col;
     ctx.beginPath(); ctx.moveTo(sx, sy - s + bob); ctx.lineTo(sx + s * 0.7, sy + bob); ctx.lineTo(sx, sy + s + bob); ctx.lineTo(sx - s * 0.7, sy + bob); ctx.closePath(); ctx.fill();
     ctx.restore();
     if (!can) { ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; circle(sx, sy, s + 5); ctx.stroke(); }
@@ -2268,8 +2777,9 @@ function drawFinalDelivery(list) {
   const c = id === myId ? renderMe : list.find(s => s.id === id && (s.flags & 1));
   if (!c) return;
   const sx = SX(c.x), sy = SY(c.y), r = (30 + 4 * Math.sin(time * 8)) * scale + 6;
-  ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 14;
-  circle(sx, sy, r); ctx.stroke(); ctx.shadowBlur = 0;
+  glow(sx, sy, r * 1.4, '#ffd166', 0.3);
+  ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3;
+  circle(sx, sy, r); ctx.stroke();
   ctx.font = '400 12px "Jersey 10", monospace'; ctx.textAlign = 'center';
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.9)';
   const t = id === myId ? `YOU HAVE THE FINAL DELIVERY: $${val}. BANK IT!` : `FINAL DELIVERY $${val}`;
@@ -2283,7 +2793,7 @@ function drawReticle(list, ip) {
   if (!t) return;
   const x = SX(t.x), y = SY(t.y), r = 26 * scale + 8, col = info.w === W_MISSILES ? '#ff4d4d' : '#7df9ff';
   ctx.save(); ctx.translate(x, y); ctx.rotate(time * 1.5);
-  ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.shadowColor = col; ctx.shadowBlur = 10;
+  ctx.strokeStyle = col; ctx.lineWidth = 2;
   for (let i = 0; i < 4; i++) { ctx.rotate(Math.PI / 2); ctx.beginPath(); ctx.arc(0, 0, r, -0.35, 0.35); ctx.stroke(); }
   ctx.restore();
   ctx.font = '400 10px "Jersey 10", monospace'; ctx.textAlign = 'center'; ctx.fillStyle = col;
@@ -2404,18 +2914,14 @@ function drawNebulae() {
   for (const n of world.neb) {
     if (!onScreen(n[0], n[1], n[2])) continue;
     const sx = SX(n[0]), sy = SY(n[1]), r = n[2] * scale;
-    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
-    g.addColorStop(0, 'rgba(120,90,220,0.45)'); g.addColorStop(0.7, 'rgba(70,120,200,0.25)'); g.addColorStop(1, 'rgba(70,120,200,0)');
-    ctx.fillStyle = g; circle(sx, sy, r); ctx.fill();
+    ctx.drawImage(radialSprite('neb', [[0, 'rgba(120,90,220,0.45)'], [0.7, 'rgba(70,120,200,0.25)'], [1, 'rgba(70,120,200,0)']], 128), sx - r, sy - r, r * 2, r * 2);
   }
 }
 function drawCore() {
   if (!onScreen(0, 0, CORE_R + 40)) return;
   const sx = SX(0), sy = SY(0), r = CORE_R * scale, warn = coreFlare < 3;
-  const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
   const heat = warn ? 0.1 + 0.12 * (0.5 + 0.5 * Math.sin(time * 18)) : 0.04;
-  g.addColorStop(0, `rgba(255,140,60,${heat + 0.03})`); g.addColorStop(1, `rgba(255,90,40,${heat * 0.4})`);
-  ctx.fillStyle = g; circle(sx, sy, r); ctx.fill();
+  ctx.fillStyle = `rgba(255,115,50,${heat * 0.7})`; circle(sx, sy, r); ctx.fill();
   ctx.strokeStyle = warn ? 'rgba(255,80,60,0.85)' : 'rgba(255,140,60,0.35)'; ctx.lineWidth = warn ? 3 : 1.5;
   ctx.setLineDash([12, 10]); ctx.lineDashOffset = time * 12; circle(sx, sy, r); ctx.stroke(); ctx.setLineDash([]);
   ctx.textAlign = 'center'; ctx.font = '400 12px "Jersey 10", monospace';
@@ -2448,17 +2954,17 @@ function drawHud(shipList) {
   if (info) {
     ctx.font = '400 14px "Press Start 2P", monospace';
     const golden = activeType('golden'), rush = activeType('rush');
-    const parts = [[`${info.sc.toLocaleString()} PTS`, '#d6f9ff'], [`$${info.c.toLocaleString()}`, '#ffd166'],
+    const parts = [[say(STRINGS.hud.pts, { n: info.sc.toLocaleString() }), '#d6f9ff'], [`$${info.c.toLocaleString()}`, '#ffd166'],
       [fmtTime(global ? global.tl : 0), golden ? '#ffd166' : rush ? '#06d6a0' : '#5ff2f2']];
     let x = x0;
     for (const [t, c] of parts) { shadowText(t, x, 28, c); x += ctx.measureText(t).width + 18; }
     ctx.font = '400 8px "Press Start 2P", monospace'; ctx.fillStyle = '#8d88d6';
     const tags = [];
-    if (golden) tags.push('FINAL 3 MIN: 2X POINTS'); else if (rush) tags.push('RUSH +50%');
-    if (info.cm > 1.01) tags.push(`CATCH-UP +${Math.round((info.cm - 1) * 100)}%`);
-    if (info.al && leaderId() === myId) tags.push(`$${global && global.bty || ''} BOUNTY ON YOU`);
-    if (info.ud) tags.push(`UNDERDOG +${info.ud === 2 ? 35 : 20}% DMG`);
-    if (info.al) tags.push(WEAPONS[info.w][1].toUpperCase());
+    if (golden) tags.push(STRINGS.hud.goldenTag); else if (rush) tags.push(STRINGS.hud.rushTag);
+    if (info.cm > 1.01) tags.push(say(STRINGS.hud.catchUpTag, { n: Math.round((info.cm - 1) * 100) }));
+    if (info.al && leaderId() === myId) tags.push(say(STRINGS.hud.bountyOnYou, { n: global && global.bty || '' }));
+    if (info.ud) tags.push(say(STRINGS.hud.underdogTag, { n: info.ud === 2 ? 35 : 20 }));
+    if (info.al) tags.push(weaponText(info.w)[0].toUpperCase());
     ctx.fillText(tags.filter(Boolean).join(' · '), x0, 47);
   }
   // kill feed
@@ -2467,7 +2973,7 @@ function drawHud(shipList) {
   ctx.font = '400 12px "Jersey 10", monospace';
   killfeed.forEach((k, i) => {
     const y = (info && !info.al ? 96 : 64) + i * 17;
-    const kn = k.k ? pname(k.k) : 'Space', vn = pname(k.v);
+    const kn = k.k ? pname(k.k) : STRINGS.hud.space, vn = pname(k.v);
     const kw = ctx.measureText(kn).width, mid = '  >  ', mw = ctx.measureText(mid).width, vw = ctx.measureText(vn).width;
     let x = W / 2 - (kw + mw + vw) / 2;
     ctx.textAlign = 'left';
@@ -2483,15 +2989,15 @@ function drawHud(shipList) {
   pixBar(bx, by - 17, bw / 2 - 5, 8, info.s / info.ms, '#5ff2f2', 6);                              // shield
   pixBar(bx + bw / 2 + 5, by - 17, bw / 2 - 5, 8, Math.min(1, hf), hf > 0.4 ? '#3ee8a0' : '#ff5c7a', 6); // hull
   ctx.font = '400 8px "Press Start 2P", monospace'; ctx.textAlign = 'center';
-  shadowText(cf >= 0.999 ? `CARGO FULL · $${info.cv} · HEAD HOME` : `CARGO ${Math.floor(info.cu)}/${info.cap} · $${info.cv}`, W / 2, by - 27, '#d6f9ff');
+  shadowText(say(cf >= 0.999 ? STRINGS.hud.cargoFull : STRINGS.hud.cargo, { units: Math.floor(info.cu), cap: info.cap, value: info.cv }), W / 2, by - 27, '#d6f9ff');
   // status
   ctx.font = '700 13px "Silkscreen", monospace';
-  if (info.dis > 0) { ctx.fillStyle = '#7df9ff'; ctx.fillText('ENGINES OFFLINE', W / 2, H / 2 - 50); }
-  if (info.h / info.mh < 0.35) { ctx.fillStyle = '#ff5d5d'; ctx.fillText('HULL CRITICAL · REPAIR AT BASE', W / 2, by - 46); }
+  if (info.dis > 0) { ctx.fillStyle = '#7df9ff'; ctx.fillText(STRINGS.hud.enginesOffline, W / 2, H / 2 - 50); }
+  if (info.h / info.mh < 0.35) { ctx.fillStyle = '#ff5d5d'; ctx.fillText(STRINGS.hud.hullCritical, W / 2, by - 46); }
   if (renderMe) {
     for (const b of bases) {
       if (b[0] === info.tm) continue;
-      if (Math.hypot(b[1] - renderMe.x, b[2] - renderMe.y) < b[3] * 1.35) { ctx.fillStyle = '#ff4d4d'; ctx.fillText(b[4] ? 'TURRET LOCKING ON!' : 'ENEMY BASE', W / 2, H / 2 + 60); }
+      if (Math.hypot(b[1] - renderMe.x, b[2] - renderMe.y) < b[3] * 1.35) { ctx.fillStyle = '#ff4d4d'; ctx.fillText(b[4] ? STRINGS.hud.turretLock : STRINGS.hud.enemyBase, W / 2, H / 2 + 60); }
     }
   }
   // boost button cooldown
@@ -2574,13 +3080,13 @@ function drawStick(s) {
   }
   ctx.fillStyle = firing ? 'rgba(255,107,107,0.6)' : 'rgba(255,255,255,0.28)';
   circle(s.ox + s.x * STICK_R, s.oy + s.y * STICK_R, 22); ctx.fill();
-  if (firing) stickLabel('FIRE', s.ox, s.oy - STICK_R - 10, '#ff6b6b', 13);
-  else if (right && aimHold > 0.8 && learned.fire < 99 && inputMode === 'touch') stickLabel('push further to fire', s.ox, s.oy - STICK_R - 10, '#ffd166');
+  if (firing) stickLabel(STRINGS.hud.fire, s.ox, s.oy - STICK_R - 10, '#ff6b6b', 13);
+  else if (right && aimHold > 0.8 && learned.fire < 99 && inputMode === 'touch') stickLabel(STRINGS.hud.pushFurther, s.ox, s.oy - STICK_R - 10, '#ffd166');
 }
 // Computer: a small key legend until you've moved and fired a bit
 function drawKeyLegend() {
   if (learned.move >= 30 && learned.fire >= 30) return;
-  const lines = [['WASD', 'fly'], ['MOUSE', 'aim'], ['HOLD CLICK', 'fire'], ['SPACE', 'boost'], ['Q / SCROLL', 'swap'], ['RIGHT-CLICK / E', 'mine'], ['R', 'decoy'], ['B', 'shop'], ['TAB', 'scores']];
+  const lines = STRINGS.hud.keys;
   const x = SAL + 14, y0 = H - 20 - lines.length * 17;
   ctx.textAlign = 'left';
   lines.forEach(([k, v], i) => {
@@ -2608,8 +3114,8 @@ function drawStickGhosts() {
     ctx.globalAlpha = pulse; ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
     circle(x, y, STICK_R); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = 'rgba(255,255,255,0.18)'; circle(x, y, 22); ctx.fill(); ctx.globalAlpha = 1;
-    stickLabel('MOVE', x, y - STICK_R - 26, '#e8eefc', 13);
-    stickLabel('drag here', x, y - STICK_R - 10, 'rgba(232,238,252,0.8)', 11);
+    stickLabel(STRINGS.hud.move, x, y - STICK_R - 26, '#e8eefc', 13);
+    stickLabel(STRINGS.hud.dragHere, x, y - STICK_R - 10, 'rgba(232,238,252,0.8)', 11);
   }
   if (sticks.R.id === null && learned.fire < 30) {
     const x = Math.min(W - SAR - 190, W * 0.68);
@@ -2619,8 +3125,8 @@ function drawStickGhosts() {
     const k = (time * 0.8) % 1, a = -Math.PI / 4;
     ctx.fillStyle = 'rgba(255,107,107,0.4)'; circle(x + Math.cos(a) * STICK_R * k, y + Math.sin(a) * STICK_R * k, 20); ctx.fill();
     ctx.globalAlpha = 1;
-    stickLabel('AIM + FIRE', x, y - STICK_R - 26, '#ff8f8f', 13);
-    stickLabel('push to edge to fire', x, y - STICK_R - 10, 'rgba(232,238,252,0.8)', 11);
+    stickLabel(STRINGS.hud.aimFire, x, y - STICK_R - 26, '#ff8f8f', 13);
+    stickLabel(STRINGS.hud.pushEdge, x, y - STICK_R - 10, 'rgba(232,238,252,0.8)', 11);
   }
 }
 // ---------- Main loop ----------
@@ -2632,6 +3138,7 @@ function loopSounds(list) {
     if (s.beam > 0 && s.w === 1) SND.play('laser', s.id === myId ? 1 : 0.7, s.x, s.y, (s.ch || 0) / 10);
     if (s.mine && s.id === myId) SND.play('mine');
   }
+  sniperSounds(list, renderMe);
   if (info && info.al && info.mh && info.h / info.mh < 0.3 && time - lowBeepAt > 0.9) { lowBeepAt = time; SND.play('lowhp'); }
 }
 // Title screen: pairs of pixel ships chase each other across the background
@@ -2741,11 +3248,9 @@ function frame(now) {
     drawHitFeedback(dt);
     cam.x -= shX; cam.y -= shY;
     drawScreenEffects(dt);
-    if (activeType('golden')) {
-      const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.45, W / 2, H / 2, Math.max(W, H) * 0.75);
-      g.addColorStop(0, 'rgba(255,209,102,0)'); g.addColorStop(1, 'rgba(255,209,102,0.16)');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    }
+    const aimedBy = renderMe && sniperOn(list, renderMe);
+    if (aimedBy) drawAimedWarning(aimedBy, renderMe);
+    if (activeType('golden')) vignette('#ffd166', 0.45, 0.75, 0.16);
     if (info && !info.al) { ctx.fillStyle = 'rgba(12,10,38,0.4)'; ctx.fillRect(0, 0, W, H); }
     endWorld();
     drawMinimap(list.concat(renderMe ? [] : []));
