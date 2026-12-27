@@ -71,6 +71,7 @@ const STRINGS = {
     copied: 'Invite link copied',
     shareText: 'Join my {game} lobby: {code}',
     twist: 'Match twist',
+    twistNone: 'Twist: none',
     length: 'Match length',
     min: '{n} min',
   },

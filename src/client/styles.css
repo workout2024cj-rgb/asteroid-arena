@@ -67,18 +67,18 @@ input:focus { border-bottom-color: var(--o); }
 .iosTip b { color: var(--y); }
 @media (min-width: 1100px) and (min-height: 650px) {
   .cork { zoom: 1.35; right: 5vw; bottom: auto; top: 16vh; }
-  #pilot { zoom: 1.35; width: 300px; }
+  #pilot .sub, .nametag { zoom: 1.25; }
 }
 
 /* pilot career: on the hangar floor and on the result sheet */
-.career { margin-top: 4px; text-align: left; }
+.career { margin-top: 4px; text-align: left; text-shadow: none; color: var(--k); }
 .chead { display: flex; align-items: baseline; gap: 8px; font-size: 20px; line-height: 1; }
-.chead b, .cgain b { font-weight: 400; color: var(--y); }
-.chead em { margin-left: auto; font-style: normal; color: var(--b); font-size: 16px; }
-.xpbar { height: 8px; background: var(--k); margin: 4px 0; overflow: hidden; }
-.xpbar i { display: block; height: 100%; background: var(--y); }
-.cfoot, .cgain { display: flex; gap: 8px; align-items: baseline; font-size: 16px; line-height: 1; color: var(--b); }
-.cflag { font-size: 22px; color: var(--y); margin-top: 3px; animation: blink .6s steps(2, jump-none) 6; }
+.chead b, .cgain b { font-weight: 400; color: var(--r); white-space: nowrap; }
+.chead em { margin-left: auto; font-style: normal; color: var(--B); font-size: 16px; white-space: nowrap; }
+.xpbar { height: 10px; background: var(--b); box-shadow: 0 0 0 2px var(--k); margin: 5px 2px; overflow: hidden; }
+.xpbar i { display: block; height: 100%; background: var(--o); }
+.cfoot, .cgain { display: flex; gap: 8px; align-items: baseline; font-size: 16px; line-height: 1; color: var(--B); }
+.cflag { font-size: 22px; color: var(--r); margin-top: 3px; animation: blink .6s steps(2, jump-none) 6; }
 @keyframes blink { 50% { color: var(--w); } }
 
 /* ---- shop: the toad's counter (fx draws it), goods on the shelves ---- */
@@ -245,12 +245,13 @@ body.playing #volPanel { right: calc(var(--sar) + 208px); z-index: 9; }
 .aside .plate { min-height: 56px; text-shadow: 2px 2px 0 var(--r); }
 .aside .split button { flex: 1; font-size: 18px; }
 .aside .status { margin: 0; min-height: 0; }
-.aside .career { padding: 6px 8px; background: var(--n); box-shadow: 0 0 0 3px var(--k); margin: 0; }
-#endAwards { padding: 2px 8px; background: var(--n); box-shadow: 0 0 0 3px var(--k); }
+.aside .career { position: relative; padding: 9px 10px 6px; background: var(--c); box-shadow: var(--shadow); margin: 0; }
+.aside .career::before { content: ''; position: absolute; top: -4px; left: 50%; width: 8px; height: 8px; margin-left: -4px; background: var(--R); box-shadow: 0 0 0 2px var(--k); }
+#endAwards { padding: 3px 10px 4px; color: var(--k); background: var(--c); box-shadow: var(--shadow); text-shadow: none; }
 #endAwards:empty { display: none; }
 .award { display: flex; justify-content: space-between; gap: 8px; font-size: 17px; line-height: 1.15; white-space: nowrap; }
-.award b { font-weight: 400; color: var(--y); }
-.award .tag { color: var(--b); }
+.award b { font-weight: 400; color: var(--r); }
+.award .tag { color: var(--B); }
 @media (min-height: 650px) { .score { top: 10vh; left: 8vw; } .aside { right: 8vw; bottom: 8vh; } }
 
 /* ---- paint shop: your ship on the floor, cans to pick from ---- */
@@ -279,7 +280,7 @@ body.playing #volPanel { right: calc(var(--sar) + 208px); z-index: 9; }
 .howPage { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; }
 .howBox { display: flex; gap: 12px; align-items: flex-start; padding: 6px 0; min-height: 70px; border-bottom: 3px dotted var(--b); color: var(--r); }
 .howBox > span, .howBox > canvas { flex: none; width: 34px; display: flex; justify-content: center; }
-.howBox canvas.howShip { width: 38px; height: 34px; }
+.howBox canvas.howShip { width: 38px; height: 38px; }
 .howBox h3 { font-weight: 400; font-size: 22px; line-height: 1; color: var(--r); }
 .howBox p { font-size: 18px; line-height: 1.05; color: var(--k); margin-top: 2px; }
 .howBox b { font-weight: 400; color: var(--t); }
@@ -319,3 +320,60 @@ body.nocrt #crt { display: none; }
 }
 #toadSay { width: min(250px, calc(35% - var(--sal) - 14px)); }
 .score { width: min(420px, calc(58vw - var(--sal) - var(--sar) - 20px)); }
+
+/* ---- menu: the pitch is a painted sign, your name is a tag you can tap ---- */
+#pilot { text-shadow: none; }
+#menu .sub { position: static; max-width: 100%; display: inline-block; margin: 0; padding: 5px 9px 4px; font-size: 16px; line-height: 1.05; color: var(--c); background: var(--k); }
+.nametag { position: relative; width: min(280px, 100%); margin-top: 12px; padding: 6px 8px 7px; color: var(--k); background: var(--c); box-shadow: var(--shadow); }
+.nametag #nameInput { width: 100%; min-height: 44px; margin: 0; padding: 4px 8px; font-size: 24px; color: var(--k); background: var(--w); border: 0; box-shadow: inset 0 -3px 0 var(--o); text-shadow: none; }
+.nametag #nameInput::placeholder { color: var(--B); }
+@media (max-height: 380px) { #pilot .cfoot { display: none; } #menu .sub { font-size: 15px; } .nametag { margin-top: 9px; } }
+/* scanlines only over the game itself: on cream paper they get in the way of reading */
+body:not(.playing) #crt, body:has(#shop:not(.hidden)) #crt, body:has(#board:not(.hidden)) #crt { display: none; }
+/* How to Play: the hangar stays behind the manual, and only Practice is orange */
+#howto .manual { position: relative; }
+#howTabs button.on { background: var(--g); color: var(--k); }
+/* paint shop: the bench takes only the room the ship leaves (ui.js), locked cans stay readable */
+.bench { top: 50px; }
+#paintRow .look:disabled { color: var(--L); }
+#paintRow .look:disabled canvas { filter: brightness(.8) saturate(.55); }
+/* boost trails: one paint chart, not a box each */
+#trailRow { grid-template-columns: 1fr 1fr; gap: 0 10px; padding: 5px 8px; background: var(--c); box-shadow: var(--shadow); }
+#trailRow .look, #trailRow .look:disabled { flex-direction: row; justify-content: flex-start; gap: 8px; min-height: 40px; padding: 2px 6px; background: none; box-shadow: none; color: var(--k); white-space: nowrap; }
+#trailRow .look:disabled { color: var(--B); }
+#trailRow .look.on { background: var(--g); box-shadow: none; }
+#trailRow .look i { width: 56px; flex: none; }
+@media (max-height: 500px) {
+  #pilot { display: flex; align-items: flex-start; gap: 8px; }
+  #menu .sub { flex: 1; min-width: 0; margin-top: 4px; }
+  .nametag { flex: none; width: 216px; max-width: 58%; margin-top: 4px; }
+  #pilot .cfoot { display: none; }
+  #pilot .chead { font-size: 17px; gap: 5px; }
+  #pilot .chead em { font-size: 14px; }
+}
+@media (max-height: 380px) {
+  .bench { gap: 4px; }
+  #trailRow .look, #trailRow .look:disabled { min-height: 33px; }
+  #paintRow .look { min-height: 44px; }
+  .bench .plate { min-height: 44px; }
+  .bench .ttl { font-size: 17px; }
+}
+/* a full lobby on a small phone: the remove button sits on the ship, so names have the floor to themselves */
+#playerList li.narrow .who .x { position: absolute; left: 50%; top: -34px; margin: 0 0 0 -12px; }
+#playerList li.narrow .dot { display: none; }
+@media (min-height: 900px) {
+  .score, .aside, .bench, .manual { zoom: 1.45; }
+  .score { left: 4vw; top: 7vh; width: min(420px, 30vw); }
+  .aside { right: 5vw; }
+}
+@media (max-width: 760px) { #toadSay { width: calc(33% - var(--sal) - 24px); font-size: 16px; } }
+/* big screens: the lobby's paper and the names on the floor grow with the room */
+@media (min-height: 700px) and (min-width: 1100px) {
+  .ticket, .sheet, .launch { zoom: 1.35; }
+  #playerList .who { font-size: 25px; }
+  #playerList .tag { font-size: 18px; }
+}
+@media (min-height: 700px) and (max-height: 899px) and (min-width: 1100px) {
+  .score, .aside, .manual { zoom: 1.25; }
+  .score { width: min(420px, 36vw); }
+}

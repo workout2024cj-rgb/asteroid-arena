@@ -88,7 +88,7 @@ function drawContract(x) {
   if (!ct) return;
   const look = ct[0] + ':' + ct[2] + ':' + Math.floor(4 * ct[1] / ct[2]);
   if (look !== ctSeen) { ctSeen = look; ctAt = time; }
-  if (time - ctAt < 6) { ctx.font = '400 13px "Jersey 10", monospace'; ctx.textAlign = 'left'; shadowText(`${STRINGS.contracts.title}: ${contractText(ct)}`, x, 64, '#efb144'); }
+  if (time - ctAt < 6) { ctx.font = '400 15px "Jersey 10", monospace'; ctx.textAlign = 'left'; shadowText(`${STRINGS.contracts.title}: ${contractText(ct)}`, x, 64, '#f5e6c4'); }
 }
 // ---------- Status texts: big for 2 s, then a small icon by the health bar. Never more than 2 big texts at once ----------
 const STATUS_BITS = {
@@ -328,7 +328,7 @@ function drawStickGhosts() {
     ctx.fillStyle = 'rgba(217,105,47,0.4)'; circle(x + Math.cos(a) * STICK_R * k, y + Math.sin(a) * STICK_R * k, 20); ctx.fill();
     ctx.globalAlpha = 1;
     stickLabel(STRINGS.hud.aimFire, x, y - STICK_R - 10, '#d9692f', 13);
-    stickLabel(STRINGS.hud.pushEdge, x, y + STICK_R * 0.6, '#f5e6c4', 11); // inside the ring: clear of your ship
+    stickLabel(STRINGS.hud.pushEdge, Math.max(x, W / 2 + 126), y + STICK_R * 0.6, '#f5e6c4', 11); // inside the ring: clear of your ship
   }
 }
 

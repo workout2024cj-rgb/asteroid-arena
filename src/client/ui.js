@@ -69,6 +69,7 @@ function renderLobby() {
       x.onclick = () => sendMsg({ t: 'kick', id: p.id });
       who.append(x);
     }
+    if (spot && spot.w < 100) li.classList.add('narrow');
     ul.append(li);
     if (spot && li.offsetHeight) li.style.top = Math.min(innerHeight - li.offsetHeight - 2, Math.round(spot.y + 4)) + 'px';
   }
@@ -102,7 +103,7 @@ function renderPickers(isHost) {
     b.disabled = !isHost;
   }
   const t = STRINGS.twists[lobbyOpts.tw] || STRINGS.twists.none;
-  $('twName').textContent = t[0]; $('twDesc').textContent = t[1];
+  $('twName').textContent = lobbyOpts.tw && lobbyOpts.tw !== 'none' ? t[0] : STRINGS.lobby.twistNone; $('twDesc').textContent = t[1];
   $('twPrev').disabled = $('twNext').disabled = !isHost;
 }
 function stepTwist(d) {
@@ -233,7 +234,7 @@ $('createBtn').onclick = () => { goFullscreen(); sendMsg({ t: 'create', name: ge
 function startPractice() { forceTut = true; goFullscreen(); sendMsg({ t: 'create', name: getName(), practice: true, sk: myLooks() }); }
 $('practiceBtn').onclick = startPractice;
 $('howPractice').onclick = () => { $('howto').classList.add('hidden'); startPractice(); };
-$('menuHowBtn').onclick = () => { $('menu').classList.add('hidden'); $('howto').classList.remove('hidden'); renderHow(0); };
+$('menuHowBtn').onclick = () => { $('menu').classList.add('hidden'); $('howto').classList.remove('hidden'); ART.show($('howto'), 'hangar', { color: ART.PAL.o, paint: myLooks()[0] }); renderHow(0); };
 // ---------- How to Play: 4 short pages of picture boxes ----------
 const HOW_BITS = {
   aim: ['...#...', '.#####.', '.#.#.#.', '###.###', '.#.#.#.', '.#####.', '...#...'],
@@ -251,8 +252,8 @@ const HOW_BITS = {
 let howAt = 0;
 function howPicture(key) {
   if (key === 'ship') {
-    const c = document.createElement('canvas'); c.width = 19; c.height = 17; c.className = 'howShip';
-    c.getContext('2d').drawImage(shipSprite('#4fc3ff', 0), 0, 0); return c;
+    const art = shipSprite('#4fc3ff', 0), c = document.createElement('canvas'); c.width = art.width; c.height = art.height; c.className = 'howShip';
+    c.getContext('2d').drawImage(art, 0, 0); return c;
   }
   const bits = HOW_BITS[key] || { home: STATUS_BITS.home, bolt: STATUS_BITS.bolt, gun: STATUS_BITS.gun, bubble: BUBBLE_BITS }[key] || HOW_BITS.star;
   const s = el('span'); s.innerHTML = bitsSVG(bits, 4); return s;
@@ -396,18 +397,20 @@ function artCanvas(pix, k) {
 function showHangar() {
   const L = ART.show($('menu'), 'hangar', { color: ART.PAL.o, paint: myLooks()[0] });
   const place = l => {
-    const pilot = $('pilot');
-    const cork = document.querySelector('#menu .cork'), room = Math.max(220, cork.getBoundingClientRect().left - 24);
-    const box = $('menuTitle'); box.innerHTML = ''; box.append(ART.logo(STRINGS.gameName, Math.min(room, 620))); // as big as the room left of the board allows
-    const sub = document.querySelector('#menu .sub'); // the one-line pitch hangs under the name, out of the ship's way
-    sub.style.top = box.offsetTop + box.offsetHeight + 2 + 'px'; sub.style.maxWidth = room - sub.offsetLeft + 8 + 'px';
-    // your name and rank hang on the wall under it
-    pilot.style.left = sub.offsetLeft + 'px'; pilot.style.top = sub.offsetTop + sub.offsetHeight + 6 + 'px';
+    const cork = document.querySelector('#menu .cork'), room = Math.max(220, cork.getBoundingClientRect().left - SAL - 24);
+    // the name is the biggest thing on the left: as wide as the wall allows, without pushing the ship's side of things off
+    const box = $('menuTitle'); box.innerHTML = '';
+    const logo = ART.logo(STRINGS.gameName, 999), w = Math.min(room, 640, innerHeight * (innerHeight < 500 ? 0.28 : 0.31) * logo.width / logo.height);
+    logo.style.width = Math.round(w) + 'px'; logo.style.height = Math.round(w * logo.height / logo.width) + 'px';
+    box.append(logo);
+    const pilot = $('pilot'); // under it: the pitch on a sign, then your name tag
+    pilot.style.left = SAL + 12 + 'px'; pilot.style.top = box.offsetTop + box.offsetHeight + 6 + 'px'; pilot.style.width = Math.min(room, 430) + 'px';
   };
   L.onresize = place;
   place(L);
 }
-document.fonts.load("8px 'Press Start 2P'").then(showHangar); // the logo is cut from this font
+document.fonts.load("8px 'Press Start 2P'").then(showHangar);
+addEventListener('resize', () => setTimeout(() => { if (!$('menu').classList.contains('hidden')) showHangar(); }, 60)); // the logo is cut from this font
 
 // ---------- Ship looks: unlocked by career level, only for show ----------
 // a small picture of each boost trail, in fx's colours (twin uses your own colour)
@@ -426,7 +429,13 @@ function myLooks() {
 }
 function renderLooks() {
   const lv = levelOf(career.xp).lv, sel = myLooks(), L = STRINGS.looks, color = ART.PAL.o;
-  ART.show($('looks'), 'paint', { color, paint: sel[0] });
+  const art = ART.show($('looks'), 'paint', { color, paint: sel[0] });
+  const fit = l => {
+    if (!l.ship) return;
+    const bench = document.querySelector('.bench'), z = Number(getComputedStyle(bench).zoom) || 1; // bigger on big screens
+    bench.style.width = Math.max(280, Math.min(440, (innerWidth - SAR - 18 - l.ship.x - l.ship.w) / z)) + 'px';
+  };
+  art.onresize = fit; fit(art);
   [[$('paintRow'), L.paints, PAINT_LEVELS, 0], [$('trailRow'), L.trails, TRAIL_LEVELS, 1]].forEach(([row, names, need, part]) => {
     row.innerHTML = '';
     names.forEach((name, i) => {
