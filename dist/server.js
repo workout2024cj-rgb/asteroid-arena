@@ -454,7 +454,8 @@ function sendSnapshots(l) {
   const mt = [];
   for (const e of l.events) if (e.type === 'meteor' && e.meteors) for (const m of e.meteors) mt.push([Math.round(m.x), Math.round(m.y), Math.round(m.t * 10)]);
   let g = '';
-  if (l.tick % 5 === 1) {
+  if (l.tick - l.gAt >= 5 || !(l.gAt <= l.tick)) { // 4 times a second (not a fixed tick: catch-up ticks send nothing)
+    l.gAt = l.tick;
     const ts = [0, 0];
     for (const p of l.players.values()) ts[p.teamIdx] += p.score;
     const lb = [...l.players.values()].map(p => [p.id, Math.round(p.score), p.kills, p.deaths]);
@@ -2430,7 +2431,7 @@ function swapWeapon(p) {
   p.charge = 0; p.fireCd = Math.max(p.fireCd, 0.2);
 }
 // ---------- Main match tick ----------
-function tickMatch(l) {
+function tickMatch(l, quiet) { // quiet: a catch-up tick, its news goes out with the next snapshot
   l.t += DT; l.tick++;
   updateEvents(l);
   updateRocks(l);
@@ -2446,7 +2447,9 @@ function tickMatch(l) {
     else {
       let n = 0;
       // one input per tick on average (bursts after a network hiccup are fine), so nobody can fly faster by sending more
-      p.budget = Math.min(8, (p.budget === undefined ? 3 : p.budget) + 1.05);
+      const now = performance.now(), dtIn = now - (p.budgetAt || now);
+      p.budgetAt = now;
+      p.budget = Math.min(8, (p.budget === undefined ? 3 : p.budget) + Math.max(1.05, dtIn * 0.021));
       while (p.queue.length && n < 3 && p.budget >= 1) {
         p.budget--;
         const inp = p.queue.shift();
@@ -2611,7 +2614,7 @@ function tickMatch(l) {
   for (const a of l.world.asteroids.values()) if (a.dead && !a.event && l.t >= a.respawnAt) respawnAsteroid(l, a);
 
   if (l.t >= l.dur || l.gunWinner) endMatch(l);
-  else sendSnapshots(l);
+  else if (!quiet) sendSnapshots(l);
 }
 
 function endMatch(l) {
@@ -2641,12 +2644,20 @@ function endMatch(l) {
   broadcastLobby(l);
 }
 
+// 20 ticks a second by the clock, not by the timer: on a slow shared CPU the timer runs late, and the game would
+// run slow. Missed ticks are made up (3 at most per turn), and only the newest one is sent to the phones.
+const TICK_MS = 1000 / TICK_HZ / SIM_SPEED;
+let tickDue = performance.now() + TICK_MS;
 setInterval(() => {
-  for (const l of lobbies.values()) {
+  const now = performance.now();
+  let n = 0;
+  while (n < 3 && now >= tickDue - TICK_MS * 0.3) { tickDue += TICK_MS; n++; }
+  if (now - tickDue > 500) tickDue = now; // a long freeze: don't replay it
+  for (let i = 0; i < n; i++) for (const l of lobbies.values()) {
     if (l.state !== 'playing') continue;
-    try { tickMatch(l); } catch (e) { console.error('tick error', e); }
+    try { tickMatch(l, i < n - 1); } catch (e) { console.error('tick error', e); }
   }
-}, 1000 / TICK_HZ / SIM_SPEED);
+}, TICK_MS);
 setInterval(() => { for (const ws of wss.clients) ws.msgs = 0; }, 1000);
 setInterval(() => { // players who did not come back in time are removed
   const now = Date.now();
