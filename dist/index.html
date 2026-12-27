@@ -84,18 +84,18 @@ input:focus { border-bottom-color: var(--o); }
 .iosTip b { color: var(--y); }
 @media (min-width: 1100px) and (min-height: 650px) {
   .cork { zoom: 1.35; right: 5vw; bottom: auto; top: 16vh; }
-  #pilot { zoom: 1.35; width: 300px; }
+  #pilot .sub, .nametag { zoom: 1.25; }
 }
 
 /* pilot career: on the hangar floor and on the result sheet */
-.career { margin-top: 4px; text-align: left; }
+.career { margin-top: 4px; text-align: left; text-shadow: none; color: var(--k); }
 .chead { display: flex; align-items: baseline; gap: 8px; font-size: 20px; line-height: 1; }
-.chead b, .cgain b { font-weight: 400; color: var(--y); }
-.chead em { margin-left: auto; font-style: normal; color: var(--b); font-size: 16px; }
-.xpbar { height: 8px; background: var(--k); margin: 4px 0; overflow: hidden; }
-.xpbar i { display: block; height: 100%; background: var(--y); }
-.cfoot, .cgain { display: flex; gap: 8px; align-items: baseline; font-size: 16px; line-height: 1; color: var(--b); }
-.cflag { font-size: 22px; color: var(--y); margin-top: 3px; animation: blink .6s steps(2, jump-none) 6; }
+.chead b, .cgain b { font-weight: 400; color: var(--r); white-space: nowrap; }
+.chead em { margin-left: auto; font-style: normal; color: var(--B); font-size: 16px; white-space: nowrap; }
+.xpbar { height: 10px; background: var(--b); box-shadow: 0 0 0 2px var(--k); margin: 5px 2px; overflow: hidden; }
+.xpbar i { display: block; height: 100%; background: var(--o); }
+.cfoot, .cgain { display: flex; gap: 8px; align-items: baseline; font-size: 16px; line-height: 1; color: var(--B); }
+.cflag { font-size: 22px; color: var(--r); margin-top: 3px; animation: blink .6s steps(2, jump-none) 6; }
 @keyframes blink { 50% { color: var(--w); } }
 
 /* ---- shop: the toad's counter (fx draws it), goods on the shelves ---- */
@@ -262,12 +262,13 @@ body.playing #volPanel { right: calc(var(--sar) + 208px); z-index: 9; }
 .aside .plate { min-height: 56px; text-shadow: 2px 2px 0 var(--r); }
 .aside .split button { flex: 1; font-size: 18px; }
 .aside .status { margin: 0; min-height: 0; }
-.aside .career { padding: 6px 8px; background: var(--n); box-shadow: 0 0 0 3px var(--k); margin: 0; }
-#endAwards { padding: 2px 8px; background: var(--n); box-shadow: 0 0 0 3px var(--k); }
+.aside .career { position: relative; padding: 9px 10px 6px; background: var(--c); box-shadow: var(--shadow); margin: 0; }
+.aside .career::before { content: ''; position: absolute; top: -4px; left: 50%; width: 8px; height: 8px; margin-left: -4px; background: var(--R); box-shadow: 0 0 0 2px var(--k); }
+#endAwards { padding: 3px 10px 4px; color: var(--k); background: var(--c); box-shadow: var(--shadow); text-shadow: none; }
 #endAwards:empty { display: none; }
 .award { display: flex; justify-content: space-between; gap: 8px; font-size: 17px; line-height: 1.15; white-space: nowrap; }
-.award b { font-weight: 400; color: var(--y); }
-.award .tag { color: var(--b); }
+.award b { font-weight: 400; color: var(--r); }
+.award .tag { color: var(--B); }
 @media (min-height: 650px) { .score { top: 10vh; left: 8vw; } .aside { right: 8vw; bottom: 8vh; } }
 
 /* ---- paint shop: your ship on the floor, cans to pick from ---- */
@@ -296,7 +297,7 @@ body.playing #volPanel { right: calc(var(--sar) + 208px); z-index: 9; }
 .howPage { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; }
 .howBox { display: flex; gap: 12px; align-items: flex-start; padding: 6px 0; min-height: 70px; border-bottom: 3px dotted var(--b); color: var(--r); }
 .howBox > span, .howBox > canvas { flex: none; width: 34px; display: flex; justify-content: center; }
-.howBox canvas.howShip { width: 38px; height: 34px; }
+.howBox canvas.howShip { width: 38px; height: 38px; }
 .howBox h3 { font-weight: 400; font-size: 22px; line-height: 1; color: var(--r); }
 .howBox p { font-size: 18px; line-height: 1.05; color: var(--k); margin-top: 2px; }
 .howBox b { font-weight: 400; color: var(--t); }
@@ -336,6 +337,65 @@ body.nocrt #crt { display: none; }
 }
 #toadSay { width: min(250px, calc(35% - var(--sal) - 14px)); }
 .score { width: min(420px, calc(58vw - var(--sal) - var(--sar) - 20px)); }
+
+/* ---- menu: the pitch is a painted sign, your name is a tag you can tap ---- */
+#pilot { text-shadow: none; }
+#menu .sub { position: static; max-width: 100%; display: inline-block; margin: 0; padding: 5px 9px 4px; font-size: 16px; line-height: 1.05; color: var(--c); background: var(--k); }
+.nametag { position: relative; width: min(280px, 100%); margin-top: 12px; padding: 6px 8px 7px; color: var(--k); background: var(--c); box-shadow: var(--shadow); }
+.nametag #nameInput { width: 100%; min-height: 44px; margin: 0; padding: 4px 8px; font-size: 24px; color: var(--k); background: var(--w); border: 0; box-shadow: inset 0 -3px 0 var(--o); text-shadow: none; }
+.nametag #nameInput::placeholder { color: var(--B); }
+@media (max-height: 380px) { #pilot .cfoot { display: none; } #menu .sub { font-size: 15px; } .nametag { margin-top: 9px; } }
+/* scanlines only over the game itself: on cream paper they get in the way of reading */
+body:not(.playing) #crt, body:has(#shop:not(.hidden)) #crt, body:has(#board:not(.hidden)) #crt { display: none; }
+/* How to Play: the hangar stays behind the manual, and only Practice is orange */
+#howto .manual { position: relative; }
+#howTabs button.on { background: var(--g); color: var(--k); }
+/* paint shop: the bench takes only the room the ship leaves (ui.js), locked cans stay readable */
+.bench { top: 50px; }
+#paintRow .look:disabled { color: var(--L); }
+#paintRow .look:disabled canvas { filter: brightness(.8) saturate(.55); }
+/* boost trails: one paint chart, not a box each */
+#trailRow { grid-template-columns: 1fr 1fr; gap: 0 10px; padding: 5px 8px; background: var(--c); box-shadow: var(--shadow); }
+#trailRow .look, #trailRow .look:disabled { flex-direction: row; justify-content: flex-start; gap: 8px; min-height: 40px; padding: 2px 6px; background: none; box-shadow: none; color: var(--k); white-space: nowrap; }
+#trailRow .look:disabled { color: var(--B); }
+#trailRow .look.on { background: var(--g); box-shadow: none; }
+#trailRow .look i { width: 56px; flex: none; }
+@media (max-height: 500px) {
+  #pilot { display: flex; align-items: flex-start; gap: 8px; }
+  #menu .sub { flex: 1; min-width: 0; margin-top: 4px; }
+  .nametag { flex: none; width: 216px; max-width: 58%; margin-top: 4px; }
+  #pilot .cfoot { display: none; }
+  #pilot .chead { font-size: 17px; gap: 5px; }
+  #pilot .chead em { font-size: 14px; }
+}
+@media (max-height: 380px) {
+  .bench { gap: 4px; }
+  #trailRow .look, #trailRow .look:disabled { min-height: 33px; }
+  #paintRow .look { min-height: 44px; }
+  .bench .plate { min-height: 44px; }
+  .bench .ttl { font-size: 17px; }
+}
+/* a full lobby on a small phone: the remove button sits on the ship, so names have the floor to themselves */
+#playerList li.narrow .who .x { position: absolute; left: 50%; top: -34px; margin: 0 0 0 -12px; }
+#playerList li.narrow .dot { display: none; }
+@media (min-height: 900px) {
+  .score, .aside, .bench, .manual { zoom: 1.45; }
+  .score { left: 4vw; top: 7vh; width: min(420px, 30vw); }
+  .aside { right: 5vw; }
+}
+@media (max-width: 760px) { #toadSay { width: calc(33% - var(--sal) - 24px); font-size: 16px; } }
+/* big screens: the lobby's paper and the names on the floor grow with the room */
+@media (min-height: 700px) and (min-width: 1100px) {
+  .ticket, .sheet, .launch { zoom: 1.35; }
+  #playerList .who { font-size: 25px; }
+  #playerList .tag { font-size: 18px; }
+}
+@media (min-height: 700px) and (max-height: 899px) and (min-width: 1100px) {
+  .score, .aside, .manual { zoom: 1.25; }
+  .score { width: min(420px, 36vw); }
+}
+/* the scoreboard opens on the left when you die: the death notice steps aside */
+#ui:has(#board.side:not(.hidden)) #death { left: max(64%, 420px); }
 </style>
 </head>
 <body>
@@ -393,10 +453,12 @@ body.nocrt #crt { display: none; }
   <div class="mWrap">
     <div id="menuTitle"></div>
     <div id="pilot">
-      <input id="nameInput" maxlength="12" data-ph="menu.namePlaceholder" autocomplete="off" spellcheck="false">
-      <div id="menuCareer" class="career hidden"></div>
+      <div class="sub"><span data-s="menu.sub"></span> <span data-s="menu.sub2"></span></div>
+      <div class="nametag tape">
+        <input id="nameInput" maxlength="12" data-ph="menu.namePlaceholder" autocomplete="off" spellcheck="false">
+        <div id="menuCareer" class="career hidden"></div>
+      </div>
     </div>
-    <div class="sub"><span data-s="menu.sub"></span> <span data-s="menu.sub2"></span></div>
     <div class="cork">
       <button id="createBtn" class="plate" data-s="menu.create" disabled></button>
       <div class="notes">
@@ -621,7 +683,7 @@ const STRINGS = {
     rejoinFail: 'Could not rejoin: the match moved on without you.',
     restarted: 'The server restarted, so that match ended.',
     iosTip: 'On iPhone, play full screen: tap <b>Share</b> {share} in Safari, choose <b>Add to Home Screen</b>, then open {game} from your home screen.',
-    installTitle: 'FULL SCREEN ON IPHONE',
+    installTitle: 'Full screen on iPhone',
     install1: 'Tap the <b>Share</b> button in Safari (square with an arrow).',
     install2: 'Tap <b>Add to Home Screen</b>, then <b>Add</b>.',
     install3: 'Open <b>{game}</b> from your home screen. No tabs or bars.',
@@ -659,6 +721,7 @@ const STRINGS = {
     copied: 'Invite link copied',
     shareText: 'Join my {game} lobby: {code}',
     twist: 'Match twist',
+    twistNone: 'Twist: none',
     length: 'Match length',
     min: '{n} min',
   },
@@ -981,7 +1044,7 @@ const STRINGS = {
 
   // ---- "Reconnecting" box and sound menu ----
   misc: {
-    reconnTitle: 'RECONNECTING…',
+    reconnTitle: 'Reconnecting…',
     reconnSub: 'Your ship is waiting with shields up · {s}s',
     music: 'Music', effects: 'Effects', scanlines: 'Scanlines',
   },
@@ -3230,6 +3293,7 @@ function renderLobby() {
       x.onclick = () => sendMsg({ t: 'kick', id: p.id });
       who.append(x);
     }
+    if (spot && spot.w < 100) li.classList.add('narrow');
     ul.append(li);
     if (spot && li.offsetHeight) li.style.top = Math.min(innerHeight - li.offsetHeight - 2, Math.round(spot.y + 4)) + 'px';
   }
@@ -3263,7 +3327,7 @@ function renderPickers(isHost) {
     b.disabled = !isHost;
   }
   const t = STRINGS.twists[lobbyOpts.tw] || STRINGS.twists.none;
-  $('twName').textContent = t[0]; $('twDesc').textContent = t[1];
+  $('twName').textContent = lobbyOpts.tw && lobbyOpts.tw !== 'none' ? t[0] : STRINGS.lobby.twistNone; $('twDesc').textContent = t[1];
   $('twPrev').disabled = $('twNext').disabled = !isHost;
 }
 function stepTwist(d) {
@@ -3394,7 +3458,7 @@ $('createBtn').onclick = () => { goFullscreen(); sendMsg({ t: 'create', name: ge
 function startPractice() { forceTut = true; goFullscreen(); sendMsg({ t: 'create', name: getName(), practice: true, sk: myLooks() }); }
 $('practiceBtn').onclick = startPractice;
 $('howPractice').onclick = () => { $('howto').classList.add('hidden'); startPractice(); };
-$('menuHowBtn').onclick = () => { $('menu').classList.add('hidden'); $('howto').classList.remove('hidden'); renderHow(0); };
+$('menuHowBtn').onclick = () => { $('menu').classList.add('hidden'); $('howto').classList.remove('hidden'); ART.show($('howto'), 'hangar', { color: ART.PAL.o, paint: myLooks()[0] }); renderHow(0); };
 // ---------- How to Play: 4 short pages of picture boxes ----------
 const HOW_BITS = {
   aim: ['...#...', '.#####.', '.#.#.#.', '###.###', '.#.#.#.', '.#####.', '...#...'],
@@ -3412,8 +3476,8 @@ const HOW_BITS = {
 let howAt = 0;
 function howPicture(key) {
   if (key === 'ship') {
-    const c = document.createElement('canvas'); c.width = 19; c.height = 17; c.className = 'howShip';
-    c.getContext('2d').drawImage(shipSprite('#4fc3ff', 0), 0, 0); return c;
+    const art = shipSprite('#4fc3ff', 0), c = document.createElement('canvas'); c.width = art.width; c.height = art.height; c.className = 'howShip';
+    c.getContext('2d').drawImage(art, 0, 0); return c;
   }
   const bits = HOW_BITS[key] || { home: STATUS_BITS.home, bolt: STATUS_BITS.bolt, gun: STATUS_BITS.gun, bubble: BUBBLE_BITS }[key] || HOW_BITS.star;
   const s = el('span'); s.innerHTML = bitsSVG(bits, 4); return s;
@@ -3557,18 +3621,20 @@ function artCanvas(pix, k) {
 function showHangar() {
   const L = ART.show($('menu'), 'hangar', { color: ART.PAL.o, paint: myLooks()[0] });
   const place = l => {
-    const pilot = $('pilot');
-    const cork = document.querySelector('#menu .cork'), room = Math.max(220, cork.getBoundingClientRect().left - 24);
-    const box = $('menuTitle'); box.innerHTML = ''; box.append(ART.logo(STRINGS.gameName, Math.min(room, 620))); // as big as the room left of the board allows
-    const sub = document.querySelector('#menu .sub'); // the one-line pitch hangs under the name, out of the ship's way
-    sub.style.top = box.offsetTop + box.offsetHeight + 2 + 'px'; sub.style.maxWidth = room - sub.offsetLeft + 8 + 'px';
-    // your name and rank hang on the wall under it
-    pilot.style.left = sub.offsetLeft + 'px'; pilot.style.top = sub.offsetTop + sub.offsetHeight + 6 + 'px';
+    const cork = document.querySelector('#menu .cork'), room = Math.max(220, cork.getBoundingClientRect().left - SAL - 24);
+    // the name is the biggest thing on the left: as wide as the wall allows, without pushing the ship's side of things off
+    const box = $('menuTitle'); box.innerHTML = '';
+    const logo = ART.logo(STRINGS.gameName, 999), w = Math.min(room, 640, innerHeight * (innerHeight < 500 ? 0.28 : 0.31) * logo.width / logo.height);
+    logo.style.width = Math.round(w) + 'px'; logo.style.height = Math.round(w * logo.height / logo.width) + 'px';
+    box.append(logo);
+    const pilot = $('pilot'); // under it: the pitch on a sign, then your name tag
+    pilot.style.left = SAL + 12 + 'px'; pilot.style.top = box.offsetTop + box.offsetHeight + 6 + 'px'; pilot.style.width = Math.min(room, 430) + 'px';
   };
   L.onresize = place;
   place(L);
 }
-document.fonts.load("8px 'Press Start 2P'").then(showHangar); // the logo is cut from this font
+document.fonts.load("8px 'Press Start 2P'").then(showHangar);
+addEventListener('resize', () => setTimeout(() => { if (!$('menu').classList.contains('hidden')) showHangar(); }, 60)); // the logo is cut from this font
 
 // ---------- Ship looks: unlocked by career level, only for show ----------
 // a small picture of each boost trail, in fx's colours (twin uses your own colour)
@@ -3587,7 +3653,13 @@ function myLooks() {
 }
 function renderLooks() {
   const lv = levelOf(career.xp).lv, sel = myLooks(), L = STRINGS.looks, color = ART.PAL.o;
-  ART.show($('looks'), 'paint', { color, paint: sel[0] });
+  const art = ART.show($('looks'), 'paint', { color, paint: sel[0] });
+  const fit = l => {
+    if (!l.ship) return;
+    const bench = document.querySelector('.bench'), z = Number(getComputedStyle(bench).zoom) || 1; // bigger on big screens
+    bench.style.width = Math.max(280, Math.min(440, (innerWidth - SAR - 18 - l.ship.x - l.ship.w) / z)) + 'px';
+  };
+  art.onresize = fit; fit(art);
   [[$('paintRow'), L.paints, PAINT_LEVELS, 0], [$('trailRow'), L.trails, TRAIL_LEVELS, 1]].forEach(([row, names, need, part]) => {
     row.innerHTML = '';
     names.forEach((name, i) => {
@@ -4450,7 +4522,7 @@ function drawContract(x) {
   if (!ct) return;
   const look = ct[0] + ':' + ct[2] + ':' + Math.floor(4 * ct[1] / ct[2]);
   if (look !== ctSeen) { ctSeen = look; ctAt = time; }
-  if (time - ctAt < 6) { ctx.font = '400 13px "Jersey 10", monospace'; ctx.textAlign = 'left'; shadowText(`${STRINGS.contracts.title}: ${contractText(ct)}`, x, 64, '#efb144'); }
+  if (time - ctAt < 6) { ctx.font = '400 15px "Jersey 10", monospace'; ctx.textAlign = 'left'; shadowText(`${STRINGS.contracts.title}: ${contractText(ct)}`, x, 64, '#f5e6c4'); }
 }
 // ---------- Status texts: big for 2 s, then a small icon by the health bar. Never more than 2 big texts at once ----------
 const STATUS_BITS = {
@@ -4517,8 +4589,8 @@ function drawHud(shipList) {
     for (const [t, c] of parts) { shadowText(t, x, 28, c); x += ctx.measureText(t).width + 18; }
     const gs = gun && info.gs;
     if (gs && gs[4] > 1) for (let i = 0; i < gs[4]; i++) { // this weapon needs more than one kill
-      ctx.fillStyle = '#191320'; ctx.fillRect(x0 + i * 13, 70, 11, 8);
-      ctx.fillStyle = i < gs[3] ? '#efb144' : '#69677c'; ctx.fillRect(x0 + 2 + i * 13, 72, 7, 4);
+      ctx.fillStyle = '#191320'; ctx.fillRect(x + i * 14, 16, 12, 12); // one pip per kill, at the end of the top line
+      ctx.fillStyle = i < gs[3] ? '#efb144' : '#69677c'; ctx.fillRect(x + 2 + i * 14, 18, 8, 8);
     }
     ctx.font = '400 15px "Jersey 10", monospace'; ctx.fillStyle = '#c9ad84';
     const tags = [];
@@ -4527,7 +4599,7 @@ function drawHud(shipList) {
     if (info.al && mode !== 'gun' && leaderId() === myId) tags.push(say(STRINGS.hud.bountyOnYou, { n: global && global.bty || '' }));
     if (info.ud) tags.push(say(STRINGS.hud.underdogTag, { n: info.ud === 2 ? 35 : 20 }));
     if (info.oc > 0) tags.push(`${STRINGS.hud.overchargeTag} ${Math.ceil(info.oc)}s`);
-    if (info.al) tags.push(weaponText(info.w)[0].toUpperCase());
+    if (info.al) tags.push(weaponText(info.w)[0]);
     ctx.fillText(tags.filter(Boolean).join(' · '), x0, 47);
     drawContract(x0);
   }
@@ -4649,12 +4721,12 @@ function drawStick(s) {
 function drawKeyLegend() {
   if (learned.move >= 30 && learned.fire >= 30) return;
   const lines = STRINGS.hud.keys;
-  const x = SAL + 14, y0 = H - 20 - lines.length * 17;
+  const x = SAL + 14, y0 = H - 20 - lines.length * 18;
   ctx.textAlign = 'left';
   lines.forEach(([k, v], i) => {
-    const y = y0 + i * 17;
-    ctx.font = '400 11px "Jersey 10", monospace'; ctx.fillStyle = 'rgba(245,230,196,0.9)'; ctx.fillText(k, x, y);
-    ctx.font = '400 11px "Jersey 10", monospace'; ctx.fillStyle = 'rgba(201,173,132,0.95)'; ctx.fillText(v, x + 112, y);
+    const y = y0 + i * 18;
+    ctx.font = '400 16px "Jersey 10", monospace'; ctx.fillStyle = 'rgba(245,230,196,0.9)'; ctx.fillText(k, x, y);
+    ctx.font = '400 16px "Jersey 10", monospace'; ctx.fillStyle = 'rgba(201,173,132,0.95)'; ctx.fillText(v, x + 112, y);
   });
 }
 function drawCrosshair() {
@@ -4690,7 +4762,7 @@ function drawStickGhosts() {
     ctx.fillStyle = 'rgba(217,105,47,0.4)'; circle(x + Math.cos(a) * STICK_R * k, y + Math.sin(a) * STICK_R * k, 20); ctx.fill();
     ctx.globalAlpha = 1;
     stickLabel(STRINGS.hud.aimFire, x, y - STICK_R - 10, '#d9692f', 13);
-    stickLabel(STRINGS.hud.pushEdge, x, y + STICK_R * 0.6, '#f5e6c4', 11); // inside the ring: clear of your ship
+    stickLabel(STRINGS.hud.pushEdge, Math.max(x, W / 2 + 126), y + STICK_R * 0.6, '#f5e6c4', 11); // inside the ring: clear of your ship
   }
 }
 // ---------- Main loop ----------
