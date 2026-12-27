@@ -108,12 +108,16 @@ function botSniper(l, p, tg, d, inp) {
   const ai = p.ai, sk = BOT_SKILL[p.diff], clear = lineClear(l, p.x, p.y, tg.x, tg.y);
   if (p.charge <= 0) {
     ai.want = [rand(0.4, 0.8), rand(0.6, 1), 1][p.diff]; ai.holdT = 0;
+    // good bots let go early when a part charge is already enough to finish the target off
+    const w = WEAPONS.sniper, need = ((tg.hull + tg.shield) / p.dmgMul - w.minDmg) / (w.maxDmg - w.minDmg);
+    if (p.diff >= 1 && need < 0.9 && !tg.bub) ai.want = Math.max(w.minCharge + 0.1, Math.sqrt(Math.max(0, need)) + 0.05);
     if (p.fireCd > 0 || d > WEAPONS.sniper.range * 0.95 || !clear) { inp.ax *= 0.5; inp.ay *= 0.5; }
     return;
   }
   if (p.charge > ai.want - 0.3) { // line the shot up carefully just before letting go
-    if (p.charge < 0.7 || ai.err === undefined) ai.err = rand(-sk.err, sk.err) * 0.25;
-    const a = Math.atan2(tg.y - p.y, tg.x - p.x) + ai.err;
+    if (p.charge < 0.7 || ai.err === undefined) ai.err = rand(-sk.err, sk.err) * 0.45;
+    // the shot goes off next tick, so aim where the target will be then
+    const a = Math.atan2(tg.y - p.y + ((tg.vy || 0) - p.vy) * DT, tg.x - p.x + ((tg.vx || 0) - p.vx) * DT) + ai.err;
     ai.aimX = inp.ax = Math.cos(a); ai.aimY = inp.ay = Math.sin(a);
   }
   if (p.charge >= ai.want - 0.001) {

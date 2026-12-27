@@ -89,7 +89,7 @@ function castRay(l, p, dx, dy, range) {
     if (t < best) { best = t; hit = q; }
   }
   if (l.freighter) {
-    const t = rayCircle(p.x, p.y, dx, dy, best, l.freighter.x, l.freighter.y, 42);
+    const t = rayCircle(p.x, p.y, dx, dy, best, l.freighter.x, l.freighter.y, l.freighter.r || 42);
     if (t < best) { best = t; hit = 'f'; }
   }
   return { dist: best, hit };
@@ -315,7 +315,7 @@ function updateProjectiles(l) {
       if (t < best) { best = t; hit = q; }
     }
     if (l.freighter && b.team !== 'npc') {
-      const t = rayCircle(b.x, b.y, dx, dy, best, l.freighter.x, l.freighter.y, 42 + b.r);
+      const t = rayCircle(b.x, b.y, dx, dy, best, l.freighter.x, l.freighter.y, (l.freighter.r || 42) + b.r);
       if (t < best) { best = t; hit = 'f'; }
     }
     if (b.kind !== 'g' && b.team !== 'npc') { // shots chew through enemy drones on the way (and keep going)

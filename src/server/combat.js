@@ -76,14 +76,14 @@ function killPlayer(l, v, k) {
     const bounty = leader ? leaderBounty(l) : 0; // read before points move
     const stolen = Math.min(v.score, Math.round(v.score * frac * (killerLeads ? 0.5 : 1) * (revenge ? 1 + REVENGE_STEAL : 1)));
     v.score -= stolen; k.score += stolen;
-    const cash = (leader ? bounty : KILL_BOUNTY) + (revenge ? REVENGE_CASH : 0);
+    const cash = Math.round(((leader ? bounty : KILL_BOUNTY) + (revenge ? REVENGE_CASH : 0)) * (l.cashMul || 1));
     k.cash += cash;
     if (revenge) { k.revengeOn = 0; l.fx.push(['m', 'revenge', { name: k.name, victim: v.name, cash: REVENGE_CASH }]); }
     if (k.underdog) l.fx.push(['m', 'backInFight', { name: k.name }]);
     k.dryDeaths = 0; k.underdog = 0;
     l.fx.push(['kb', k.id, v.id, cash, stolen, leader ? 1 : 0, k.streak]);
     if (leader) l.fx.push(['m', 'leaderDown', { name: k.name, victim: v.name }]);
-    if (l.fdId === v.id) { k.cash += 200; l.fdId = 0; l.fx.push(['m', 'fdStopped', { name: k.name, cash: 200 }]); }
+    if (l.fdId === v.id) { k.cash += 200 * (l.cashMul || 1); l.fdId = 0; l.fx.push(['m', 'fdStopped', { name: k.name, cash: 200 }]); }
     const log = (v.grief.get(k.id) || []).filter(t => l.t - t < 120);
     log.push(l.t);
     if (log.length >= 3) { v.griefProt = true; v.grief.set(k.id, []); } else v.grief.set(k.id, log);
@@ -101,7 +101,7 @@ function respawn(l, p) {
 }
 // Reward for cracking the supply drop (called by the director)
 function giveSupply(l, p) {
-  p.cash += SUPPLY.cash; p.bub = 1; p.oc = SUPPLY.overchargeS; p.en = 1; p.bl = 0;
+  p.cash += SUPPLY.cash * (l.cashMul || 1); p.bub = 1; p.oc = SUPPLY.overchargeS; p.en = 1; p.bl = 0;
 }
 function enemyOf(team, p) { return p.alive && p.team !== team; }
 // Everything that can be shot: living ships plus holo decoys

@@ -44,19 +44,19 @@ const ORE = {
   void:   { value: 40, mine: 0.45, min: 12, max: 20, count: 3, zone: [40, 250] },
 };
 const CORE_R = 420;              // the rich core
-const KILL_LOSS_TOP = 0.15, KILL_LOSS_LAST = 0.03; // share of points a killed player loses, by rank
-const CATCHUP_MAX = 0.5;        // last place earns +50% per delivery
+const KILL_LOSS_TOP = 0.12, KILL_LOSS_LAST = 0.03; // share of points a killed player loses, by rank
+const CATCHUP_MAX = 0.4;        // last place earns +40% per delivery
 const FINAL_SECONDS = 180;      // final phase: deliveries score double + big core events
 const UPGRADES = ['cargo', 'mining', 'engines', 'shields', 'hull', 'dmg', 'sys'];
 const UPGRADE_COST = [150, 300, 550, 900, 1400];
 const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'sniper', 'drones', 'gravity', 'chain'];
 const WEAPONS = {
   pulse:    { price: 0,    cd: 0.18, dmg: 15,  speed: 1200, range: 800 },
-  scatter:  { price: 1200, cd: 0.6,  dmg: 10,  speed: 880,  range: 420, pellets: 6, spread: 0.32 },
+  scatter:  { price: 1200, cd: 0.6,  dmg: 11,  speed: 880,  range: 420, pellets: 6, spread: 0.32 },
   // Heat Laser: damage climbs the longer the beam stays on a target (heatUp s to max), cools off fast when it slips
-  laser:    { price: 1400, dps: 80, range: 400, cold: 0.6, hot: 3.0, heatUp: 1.2, coolDown: 1.6 },
-  missiles: { price: 1800, cd: 1.3,  dmg: 20,  speed: 650,  range: 1300, count: 3, turn: 3.8 },
-  drones:   { price: 2000, cd: 0.45, dmg: 9,   speed: 1250, range: 500, focusRange: 680, orbit: 46 },
+  laser:    { price: 1400, dps: 100, range: 400, cold: 0.6, hot: 3.0, heatUp: 1.2, coolDown: 1.6 },
+  missiles: { price: 1800, cd: 1.7,  dmg: 18,  speed: 650,  range: 1300, count: 3, turn: 3.8 },
+  drones:   { price: 2000, cd: 0.55, dmg: 7,   speed: 1250, range: 500, focusRange: 680, orbit: 46 },
   // Chain Lightning: lock cone = coneBase + coneGrow x distance on each side of your aim; asteroids/walls block the lock
   chain:    { price: 2200, cd: 0.75, dmg: 22,  range: 450, jump: 250, jumps: 3, falloff: 0.75, coneBase: 40, coneGrow: 0.12 },
   // Gravity Well: big pull, a ring of orbiting debris that grinds anyone caught in it, then a huge blast
@@ -64,15 +64,15 @@ const WEAPONS = {
   // Sniper: hold to charge (seconds), let go to fire. Below minCharge = nothing. Damage grows from minDmg to maxDmg;
   // a FULL charge destroys any ship (bubble shield blocks it) and does fullDmg to the freighter and drones.
   // cd = wait after a full shot (partial shots wait less). slow = your top speed while charging.
-  sniper:   { price: 2600, charge: 1.3, minCharge: 0.15, minDmg: 25, maxDmg: 90, fullDmg: 160, cd: 2.4, slow: 0.6, range: 1200 },
-  ion:      { price: 2800, cd: 2.0,  dmg: 24,  speed: 1250, range: 900, drain: 50, disable: 1 },
+  sniper:   { price: 2600, charge: 1.4, minCharge: 0.15, minDmg: 25, maxDmg: 90, fullDmg: 160, cd: 2.6, slow: 0.6, range: 1200 },
+  ion:      { price: 2800, cd: 1.3,  dmg: 38,  speed: 1400, range: 900, drain: 50, disable: 1 },
 };
 const MISSILE_LOCK_RANGE = 1000;
 const MISSILE_BREAK_S = 0.4;   // boost this long without a break to shake missiles off (a quick tap is not enough)
 // Boost bar numbers live at the top of src/shared/step.js (the phone needs them too).
 const TURRET = { dmg: 30, speed: 520, cdSolo: 1.2, cdTeam: 0.6, warnS: 3 };
-const EVENT_TYPES = ['ore2x', 'shower', 'giant', 'rush', 'freighter', 'blackhole', 'golden', 'derelict', 'meteor'];
-const LOCATION_EVENTS = new Set(['ore2x', 'shower', 'giant', 'freighter', 'blackhole', 'derelict', 'meteor']);
+const EVENT_TYPES = ['ore2x', 'shower', 'giant', 'rush', 'freighter', 'blackhole', 'golden', 'derelict', 'meteor', 'supply'];
+const LOCATION_EVENTS = new Set(['ore2x', 'shower', 'giant', 'freighter', 'blackhole', 'derelict', 'meteor', 'supply']);
 // Match Director: calm start, events ramp up mid-match, rewards grow. Times are for a 15-minute match.
 const DIRECTOR = [
   { until: 180, gap: [95, 110], pool: { ore2x: 3, rush: 2, shower: 2, derelict: 1 } },
@@ -86,6 +86,10 @@ const DECOY = { price: 300, max: 2, life: 6, hp: 25 };
 const BUBBLE = { price: 400, grace: 0.35 }; // grace = seconds nothing hurts after it pops, so one shotgun blast = one hit
 // Supply drop reward: cash + bubble + Overcharge (fireRate = how much faster you shoot; boost does not drain)
 const SUPPLY = { cash: 400, overchargeS: 12, fireRate: 1.4 };
+// Short matches start richer and earn cash faster, so you still get to the fun weapons (cash only, not points)
+function matchEconomy(sec) {
+  return sec <= 360 ? { start: 800, mult: 1.8 } : sec <= 660 ? { start: 300, mult: 1.3 } : { start: 0, mult: 1 };
+}
 // Match twists the host can pick
 const TWIST = {
   turboRefill: 2,    // turbo: the boost bar refills this many times faster
