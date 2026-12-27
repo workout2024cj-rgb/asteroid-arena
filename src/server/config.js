@@ -80,8 +80,8 @@ const MISSILE_LOCK_RANGE = 1000;
 const MISSILE_BREAK_S = 0.4;   // boost this long without a break to shake missiles off (a quick tap is not enough)
 // Boost bar numbers live at the top of src/shared/step.js (the phone needs them too).
 const TURRET = { dmg: 30, speed: 520, cdSolo: 1.2, cdTeam: 0.6, warnS: 3 };
-const EVENT_TYPES = ['ore2x', 'shower', 'giant', 'rush', 'freighter', 'blackhole', 'golden', 'derelict', 'meteor', 'supply'];
-const LOCATION_EVENTS = new Set(['ore2x', 'shower', 'giant', 'freighter', 'blackhole', 'derelict', 'meteor', 'supply']);
+const EVENT_TYPES = ['ore2x', 'shower', 'giant', 'rush', 'freighter', 'blackhole', 'golden', 'derelict', 'meteor', 'supply', 'boss'];
+const LOCATION_EVENTS = new Set(['ore2x', 'shower', 'giant', 'freighter', 'blackhole', 'derelict', 'meteor', 'supply', 'boss']);
 // Match Director: calm start, events ramp up mid-match, rewards grow. Times are for a 15-minute match.
 const DIRECTOR = [
   { until: 180, gap: [95, 110], pool: { ore2x: 3, rush: 2, shower: 2, derelict: 1 } },
@@ -99,6 +99,17 @@ const SUPPLY = { cash: 400, overchargeS: 12, fireRate: 1.4 };
 function matchEconomy(sec) {
   return sec <= 360 ? { start: 800, mult: 1.8 } : sec <= 660 ? { start: 300, mult: 1.3 } : { start: 0, mult: 1 };
 }
+// Mothership attacks: warns, then either aimed bursts or a slow ring of shots with a gap to slip through
+const BOSS_ATK = { every: 5.5, warn: 1.1, range: 950, dmg: 16, bursts: 3, volleySpeed: 430, ringSlots: 14, ringGap: 3, ringSpeed: 250 };
+// Mothership reward: cash and points split by share of damage; the last shot also gets a bubble + overcharge
+const BOSS_PRIZE = { cash: 1800, points: 1500, minShare: 0.03 };
+// Base robbery: stand in an enemy base for `hold` s while the owner is away (the turret wakes at 3 s)
+const HEIST = { hold: 4, share: 0.04, cash: 150, again: 60 };
+// Streaks: kills without dying. WANTED players are worth a bounty. Streaks never make you stronger.
+const STREAK = { fire: 3, wanted: 5, bounty: 400 };
+// Contracts: small side missions for human players: [how much is needed, cash reward]
+const CONTRACTS = { mine: [60, 200], bank: [250, 250], kill: [1, 250], kill2: [1, 350], rob: [1, 400], boss: [250, 300] };
+const CONTRACT_FIRST_S = 20, CONTRACT_NEXT_S = 8;
 // Match twists the host can pick
 const TWIST = {
   turboRefill: 2,    // turbo: the boost bar refills this many times faster

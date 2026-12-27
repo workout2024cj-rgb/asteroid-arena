@@ -63,7 +63,8 @@ function chooseGoal(l, p) {
       if (!enemyOf(p.team, q) || q.prot > 0 || dogpile(l, p, q)) continue;
       if (dist(p, q) < huntR && q.cargo.units / q.cap > huntF) { ai.goal = 'fight'; ai.tgt = q.id; return; }
     }
-    if (l.freighter && dist(p, l.freighter) < 1300) { ai.goal = 'fight'; ai.tgt = -1; return; }
+    const big = l.freighter && l.freighter.kind === 'boss';
+    if (l.freighter && dist(p, l.freighter) < (big ? 2200 : 1300) && (!big || hullF > 0.45)) { ai.goal = 'fight'; ai.tgt = -1; return; }
   }
   if (p.cap - p.cargo.units > 5) {
     let bl = null, bd = 600;
@@ -193,7 +194,7 @@ function botThink(l, p) {
     if (!tg || (ai.tgt !== -1 && !tg.alive)) { ai.think = 0; }
     else {
       const d = dist(p, tg);
-      if (d > sk.chase * 1.3) ai.think = 0;
+      if (d > sk.chase * 1.3 && ai.tgt !== -1) ai.think = 0;
       // carrying two weapons: use the one that suits the distance (not mid sniper charge)
       ai.swapCd = (ai.swapCd || 0) - DT;
       if (p.diff >= 1 && p.slots[1] && ai.swapCd <= 0 && !(p.weapon === 'sniper' && p.charge > 0)) {
@@ -205,6 +206,7 @@ function botThink(l, p) {
         ai.minePhase = ((ai.minePhase || 0) + DT) % 4;
         want = ai.minePhase < 1.5 ? 30 : 420;
       }
+      if (ai.tgt === -1) want += 90; // the freighter and the mothership are wide
       const dx = (tg.x - p.x) / (d || 1), dy = (tg.y - p.y) / (d || 1);
       ai.strafeT -= DT;
       if (ai.strafeT <= 0) { ai.strafeT = rand(1.5, 3); ai.strafe = Math.random() < 0.5 ? -1 : 1; }

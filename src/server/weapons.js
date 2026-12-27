@@ -132,6 +132,7 @@ function fireWeapons(l, p) {
   } else p.lockId = 0;
   const firing = am >= 0.7;
   if (p.weapon === 'drones') { if (firing && p.prot > 0) p.prot = 0; dronesTick(l, p, firing); return; }
+  missionTick(l, p); // base robbery and contracts
   if (p.hook) harpoonTick(l, p);
   if (p.weapon === 'sniper') { sniperTick(l, p, firing); return; }
   setSlow(p, 0);
@@ -248,7 +249,7 @@ function gravityBlast(l, b) {
     const d = Math.hypot(q.x - b.x, q.y - b.y);
     if (d < b.blast) damage(l, q, b.dmg * (1 - 0.5 * d / b.blast), att, { w: 'gravity' });
   }
-  if (l.freighter && Math.hypot(l.freighter.x - b.x, l.freighter.y - b.y) < b.blast + 40) damageFreighter(l, b.dmg, att);
+  if (l.freighter && Math.hypot(l.freighter.x - b.x, l.freighter.y - b.y) < b.blast + (l.freighter.r || 42)) damageFreighter(l, b.dmg, att);
   for (const q of l.players.values()) {
     if (!q.alive || q.weapon !== 'drones' || !enemyOf(b.team, q)) continue;
     const n = droneCount(q);
