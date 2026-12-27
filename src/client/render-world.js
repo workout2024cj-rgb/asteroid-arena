@@ -1,6 +1,6 @@
 // ---------- Drawing helpers ----------
 // Pixel starfield: 3 parallax layers; the nearest layer has some twinkling "+" stars
-const STAR_COLORS = ['#c9f6ff', '#9db8ff', '#b79dff', '#5ff2f2'];
+const STAR_COLORS = ['#f5e6c4', '#c9ad84', '#8a6a7c', '#a5a2ad'];
 const starLayers = [0.12, 0.3, 0.55].map((f, li) => ({
   f, li,
   stars: Array.from({ length: li === 2 ? 40 : 70 }, () => ({
@@ -10,24 +10,40 @@ const starLayers = [0.12, 0.3, 0.55].map((f, li) => ({
   })),
 }));
 const bgNebulae = [
-  { x: -900, y: -600, r: 950, c: '110,70,230', a: 0.16 }, { x: 1100, y: 700, r: 1050, c: '40,90,220', a: 0.14 },
-  { x: 250, y: 1350, r: 750, c: '160,60,220', a: 0.1 }, { x: -1300, y: 900, r: 700, c: '50,170,220', a: 0.08 },
+  { x: -900, y: -600, r: 950, c: '#43314d' }, { x: 1100, y: 700, r: 1050, c: '#2a2e48' },
+  { x: 250, y: 1350, r: 750, c: '#4a2c42' }, { x: -1300, y: 900, r: 700, c: '#24383f' },
 ];
+// a flat cloud in three lumpy steps with hard edges (no smooth gradient), drawn once per color
+function dustSprite(color) {
+  const key = 'dust' + color;
+  let c = sprites.get(key);
+  if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = 192;
+  const g = c.getContext('2d');
+  g.fillStyle = color;
+  [1, 0.72, 0.42].forEach((r, i) => {
+    g.globalAlpha = 0.3;
+    g.beginPath();
+    for (let a = 0; a < 6.28; a += 0.12) { const k = r * 92 * (0.86 + 0.14 * Math.sin(a * 3 + i * 2) * Math.cos(a * 5 + i)); g.lineTo(96 + Math.cos(a) * k + i * 5, 96 + Math.sin(a) * k - i * 4); }
+    g.fill();
+  });
+  sprites.set(key, c);
+  return c;
+}
+function drawDust(x, y, r, color, alpha) {
+  ctx.imageSmoothingEnabled = false; ctx.globalAlpha = alpha;
+  ctx.drawImage(dustSprite(color), x - r, y - r, r * 2, r * 2);
+  ctx.imageSmoothingEnabled = true; ctx.globalAlpha = 1;
+}
 let cam = { x: 0, y: 0 }, scale = 1, renderMe = null, time = 0;
 const SX = x => (x - cam.x) * scale + W / 2;
 const SY = y => (y - cam.y) * scale + H / 2;
 const onScreen = (x, y, r) => { const sx = SX(x), sy = SY(y), rr = r * scale; return sx + rr > 0 && sy + rr > 0 && sx - rr < W && sy - rr < H; };
 
 function drawBackground() {
-  ctx.fillStyle = '#0c0a26';
+  ctx.fillStyle = '#191320';
   ctx.fillRect(0, 0, W, H);
-  for (const n of bgNebulae) {
-    if (!onScreen(n.x, n.y, n.r)) continue;
-    const sx = SX(n.x), sy = SY(n.y), r = n.r * scale;
-    ctx.globalAlpha = n.a;
-    ctx.drawImage(radialSprite('bg' + n.c, [[0, `rgba(${n.c},1)`], [1, `rgba(${n.c},0)`]], 128), sx - r, sy - r, r * 2, r * 2);
-    ctx.globalAlpha = 1;
-  }
+  for (const n of bgNebulae) if (onScreen(n.x, n.y, n.r)) drawDust(SX(n.x), SY(n.y), n.r * scale, n.c, 0.55);
   const T = 1024, P = PIX; // P = one game pixel
   for (const L of starLayers) {
     const ox = ((-cam.x * scale * L.f) % T + T) % T, oy = ((-cam.y * scale * L.f) % T + T) % T;
@@ -54,10 +70,9 @@ function circle(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); }
 
 function drawMapEdge() {
   const cx = SX(0), cy = SY(0);
-  ctx.strokeStyle = 'rgba(79,195,255,0.28)'; ctx.lineWidth = 2;
+  ctx.strokeStyle = '#94402f'; ctx.lineWidth = PIX * 2; ctx.setLineDash([22, 14]);
   circle(cx, cy, MAP_R * scale); ctx.stroke();
-  ctx.strokeStyle = 'rgba(79,195,255,0.08)'; ctx.lineWidth = 14;
-  circle(cx, cy, MAP_R * scale + 8); ctx.stroke();
+  ctx.setLineDash([]);
 }
 
 function drawEvents() {
@@ -69,7 +84,7 @@ function drawEvents() {
     if (warn) {
       ctx.strokeStyle = `rgba(255,209,102,${0.45 + 0.35 * Math.sin(time * 6)})`; ctx.lineWidth = 2;
       ctx.setLineDash([10, 10]); circle(sx, sy, Math.max(rr, 40)); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = '#ffd166'; ctx.font = '700 14px "Silkscreen", monospace'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffd166'; ctx.font = '700 14px "Jersey 10", monospace'; ctx.textAlign = 'center';
       ctx.fillText(say(STRINGS.world.incoming, { s: left }), sx, sy + 5);
       continue;
     }
@@ -77,7 +92,7 @@ function drawEvents() {
       ctx.fillStyle = 'rgba(255,209,102,0.05)'; circle(sx, sy, rr); ctx.fill();
       ctx.strokeStyle = 'rgba(255,209,102,0.55)'; ctx.lineWidth = 2;
       ctx.setLineDash([14, 10]); ctx.lineDashOffset = -time * 20; circle(sx, sy, rr); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = 'rgba(255,209,102,0.35)'; ctx.font = `700 ${Math.max(18, 60 * scale)}px "Silkscreen", monospace`; ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(255,209,102,0.35)'; ctx.font = `700 ${Math.max(18, 60 * scale)}px "Jersey 10", monospace`; ctx.textAlign = 'center';
       ctx.fillText(STRINGS.world.doubleOre, sx, sy + 10);
     } else if (type === 'blackhole') {
       ctx.strokeStyle = 'rgba(199,125,255,0.18)'; ctx.lineWidth = 1.5;
@@ -102,12 +117,11 @@ function drawWalls() {
   for (const w of world.walls) {
     const mx = (w.x1 + w.x2) / 2, my = (w.y1 + w.y2) / 2;
     if (!onScreen(mx, my, 200)) continue;
-    ctx.strokeStyle = '#2b3242'; ctx.lineWidth = w.r * 2 * scale;
-    ctx.beginPath(); ctx.moveTo(SX(w.x1), SY(w.y1)); ctx.lineTo(SX(w.x2), SY(w.y2)); ctx.stroke();
-    ctx.strokeStyle = '#4d576e'; ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,170,60,0.35)'; ctx.lineWidth = 3; ctx.setLineDash([6, 10]);
-    ctx.stroke(); ctx.setLineDash([]);
+    const x1 = SX(w.x1), y1 = SY(w.y1), x2 = SX(w.x2), y2 = SY(w.y2), t = w.r * 2 * scale;
+    ctx.strokeStyle = '#191320'; ctx.lineWidth = t + PIX * 2; strokeLine(x1, y1, x2, y2);
+    ctx.strokeStyle = '#69677c'; ctx.lineWidth = t; strokeLine(x1, y1, x2, y2);
+    ctx.strokeStyle = '#3d3b4f'; ctx.lineWidth = t * 0.6; strokeLine(x1, y1 + t * 0.18, x2, y2 + t * 0.18); // shadow side
+    ctx.strokeStyle = '#efb144'; ctx.lineWidth = PIX; ctx.setLineDash([7, 11]); strokeLine(x1, y1, x2, y2); ctx.setLineDash([]);
   }
   ctx.lineCap = 'butt';
 }
@@ -115,14 +129,10 @@ function drawGates() {
   for (const g of world.gates) {
     if (!onScreen(g[0], g[1], 60)) continue;
     const sx = SX(g[0]), sy = SY(g[1]);
-    glow(sx, sy, 52 * scale, '#c77dff', 0.4);
-    ctx.save();
-    ctx.strokeStyle = 'rgba(199,125,255,0.9)'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(sx, sy, 38 * scale, time * 2, time * 2 + Math.PI * 1.5); ctx.stroke();
-    ctx.strokeStyle = 'rgba(125,249,255,0.7)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(sx, sy, 26 * scale, -time * 3, -time * 3 + Math.PI * 1.3); ctx.stroke();
-    ctx.restore();
-    ctx.fillStyle = 'rgba(199,125,255,0.15)'; circle(sx, sy, 38 * scale); ctx.fill();
+    ctx.fillStyle = '#2a2036'; circle(sx, sy, 38 * scale); ctx.fill();
+    ctx.lineWidth = PIX * 2;
+    ctx.strokeStyle = '#a77dff'; ctx.beginPath(); ctx.arc(sx, sy, 38 * scale, time * 2, time * 2 + Math.PI * 1.5); ctx.stroke();
+    ctx.strokeStyle = '#86c9a4'; ctx.beginPath(); ctx.arc(sx, sy, 26 * scale, -time * 3, -time * 3 + Math.PI * 1.3); ctx.stroke();
   }
 }
 function drawBases() {
@@ -140,15 +150,21 @@ function drawBases() {
     }
     ctx.globalAlpha = 1;
     // platform
-    ctx.fillStyle = '#131a2a'; ctx.strokeStyle = color; ctx.lineWidth = 2;
+    ctx.fillStyle = '#2a2036'; ctx.strokeStyle = color; ctx.lineWidth = PIX * 1.5;
     ctx.beginPath();
     for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + Math.PI / 6; ctx.lineTo(sx + Math.cos(a) * 26 * scale, sy + Math.sin(a) * 26 * scale); }
     ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.fillStyle = color; circle(sx, sy, 6 * scale); ctx.fill();
     ctx.font = '400 11px "Jersey 10", monospace'; ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(232,238,252,0.7)';
+    ctx.fillStyle = 'rgba(245,230,196,0.8)';
     if (mode !== 'gun') ctx.fillText(mine ? STRINGS.world.home : name.toUpperCase(), sx, sy + rr + 14);
   }
+}
+const rockPts = [];
+function rockPath(n, k, x, y) {
+  ctx.beginPath();
+  for (let i = 0; i < n; i += 2) ctx.lineTo(x + rockPts[i] * k, y + rockPts[i + 1] * k);
+  ctx.closePath();
 }
 function drawAsteroids(myMine) {
   for (const a of world.ast.values()) {
@@ -156,20 +172,26 @@ function drawAsteroids(myMine) {
     const vol = a.ti === VOLATILE, rr = astR(a);
     if (!onScreen(a.x, a.y, rr + 10)) continue;
     const sx = SX(a.x), sy = SY(a.y), c = ORE_COLORS[a.ti], sr = rr * scale;
-    if (a.ti >= 4) glow(sx, sy, sr * 1.6, c.spec, a.r > 70 ? 0.5 : 0.35);
-    ctx.save();
-    ctx.translate(sx, sy); ctx.rotate(a.shape.rot + time * 0.05 * ((a.id % 2) ? 1 : -1));
-    ctx.fillStyle = c.fill; ctx.strokeStyle = c.edge; ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (const p of a.shape.pts) ctx.lineTo(p[0] * p[2] * sr, p[1] * p[2] * sr);
-    ctx.closePath(); ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = c.spec;
-    for (const s of a.shape.specks) { circle(s[0] * sr, s[1] * sr, Math.max(1.5, s[2] * sr)); ctx.fill(); }
-    ctx.restore();
+    const rot = a.shape.rot + time * 0.05 * ((a.id % 2) ? 1 : -1), cs = Math.cos(rot), sn = Math.sin(rot);
+    let n = 0;
+    for (const p of a.shape.pts) { const x = p[0] * p[2] * sr, y = p[1] * p[2] * sr; rockPts[n++] = x * cs - y * sn; rockPts[n++] = x * sn + y * cs; }
+    ctx.fillStyle = c.lo; ctx.strokeStyle = '#191320'; ctx.lineWidth = PIX * 2;
+    rockPath(n, 1, sx, sy); ctx.stroke(); ctx.fill();
+    ctx.fillStyle = c.edge; rockPath(n, 0.87, sx - sr * 0.08, sy - sr * 0.08); ctx.fill(); // lit rim
+    ctx.fillStyle = c.fill; rockPath(n, 0.8, sx + sr * 0.02, sy + sr * 0.02); ctx.fill();
+    for (const s of a.shape.specks) { // chunks of ore with a shadow under them
+      const x = s[0] * sr, y = s[1] * sr, px = sx + x * cs - y * sn, py = sy + x * sn + y * cs, z = Math.max(PIX * 1.5, s[2] * sr * 1.5);
+      ctx.fillStyle = '#191320'; ctx.fillRect(px - z / 2 + PIX, py - z / 2 + PIX, z, z);
+      ctx.fillStyle = c.spec; ctx.fillRect(px - z / 2, py - z / 2, z, z);
+    }
+    if (a.ti >= 4 && !vol && Math.sin(time * 4 + a.id * 2) > 0.3) { // the rare ones twinkle
+      ctx.fillStyle = '#fffaf0';
+      const px = sx + sr * 0.75, py = sy - sr * 0.75;
+      ctx.fillRect(px - PIX * 2, py, PIX * 5, PIX); ctx.fillRect(px, py - PIX * 2, PIX, PIX * 5);
+    }
     if (vol) drawVolatile(a, sx, sy, sr);
     if (a.id === myMine) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 5]); ctx.lineDashOffset = time * 10;
+      ctx.strokeStyle = '#f5e6c4'; ctx.lineWidth = PIX; ctx.setLineDash([4, 5]); ctx.lineDashOffset = time * 10;
       circle(sx, sy, sr + 8); ctx.stroke(); ctx.setLineDash([]);
     }
   }
@@ -181,9 +203,9 @@ function drawLoot() {
     if (crate) { // derelict cargo crate
       const sx = SX(x), sy = SY(y), z = 9 * scale + 3, col = ORE_COLORS[ti].spec;
       ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.sin(time * 1.5 + x) * 0.4);
-      glow(0, 0, z * 2.4, col, 0.5);
-      ctx.fillStyle = '#2a3142'; ctx.strokeStyle = '#c3cad4'; ctx.lineWidth = 1.5;
-      ctx.fillRect(-z, -z, z * 2, z * 2); ctx.strokeRect(-z, -z, z * 2, z * 2);
+      ctx.fillStyle = '#8a6a52'; ctx.strokeStyle = '#191320'; ctx.lineWidth = PIX * 2;
+      ctx.strokeRect(-z, -z, z * 2, z * 2); ctx.fillRect(-z, -z, z * 2, z * 2);
+      ctx.fillStyle = '#c9ad84'; ctx.fillRect(-z, -z, z * 2, PIX);
       ctx.fillStyle = col; ctx.fillRect(-z, -z * 0.25, z * 2, z * 0.5);
       ctx.restore();
       continue;
@@ -192,8 +214,9 @@ function drawLoot() {
     const bob = Math.sin(time * 3 + x) * 2;
     ctx.save();
     ctx.globalAlpha = can ? 1 : 0.4;
-    glow(sx, sy + bob, s * 2.2, col, 0.55); ctx.fillStyle = col;
-    ctx.beginPath(); ctx.moveTo(sx, sy - s + bob); ctx.lineTo(sx + s * 0.7, sy + bob); ctx.lineTo(sx, sy + s + bob); ctx.lineTo(sx - s * 0.7, sy + bob); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = col; ctx.strokeStyle = '#191320'; ctx.lineWidth = PIX * 2;
+    ctx.beginPath(); ctx.moveTo(sx, sy - s + bob); ctx.lineTo(sx + s * 0.7, sy + bob); ctx.lineTo(sx, sy + s + bob); ctx.lineTo(sx - s * 0.7, sy + bob); ctx.closePath(); ctx.stroke(); ctx.fill();
+    ctx.fillStyle = '#fffaf0'; ctx.fillRect(sx - PIX, sy - s * 0.5 + bob, PIX, PIX * 2);
     ctx.restore();
     if (!can) { ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; circle(sx, sy, s + 5); ctx.stroke(); }
   }
@@ -204,11 +227,10 @@ function drawPickups() {
     const [, x, y, kind] = k;
     if (!onScreen(x, y, 30)) continue;
     const sx = SX(x), sy = SY(y) + Math.sin(time * 4 + x) * 3, z = 9 * scale + 3;
-    if (kind === 1) { glow(sx, sy, z * 3, '#5ff2f2', 0.6); drawBubble(sx, sy, z * 1.5, x); ctx.fillStyle = '#ffffff'; ctx.fillRect(sx - PIX, sy - PIX * 3, PIX * 2, PIX * 6); ctx.fillRect(sx - PIX * 3, sy - PIX, PIX * 6, PIX * 2); continue; }
-    if (kind === 2) { glow(sx, sy, z * 3.4, '#ffd166', 0.8); drawBolt(sx, sy, z * 1.3); continue; }
-    glow(sx, sy, z * 3, '#7df9ff', 0.7);
+    if (kind === 1) { ctx.fillStyle = '#191320'; circle(sx, sy, z * 1.6); ctx.fill(); drawBubble(sx, sy, z * 1.5, x); ctx.fillStyle = '#ffffff'; ctx.fillRect(sx - PIX, sy - PIX * 3, PIX * 2, PIX * 6); ctx.fillRect(sx - PIX * 3, sy - PIX, PIX * 6, PIX * 2); continue; }
+    if (kind === 2) { ctx.fillStyle = '#191320'; circle(sx, sy, z * 1.7); ctx.fill(); ctx.strokeStyle = '#efb144'; ctx.lineWidth = PIX; circle(sx, sy, z * (1.7 + 0.25 * (Math.floor(time * 4) % 2))); ctx.stroke(); drawBolt(sx, sy, z * 1.3); continue; }
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(time * 1.2);
-    ctx.strokeStyle = '#7df9ff'; ctx.lineWidth = 2; ctx.fillStyle = 'rgba(125,249,255,0.18)';
+    ctx.strokeStyle = '#86c9a4'; ctx.lineWidth = PIX; ctx.fillStyle = '#2f6f73';
     ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; ctx.lineTo(Math.cos(a) * z, Math.sin(a) * z); } ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
     ctx.font = '400 11px "Jersey 10", monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#e8fdff'; ctx.fillText('D', sx, sy + 4);
@@ -537,7 +559,7 @@ function drawNebulae() {
   for (const n of world.neb) {
     if (!onScreen(n[0], n[1], n[2])) continue;
     const sx = SX(n[0]), sy = SY(n[1]), r = n[2] * scale;
-    ctx.drawImage(radialSprite('neb', [[0, 'rgba(120,90,220,0.45)'], [0.7, 'rgba(70,120,200,0.25)'], [1, 'rgba(70,120,200,0)']], 128), sx - r, sy - r, r * 2, r * 2);
+    drawDust(sx, sy, r, '#8a6a7c', 0.8); // the hiding clouds: clearly thicker than the far dust
   }
 }
 function drawCore() {

@@ -1,14 +1,14 @@
 
 const DT = 1 / 20;
 const STICK_R = 60;
-const ORE_COLORS = [
-  { fill: '#40454d', edge: '#8a929c', spec: '#c3cad4' },   // iron
-  { fill: '#4b3627', edge: '#b06c3c', spec: '#ff9a4d' },   // copper
-  { fill: '#2b4655', edge: '#7fc6e6', spec: '#d4f4ff' },   // ice
-  { fill: '#4a4020', edge: '#d1a832', spec: '#ffdd55' },   // gold
-  { fill: '#46203f', edge: '#d8489f', spec: '#ff6cc8' },   // plasma
-  { fill: '#2a1f46', edge: '#9d6dff', spec: '#d3b4ff' },   // void
-  { fill: '#3a1420', edge: '#ff5d3d', spec: '#ffb15a' },   // volatile (explodes)
+const ORE_COLORS = [ // fill = the rock, edge = its lit rim, lo = its shadow side, spec = the ore showing through
+  { fill: '#565566', edge: '#a5a2ad', lo: '#3d3b4f', spec: '#d8d6e0' },   // iron
+  { fill: '#7a4830', edge: '#d9824a', lo: '#4e2c28', spec: '#ff9a4d' },   // copper
+  { fill: '#3f687c', edge: '#9fdcf0', lo: '#2b4357', spec: '#e4faff' },   // ice
+  { fill: '#7c642a', edge: '#efc044', lo: '#4f3d26', spec: '#ffdd55' },   // gold
+  { fill: '#6e2a58', edge: '#ee55aa', lo: '#461c40', spec: '#ff8ad2' },   // plasma
+  { fill: '#48307a', edge: '#a77dff', lo: '#2c1f50', spec: '#d3b4ff' },   // void
+  { fill: '#62202a', edge: '#ff5d3d', lo: '#3c141f', spec: '#ffb15a' },   // volatile (explodes)
 ];
 const ORE_NAMES = ['Iron', 'Copper', 'Ice', 'Gold', 'Plasma', 'Void Crystal', 'Volatile Rock'];
 const VOLATILE = 6;
@@ -112,9 +112,9 @@ function shipSprite(color, paint = 0) {
   const h = SHIP_ART.length, w = SHIP_ART[0].length, c = document.createElement('canvas');
   c.width = w + 2; c.height = h + 2;
   const g = c.getContext('2d');
-  const pal = { K: '#2a2850', M: '#545680', L: '#9699c8', A: color, a: mixHex(color, '#0c0a26', 0.45), C: '#0c0a26', W: '#c4fdff', E: mixHex(color, '#ffffff', 0.55) };
+  const pal = { K: '#3d3b4f', M: '#69677c', L: '#a5a2ad', A: color, a: mixHex(color, '#0c0a26', 0.45), C: '#0c0a26', W: '#c4fdff', E: mixHex(color, '#ffffff', 0.55) };
   const filled = (x, y) => y >= 0 && y < h && x >= 0 && x < w && SHIP_ART[y][x] !== '.';
-  g.fillStyle = '#0c0a26'; // outline: any empty pixel touching the ship
+  g.fillStyle = '#191320'; // outline: any empty pixel touching the ship
   for (let y = -1; y <= h; y++) for (let x = -1; x <= w; x++) {
     if (filled(x, y)) continue;
     if (filled(x + 1, y) || filled(x - 1, y) || filled(x, y + 1) || filled(x, y - 1)) g.fillRect(x + 1, y + 1, 1, 1);

@@ -10,47 +10,6 @@ function loopSounds(list) {
   sniperSounds(list, renderMe);
   if (info && info.al && info.mh && info.h / info.mh < 0.3 && time - lowBeepAt > 0.9) { lowBeepAt = time; SND.play('lowhp'); }
 }
-// Title screen: pairs of pixel ships chase each other across the background
-const menuShips = [];
-let menuSpawn = 0.5;
-const MENU_COLORS = ['#5ff2f2', '#ff5c7a', '#ffd166', '#b79dff', '#3ee8a0', '#ff8cf0'];
-function drawMenuShips(dt) {
-  menuSpawn -= dt;
-  if (menuSpawn <= 0 && menuShips.filter(m => !m.bolt).length < 6) {
-    menuSpawn = 2.2 + Math.random() * 2;
-    const fromLeft = Math.random() < 0.5, y = H * (0.15 + Math.random() * 0.7), vy = (Math.random() - 0.5) * 60;
-    const vx = (fromLeft ? 1 : -1) * (150 + Math.random() * 70), x = fromLeft ? -40 : W + 40;
-    const c1 = MENU_COLORS[Math.floor(Math.random() * 6)];
-    let c2 = MENU_COLORS[Math.floor(Math.random() * 6)]; if (c2 === c1) c2 = MENU_COLORS[(MENU_COLORS.indexOf(c1) + 2) % 6];
-    menuShips.push({ x, y, vx, vy, c: c1, t: 0, wob: Math.random() * 6 });
-    menuShips.push({ x: x - Math.sign(vx) * 90, y: y + 10, vx, vy, c: c2, t: 0, wob: Math.random() * 6, chase: true, shot: 0.3 });
-  }
-  for (let i = menuShips.length - 1; i >= 0; i--) {
-    const m = menuShips[i];
-    if (m.bolt) {
-      m.t += dt; m.x += m.vx * dt; m.y += m.vy * dt;
-      if (m.t > 0.6) { menuShips.splice(i, 1); continue; }
-      const a = Math.atan2(m.vy, m.vx);
-      for (let k = 0; k < 4; k++) {
-        ctx.fillStyle = k === 0 ? '#ffffff' : m.c;
-        ctx.fillRect(Math.round((m.x - Math.cos(a) * k * PIX) / PIX) * PIX, Math.round((m.y - Math.sin(a) * k * PIX) / PIX) * PIX, PIX, PIX);
-      }
-      continue;
-    }
-    m.t += dt; m.x += m.vx * dt; m.y += (m.vy + Math.sin(m.t * 2 + m.wob) * 40) * dt;
-    if (m.x < -120 || m.x > W + 120) { menuShips.splice(i, 1); continue; }
-    const ang = Math.atan2(m.vy + Math.cos(m.t * 2 + m.wob) * 80, m.vx);
-    // engine flame
-    ctx.fillStyle = Math.random() < 0.5 ? '#ff9f43' : '#ffd166';
-    const fx = m.x - Math.cos(ang) * 8 * PIX, fy = m.y - Math.sin(ang) * 8 * PIX, fl = 1 + Math.floor(Math.random() * 3);
-    for (let k = 0; k < fl; k++) ctx.fillRect(Math.round((fx - Math.cos(ang) * k * PIX) / PIX) * PIX, Math.round((fy - Math.sin(ang) * k * PIX) / PIX) * PIX, PIX, PIX);
-    drawShipSprite(m.c, m.x, m.y, ang, 1);
-    if (m.chase) { // pew pew
-      m.shot -= dt;
-      if (m.shot <= 0) { m.shot = 0.35 + Math.random() * 0.4; menuShips.push({ bolt: true, x: m.x + Math.cos(ang) * 8 * PIX, y: m.y + Math.sin(ang) * 8 * PIX, vx: Math.cos(ang) * 520, vy: Math.sin(ang) * 520, c: m.c, t: 0 }); }
-    }
-  }
-}
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   if (phase === 'playing') watchFrameRate((now - last) / 1000);
@@ -149,7 +108,6 @@ function frame(now) {
     cam.x = Math.cos(idleT * 0.05) * 600; cam.y = Math.sin(idleT * 0.04) * 400;
     beginWorld();
     drawBackground();
-    drawMenuShips(dt);
     endWorld();
   }
   requestAnimationFrame(frame);
