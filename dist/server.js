@@ -107,9 +107,10 @@ const DECOY = { price: 300, max: 2, life: 6, hp: 25 };
 const BUBBLE = { price: 400, grace: 0.35 }; // grace = seconds nothing hurts after it pops, so one shotgun blast = one hit
 // Supply drop reward: cash + bubble + Overcharge (fireRate = how much faster you shoot; boost does not drain)
 const SUPPLY = { cash: 400, overchargeS: 12, fireRate: 1.4 };
-// Short matches start richer and earn cash faster, so you still get to the fun weapons (cash only, not points)
+// Short matches start richer and earn cash faster, so you still get to the fun weapons (cash only, not points).
+// killMin = fewest points a kill moves (never more than the victim has): short matches have few kills and small scores.
 function matchEconomy(sec) {
-  return sec <= 360 ? { start: 800, mult: 1.8 } : sec <= 660 ? { start: 300, mult: 1.3 } : { start: 0, mult: 1 };
+  return sec <= 360 ? { start: 800, mult: 1.8, killMin: 420 } : sec <= 660 ? { start: 300, mult: 1.3, killMin: 220 } : { start: 0, mult: 1, killMin: 40 };
 }
 // Mothership attacks: warns, then either aimed bursts or a slow ring of shots with a gap to slip through
 const BOSS_HULL = 1.15;       // mothership toughness (also scales with match length and number of ships)
@@ -1158,7 +1159,7 @@ function killPlayer(l, v, k) {
     const killerLeads = ranked[0] === k && k.score > 0; // the leader steals half as much, to stop snowballing
     const revenge = k.revengeOn === v.id;
     const bounty = leader ? leaderBounty(l) : 0; // read before points move
-    const stolen = Math.min(v.score, Math.round(v.score * frac * (killerLeads ? 0.5 : 1) * (revenge ? 1 + REVENGE_STEAL : 1) * (l.t > l.dur - l.fin ? FINAL_STEAL : 1)));
+    const stolen = Math.min(v.score, Math.round(Math.max(v.score * frac, matchEconomy(l.dur).killMin) * (killerLeads ? 0.5 : 1) * (revenge ? 1 + REVENGE_STEAL : 1) * (l.t > l.dur - l.fin ? FINAL_STEAL : 1)));
     v.score -= stolen; k.score += stolen;
     const cash = Math.round(((leader ? bounty : KILL_BOUNTY) + (revenge ? REVENGE_CASH : 0)) * (l.cashMul || 1));
     k.cash += cash;
@@ -2151,7 +2152,7 @@ function chooseGoal(l, p) {
   if (p.diff >= 1) {
     const harp = p.weapon === 'harpoon'; // pirates go looking for full holds
     const team = l.mode === 'team'; // teams start far apart, so they go looking for each other
-    const huntR = harp || team ? 1400 : p.diff === 2 ? 650 : 350, huntF = harp ? 0.15 : team ? 0.15 : p.diff === 2 ? 0.55 : 0.6;
+    const huntR = team ? 1400 : harp ? 700 : p.diff === 2 ? 650 : 350, huntF = team ? 0.15 : harp ? 0.4 : p.diff === 2 ? 0.55 : 0.6;
     for (const q of l.players.values()) {
       if (!enemyOf(p.team, q) || q.prot > 0 || dogpile(l, p, q)) continue;
       if (dist(p, q) < huntR && q.cargo.units / q.cap > huntF) { ai.goal = 'fight'; ai.tgt = q.id; return; }
@@ -2160,7 +2161,7 @@ function chooseGoal(l, p) {
     if (l.freighter && dist(p, l.freighter) < (big ? 2600 : 1300) && (!big || hullF > 0.3)) { ai.goal = 'fight'; ai.tgt = -1; return; }
   }
   ai.hunt = false;
-  if (p.diff >= 1 && l.t > l.dur - l.fin && p.id % 3 === 0 && cargoF < 0.55 && hullF > 0.4) { // finale: go after whoever is worth it
+  if (p.diff >= 1 && l.t > l.dur - l.fin && (l.dur > 360 ? p.id % 5 < 2 : p.id % 3 === 0) && cargoF < 0.55 && hullF > 0.4) { // finale: go after whoever is worth it
     let prey = null, worth = 0;
     for (const q of l.players.values()) {
       if (!enemyOf(p.team, q) || q.prot > 0 || dogpile(l, p, q)) continue;
