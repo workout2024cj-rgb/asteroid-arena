@@ -359,6 +359,23 @@
     #end .card { padding: 8px 16px; width: min(760px, calc(100% - 96px)); }
     #howto .card { padding: 10px 16px; }
   }
+
+  /* boost: big enough to hit without looking, never scrolls or zooms */
+  #boostBtn { width: 76px; height: 76px; right: calc(var(--sar) + 18px); bottom: 92px; touch-action: none; transition: none;
+    color: #fff; text-shadow: 2px 2px 0 #0c0a26; font-size: 12px; }
+  .item.big { grid-column: span 2; }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #shop .head { gap: 8px; }
+    #shop .seg button { font-size: 12px; }
+    #shop .item.big .nm { font-size: 13px; }
+    #shop .item.big .ds { font-size: 17px; }
+  }
+
+  /* alerts sit under the two top HUD lines */
+  #toast { top: 54px; opacity: 0; transition: transform .3s, opacity .3s; }
+  #toast.show { opacity: 1; }
+  #ui:has(#death:not(.hidden)) #toast { top: 74px; }
+  #ui:has(#tut:not(.hidden)) #toast { display: none; }
 </style>
 </head>
 <body>
@@ -373,7 +390,7 @@
     <div class="txt" id="tutText"></div>
     <div class="split"><button class="ghost" id="tutSkip" data-s="tutorial.skip"></button><button id="tutNext"></button></div>
   </div>
-  <button id="boostBtn"><span data-s="hud.boost"></span><br><span class="key pcOnly hidden">SPACE</span></button>
+  <button id="boostBtn"><span id="boostLabel" data-s="hud.boost"></span><br><span class="key pcOnly hidden">SPACE</span></button>
   <button id="decoyBtn" class="hidden"><span data-s="hud.decoy"></span><br><span id="decoyCount">1</span><br><span class="key pcOnly hidden">R</span></button>
   <button id="swapBtn" class="hidden"><span id="swapIcon"></span><br><span id="swapName">-</span><br><span class="key pcOnly hidden">Q</span></button>
   <div id="toast"></div>
@@ -382,7 +399,7 @@
   <div id="shop" class="hidden">
     <div class="head">
       <span class="cash" id="shopCash">$0</span>
-      <div class="seg"><button id="tabUp" class="on" data-s="shop.upgrades"></button><button id="tabWp" data-s="shop.weapons"></button></div>
+      <div class="seg"><button id="tabUp" class="on" data-s="shop.upgrades"></button><button id="tabWp" data-s="shop.weapons"></button><button id="tabIt" data-s="shop.itemsTab"></button></div>
       <button class="ghost" id="shopClose" data-s="shop.close"></button>
     </div>
     <div class="list" id="shopList"></div>
@@ -796,9 +813,8 @@ const STRINGS = {
 
   // ---- Shop ----
   shop: {
-    upgrades: 'Upgrades', weapons: 'Weapons', close: 'Close',
+    upgrades: 'Upgrades', weapons: 'Weapons', itemsTab: 'Items', close: 'Close',
     buy: 'Buy ${n}', max: 'MAX', full: 'FULL', equip: 'Equip', equipped: 'EQUIPPED', inHand: 'IN HAND',
-    items: 'ITEMS', guns: 'WEAPONS',
     note: 'Weapons you buy are yours to keep. Two are equipped; the swap button switches between them. Equipping replaces the one in your hands.',
     decoy: 'Holo Decoy  ×{n}/2',
     decoyDesc: 'Fake copy of your ship. Fools enemies and their missiles.',
@@ -2181,6 +2197,10 @@ function setInputMode(m) {
   if (tutStep >= 0) showTut(tutStep);
 }
 
+// Boost is held: the button (any finger), the left stick after a double tap, or Space / Shift
+const boostPtrs = new Set();
+let lastLeftTap = -1000;
+const boostHeld = () => boostPtrs.size > 0 || (sticks.L.id !== null && sticks.L.boost) || !!(keys[' '] || keys.shift);
 canvas.addEventListener('pointerdown', e => {
   if (phase !== 'playing') return;
   e.preventDefault();
@@ -2195,13 +2215,16 @@ canvas.addEventListener('pointerdown', e => {
   const s = e.clientX < W / 2 ? sticks.L : sticks.R;
   if (s.id !== null) return;
   touchedOnce = true;
+  // second way to boost: tap the left side, then touch again and hold
+  s.boost = s === sticks.L && performance.now() - lastLeftTap < 300;
+  if (s.boost) boostQueued = true;
   s.id = e.pointerId; s.ox = e.clientX; s.oy = e.clientY; s.x = 0; s.y = 0;
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
 }, { passive: false });
 canvas.addEventListener('pointermove', e => {
   const tp = taps.get(e.pointerId);
   if (tp) tp.moved = Math.max(tp.moved, Math.hypot(e.clientX - tp.x, e.clientY - tp.y));
-  if (e.pointerType === 'mouse') { mouse.active = true; mouse.x = e.clientX; mouse.y = e.clientY; return; }
+  if (e.pointerType === 'mouse') { if (fakeMouse()) return; mouse.active = true; mouse.x = e.clientX; mouse.y = e.clientY; return; }
   for (const s of [sticks.L, sticks.R]) {
     if (s.id !== e.pointerId) continue;
     let dx = (e.clientX - s.ox) / STICK_R, dy = (e.clientY - s.oy) / STICK_R;
@@ -2214,7 +2237,8 @@ function endPointer(e) {
   const tp = taps.get(e.pointerId);
   taps.delete(e.pointerId);
   if (e.pointerType === 'mouse' && e.button === 0) mouse.down = false;
-  for (const s of [sticks.L, sticks.R]) if (s.id === e.pointerId) { s.id = null; s.x = 0; s.y = 0; }
+  if (tp && e.type === 'pointerup' && sticks.L.id === e.pointerId && tp.moved < 14 && performance.now() - tp.t < 220) lastLeftTap = performance.now();
+  for (const s of [sticks.L, sticks.R]) if (s.id === e.pointerId) { s.id = null; s.x = 0; s.y = 0; s.boost = false; }
   if (tp && e.pointerType !== 'mouse' && e.type === 'pointerup' && tp.moved < 14 && performance.now() - tp.t < 300) handleTap(e.clientX, e.clientY);
 }
 canvas.addEventListener('pointerup', endPointer);
@@ -2244,9 +2268,13 @@ canvas.addEventListener('wheel', e => {
   lastWheel = performance.now();
   sendMsg({ t: 'sw' });
 }, { passive: false });
-window.addEventListener('mousemove', () => { if (phase === 'playing' && !mouse.active) setInputMode('pc'); }, { once: false, passive: true });
+// phones fake mouse events right after a touch: those must not switch the screen into computer mode
+let lastTouchAt = -5000;
+for (const type of ['pointerdown', 'pointerup', 'pointercancel']) window.addEventListener(type, e => { if (e.pointerType !== 'mouse') lastTouchAt = performance.now(); }, true);
+const fakeMouse = () => performance.now() - lastTouchAt < 1000;
+window.addEventListener('mousemove', () => { if (phase === 'playing' && !mouse.active && !fakeMouse()) setInputMode('pc'); }, { passive: true });
 window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
-window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; boostPtrs.clear(); });
 
 function myShip() { return info && info.al && me ? renderMe : null; }
 function handleTap(sx, sy) {
@@ -2300,7 +2328,8 @@ function readInput() {
 function fixedTick() {
   if (phase !== 'playing' || !me || !connected || !info || !info.al) { boostQueued = false; return; }
   const inp = readInput();
-  if (boostQueued) { inp.b = 1; boostQueued = false; }
+  if (boostQueued || boostHeld()) inp.b = 1;
+  boostQueued = false;
   if (learned.move < 30 && Math.hypot(inp.mx, inp.my) > 0.5) learned.move++;
   if (learned.fire < 30 && Math.hypot(inp.ax, inp.ay) >= 0.7) learned.fire++;
   if (learned.move >= 30 && learned.fire >= 30 && learned.move < 99) {
@@ -2502,7 +2531,11 @@ $('shareBtn').onclick = () => {
   if (navigator.share) navigator.share({ title: STRINGS.gameName, text: say(STRINGS.lobby.shareText, { code: lobbyCode }), url }).catch(() => {});
   else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => { $('lobbyStatus').textContent = STRINGS.lobby.copied; }).catch(() => {});
 };
-$('boostBtn').addEventListener('pointerdown', e => { e.preventDefault(); boostQueued = true; });
+$('boostBtn').addEventListener('pointerdown', e => {
+  e.preventDefault(); boostQueued = true; boostPtrs.add(e.pointerId);
+  try { $('boostBtn').setPointerCapture(e.pointerId); } catch (_) {} // keeps boosting if the thumb slides off
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('boostBtn').addEventListener(type, e => boostPtrs.delete(e.pointerId));
 $('swapBtn').addEventListener('pointerdown', e => { e.preventDefault(); sendMsg({ t: 'sw' }); });
 $('lbBtn').onclick = () => { boardOpen = !boardOpen; };
 $('decoyBtn').addEventListener('pointerdown', e => { e.preventDefault(); sendMsg({ t: 'dc' }); });
@@ -2522,11 +2555,12 @@ document.addEventListener('pointerdown', e => {
 updateMuteBtn();
 $('lbBtn').innerHTML = iconSVG('board', 3); $('fsBtn').innerHTML = iconSVG('full', 3);
 $('swapIcon').innerHTML = iconSVG('swap', 2); $('boardClose').innerHTML = iconSVG('close', 2); $('shareIcon').innerHTML = iconSVG('up', 2);
-document.addEventListener('click', e => { if (e.target.closest && e.target.closest('button') && e.target.id !== 'muteBtn') SND.play('click'); });
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('button') && e.target.id !== 'muteBtn' && !e.target.closest('#boostBtn')) SND.play('click'); });
 $('shopClose').onclick = () => { shopDismissed = true; };
 $('shopBtn').onclick = () => { shopDismissed = false; shopForced = true; shopKey = ''; };
 $('tabUp').onclick = () => { shopTab = 'up'; shopKey = ''; };
 $('tabWp').onclick = () => { shopTab = 'wp'; shopKey = ''; };
+$('tabIt').onclick = () => { shopTab = 'it'; shopKey = ''; };
 try { $('nameInput').value = localStorage.getItem('aa_name') || ''; } catch (_) {}
 const urlCode = new URLSearchParams(location.search).get('code');
 if (urlCode) $('codeInput').value = urlCode.replace(/\D/g, '').slice(0, 6);
@@ -2557,11 +2591,12 @@ function updatePanels() {
   $('swapBtn').classList.toggle('hidden', !two || !!showShop);
   if (two) $('swapName').textContent = weaponText(info.sl[1 - info.act])[2];
   if (showShop) {
-    const key = [shopTab, info.c, info.w, info.dc, info.sl.join(','), info.own.join(','), info.u.join('')].join('|');
+    const key = [shopTab, info.c, info.w, info.dc, info.bb, info.sl.join(','), info.own.join(','), info.u.join('')].join('|');
     if (key !== shopKey) { shopKey = key; renderShop(); }
   }
   $('tabUp').classList.toggle('on', shopTab === 'up');
   $('tabWp').classList.toggle('on', shopTab === 'wp');
+  $('tabIt').classList.toggle('on', shopTab === 'it');
   // leaderboard
   $('board').classList.toggle('hidden', !boardOpen);
   $('board').classList.toggle('side', dead);
@@ -2591,19 +2626,22 @@ function renderShop() {
       row.append(left, btn);
       list.append(row);
     });
-  } else {
-    list.append(el('div', 'note', STRINGS.shop.note));
-    { // Holo Decoy charges
-      const row = el('div', 'item');
-      const left = el('div');
-      left.append(el('div', 'nm', say(STRINGS.shop.decoy, { n: info.dc })), el('div', 'ds', STRINGS.shop.decoyDesc));
-      const btn = el('button', info.dc >= 2 ? 'own' : '', info.dc >= 2 ? STRINGS.shop.full : say(STRINGS.shop.buy, { n: 300 }));
-      btn.disabled = info.dc >= 2 || info.c < 300;
+  } else if (shopTab === 'it') {
+    // prices match BUBBLE and DECOY in the server's config.js
+    const item = (name, desc, have, max, price, msg) => {
+      const row = el('div', 'item big'), left = el('div');
+      left.append(el('div', 'nm', say(name, { n: have })), el('div', 'ds', desc));
+      const btn = el('button', have >= max ? 'own' : '', have >= max ? STRINGS.shop.full : say(STRINGS.shop.buy, { n: price }));
+      btn.disabled = have >= max || info.c < price;
       if (!btn.disabled) row.classList.add('can');
-      btn.onclick = () => sendMsg({ t: 'buy', d: 1 });
+      btn.onclick = () => sendMsg(msg);
       row.append(left, btn);
       list.append(row);
-    }
+    };
+    item(STRINGS.shop.bubble, STRINGS.shop.bubbleDesc, info.bb || 0, 1, 400, { t: 'buy', b: 1 });
+    item(STRINGS.shop.decoy, STRINGS.shop.decoyDesc, info.dc, 2, 300, { t: 'buy', d: 1 });
+  } else {
+    list.append(el('div', 'note', STRINGS.shop.note));
     const order = WEAPONS.map((w, i) => i).sort((a, b) => WEAPONS[a][3] - WEAPONS[b][3]);
     for (const i of order) {
       const [k, , , price] = WEAPONS[i], [name, desc] = weaponText(i);
@@ -3198,6 +3236,50 @@ function pixBar(x, y, w, h, frac, color, segs) {
   }
 }
 function shadowText(t, x, y, color) { ctx.fillStyle = '#1d1850'; ctx.fillText(t, x + 2, y + 2); ctx.fillStyle = color; ctx.fillText(t, x, y); }
+// ---------- Boost bar: the button fills and drains; a small bar under your ship shows it where you're looking ----------
+let boostLook = '';
+function drawBoost() {
+  const s = me || {}, en = s.en === undefined ? (info.en === undefined ? 1 : info.en) : s.en;
+  const locked = !!s.bl, oc = info.oc > 0, pct = Math.round(en * 50) * 2;
+  const color = oc ? '#ffd166' : locked ? '#ff5c7a' : '#5ff2f2';
+  const look = pct + color;
+  if (look !== boostLook) {
+    boostLook = look;
+    const b = $('boostBtn');
+    b.style.background = `linear-gradient(to top, ${oc ? 'rgba(255,209,102,.6)' : locked ? 'rgba(255,92,122,.5)' : 'rgba(95,242,242,.5)'} ${pct}%, rgba(26,23,69,.82) ${pct}%)`;
+    b.style.borderColor = color;
+    $('boostLabel').textContent = locked ? STRINGS.hud.boostEmpty : STRINGS.hud.boost;
+  }
+  if (renderMe && (en < 0.995 || oc)) {
+    const w = 40, x = Math.round(SX(renderMe.x) - w / 2), y = Math.round(SY(renderMe.y) + 24 * scale + 10);
+    ctx.fillStyle = '#0c0a26'; ctx.fillRect(x - 2, y - 2, w + 4, 8);
+    ctx.fillStyle = color; ctx.fillRect(x, y, Math.round(w * en), 4);
+    if (locked) ctx.fillRect(x + Math.round(w * BOOST_UNLOCK), y - 3, 2, 10); // boost comes back at this mark
+  }
+}
+const BUBBLE_BITS = ['..###..', '.#...#.', '#.....#', '#.....#', '#.....#', '.#...#.', '..###..'];
+function drawBits(rows, x, y, px, color) {
+  ctx.fillStyle = color;
+  rows.forEach((row, iy) => { for (let ix = 0; ix < row.length; ix++) if (row[ix] === '#') ctx.fillRect(x + ix * px, y + iy * px, px, px); });
+}
+// ---------- Sniper charge bar: around the right stick on phones, under the crosshair on computers ----------
+let chargeShown = 0, snipeShots = 0;
+try { snipeShots = Number(localStorage.getItem('aa_snipes')) || 0; } catch (_) {}
+function myCharging() {
+  const mine = info && info.al && info.w === W_SNIPER ? myShipArr() : null, target = mine ? mine[14] / 10 : 0;
+  if (!target) {
+    if (chargeShown >= 0.99 && snipeShots < 3) { snipeShots++; try { localStorage.setItem('aa_snipes', snipeShots); } catch (_) {} }
+    chargeShown = 0;
+  } else chargeShown = target >= 1 ? 1 : Math.max(chargeShown + (target - chargeShown) * 0.3, target - 0.1);
+  return chargeShown;
+}
+function drawChargeBar(cx, y, c) {
+  const full = c >= 0.99, flash = full && Math.sin(time * 22) > 0;
+  pixBar(cx - 60, y, 120, 10, c, full ? (flash ? '#ffffff' : '#ff5c7a') : '#ffd166', 10);
+  if (full) stickLabel(STRINGS.hud.release, cx, y - 9, flash ? '#ffffff' : '#ff5c7a', 15);
+  else if (snipeShots < 3) stickLabel(STRINGS.hud.charging, cx, y - 9, '#ffd166', 11);
+}
+
 function drawHud(shipList) {
   const x0 = SAL + 14;
   ctx.textAlign = 'left';
@@ -3214,6 +3296,7 @@ function drawHud(shipList) {
     if (info.cm > 1.01) tags.push(say(STRINGS.hud.catchUpTag, { n: Math.round((info.cm - 1) * 100) }));
     if (info.al && leaderId() === myId) tags.push(say(STRINGS.hud.bountyOnYou, { n: global && global.bty || '' }));
     if (info.ud) tags.push(say(STRINGS.hud.underdogTag, { n: info.ud === 2 ? 35 : 20 }));
+    if (info.oc > 0) tags.push(`${STRINGS.hud.overchargeTag} ${Math.ceil(info.oc)}s`);
     if (info.al) tags.push(weaponText(info.w)[0].toUpperCase());
     ctx.fillText(tags.filter(Boolean).join(' · '), x0, 47);
   }
@@ -3222,7 +3305,7 @@ function drawHud(shipList) {
   killfeed = killfeed.filter(k => nowMs - k.t < 5000);
   ctx.font = '400 12px "Jersey 10", monospace';
   killfeed.forEach((k, i) => {
-    const y = (info && !info.al ? 96 : 64) + i * 17;
+    const y = (info && !info.al ? 124 : 108) + i * 17;
     const kn = k.k ? pname(k.k) : STRINGS.hud.space, vn = pname(k.v);
     const kw = ctx.measureText(kn).width, mid = '  >  ', mw = ctx.measureText(mid).width, vw = ctx.measureText(vn).width;
     let x = W / 2 - (kw + mw + vw) / 2;
@@ -3250,10 +3333,11 @@ function drawHud(shipList) {
       if (Math.hypot(b[1] - renderMe.x, b[2] - renderMe.y) < b[3] * 1.35) { ctx.fillStyle = '#ff4d4d'; ctx.fillText(b[4] ? STRINGS.hud.turretLock : STRINGS.hud.enemyBase, W / 2, H / 2 + 60); }
     }
   }
-  // boost button cooldown
-  const bb = $('boostBtn');
-  const ready = info.bc <= 0;
-  bb.style.background = ready ? 'rgba(125,249,255,0.22)' : `conic-gradient(rgba(125,249,255,0.25) ${(1 - info.bc / BOOST_CD) * 360}deg, rgba(255,255,255,0.06) 0)`;
+  drawBoost();
+  if (info.bb) { // bubble shield is up: it takes the next hit for you
+    drawBits(BUBBLE_BITS, bx - 40, by - 22, 4, '#7df9ff');
+    ctx.fillStyle = '#c4fdff'; ctx.fillRect(bx - 32, by - 14, 4, 4);
+  }
   // edge arrows
   const targets = [];
   const home = bases.find(b => b[0] === info.tm);
@@ -3320,8 +3404,9 @@ function stickLabel(text, x, y, color, size = 12) {
   ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
 }
 function drawStick(s) {
+  const right = s === sticks.R, charge = right ? myCharging() : 0;
   if (s.id === null) return;
-  const right = s === sticks.R, mag = Math.hypot(s.x, s.y), firing = right && mag >= 0.7;
+  const mag = Math.hypot(s.x, s.y), firing = right && mag >= 0.7;
   ctx.strokeStyle = firing ? 'rgba(255,107,107,0.7)' : 'rgba(255,255,255,0.22)'; ctx.lineWidth = 2;
   circle(s.ox, s.oy, STICK_R); ctx.stroke();
   if (right) { // fire threshold ring
@@ -3330,7 +3415,11 @@ function drawStick(s) {
   }
   ctx.fillStyle = firing ? 'rgba(255,107,107,0.6)' : 'rgba(255,255,255,0.28)';
   circle(s.ox + s.x * STICK_R, s.oy + s.y * STICK_R, 22); ctx.fill();
-  if (firing) stickLabel(STRINGS.hud.fire, s.ox, s.oy - STICK_R - 10, '#ff6b6b', 13);
+  if (charge > 0 && inputMode === 'touch') {
+    ctx.strokeStyle = charge >= 0.99 ? '#ff5c7a' : '#ffd166'; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.arc(s.ox, s.oy, STICK_R + 9, -Math.PI / 2, -Math.PI / 2 + charge * Math.PI * 2); ctx.stroke();
+    drawChargeBar(Math.max(70, Math.min(W - SAR - 70, s.ox)), Math.max(80, s.oy - STICK_R - 34), charge);
+  } else if (firing) stickLabel(STRINGS.hud.fire, s.ox, s.oy - STICK_R - 10, '#ff6b6b', 13);
   else if (right && aimHold > 0.8 && learned.fire < 99 && inputMode === 'touch') stickLabel(STRINGS.hud.pushFurther, s.ox, s.oy - STICK_R - 10, '#ffd166');
 }
 // Computer: a small key legend until you've moved and fired a bit
@@ -3352,6 +3441,8 @@ function drawCrosshair() {
   circle(x, y, 9); ctx.stroke();
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) strokeLine(x + dx * 13, y + dy * 13, x + dx * 19, y + dy * 19);
   ctx.fillStyle = c; ctx.fillRect(x - 1, y - 1, 2, 2);
+  const charge = myCharging();
+  if (charge > 0) drawChargeBar(x, y + 40, charge);
 }
 // Ghost sticks that show where to put your thumbs until you've used them
 function drawStickGhosts() {

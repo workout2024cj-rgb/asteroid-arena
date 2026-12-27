@@ -45,19 +45,19 @@ const ORE = {
   void:   { value: 40, mine: 0.45, min: 12, max: 20, count: 3, zone: [40, 250] },
 };
 const CORE_R = 420;              // the rich core
-const KILL_LOSS_TOP = 0.15, KILL_LOSS_LAST = 0.03; // share of points a killed player loses, by rank
-const CATCHUP_MAX = 0.5;        // last place earns +50% per delivery
+const KILL_LOSS_TOP = 0.12, KILL_LOSS_LAST = 0.03; // share of points a killed player loses, by rank
+const CATCHUP_MAX = 0.4;        // last place earns +40% per delivery
 const FINAL_SECONDS = 180;      // final phase: deliveries score double + big core events
 const UPGRADES = ['cargo', 'mining', 'engines', 'shields', 'hull', 'dmg', 'sys'];
 const UPGRADE_COST = [150, 300, 550, 900, 1400];
 const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'sniper', 'drones', 'gravity', 'chain'];
 const WEAPONS = {
   pulse:    { price: 0,    cd: 0.18, dmg: 15,  speed: 1200, range: 800 },
-  scatter:  { price: 1200, cd: 0.6,  dmg: 10,  speed: 880,  range: 420, pellets: 6, spread: 0.32 },
+  scatter:  { price: 1200, cd: 0.6,  dmg: 11,  speed: 880,  range: 420, pellets: 6, spread: 0.32 },
   // Heat Laser: damage climbs the longer the beam stays on a target (heatUp s to max), cools off fast when it slips
-  laser:    { price: 1400, dps: 80, range: 400, cold: 0.6, hot: 3.0, heatUp: 1.2, coolDown: 1.6 },
-  missiles: { price: 1800, cd: 1.3,  dmg: 20,  speed: 650,  range: 1300, count: 3, turn: 3.8 },
-  drones:   { price: 2000, cd: 0.45, dmg: 9,   speed: 1250, range: 500, focusRange: 680, orbit: 46 },
+  laser:    { price: 1400, dps: 100, range: 400, cold: 0.6, hot: 3.0, heatUp: 1.2, coolDown: 1.6 },
+  missiles: { price: 1800, cd: 1.7,  dmg: 18,  speed: 650,  range: 1300, count: 3, turn: 3.8 },
+  drones:   { price: 2000, cd: 0.55, dmg: 7,   speed: 1250, range: 500, focusRange: 680, orbit: 46 },
   // Chain Lightning: lock cone = coneBase + coneGrow x distance on each side of your aim; asteroids/walls block the lock
   chain:    { price: 2200, cd: 0.75, dmg: 22,  range: 450, jump: 250, jumps: 3, falloff: 0.75, coneBase: 40, coneGrow: 0.12 },
   // Gravity Well: big pull, a ring of orbiting debris that grinds anyone caught in it, then a huge blast
@@ -65,15 +65,15 @@ const WEAPONS = {
   // Sniper: hold to charge (seconds), let go to fire. Below minCharge = nothing. Damage grows from minDmg to maxDmg;
   // a FULL charge destroys any ship (bubble shield blocks it) and does fullDmg to the freighter and drones.
   // cd = wait after a full shot (partial shots wait less). slow = your top speed while charging.
-  sniper:   { price: 2600, charge: 1.3, minCharge: 0.15, minDmg: 25, maxDmg: 90, fullDmg: 160, cd: 2.4, slow: 0.6, range: 1200 },
-  ion:      { price: 2800, cd: 2.0,  dmg: 24,  speed: 1250, range: 900, drain: 50, disable: 1 },
+  sniper:   { price: 2600, charge: 1.4, minCharge: 0.15, minDmg: 25, maxDmg: 90, fullDmg: 160, cd: 2.6, slow: 0.6, range: 1200 },
+  ion:      { price: 2800, cd: 1.3,  dmg: 38,  speed: 1400, range: 900, drain: 50, disable: 1 },
 };
 const MISSILE_LOCK_RANGE = 1000;
 const MISSILE_BREAK_S = 0.4;   // boost this long without a break to shake missiles off (a quick tap is not enough)
 // Boost bar numbers live at the top of src/shared/step.js (the phone needs them too).
 const TURRET = { dmg: 30, speed: 520, cdSolo: 1.2, cdTeam: 0.6, warnS: 3 };
-const EVENT_TYPES = ['ore2x', 'shower', 'giant', 'rush', 'freighter', 'blackhole', 'golden', 'derelict', 'meteor'];
-const LOCATION_EVENTS = new Set(['ore2x', 'shower', 'giant', 'freighter', 'blackhole', 'derelict', 'meteor']);
+const EVENT_TYPES = ['ore2x', 'shower', 'giant', 'rush', 'freighter', 'blackhole', 'golden', 'derelict', 'meteor', 'supply'];
+const LOCATION_EVENTS = new Set(['ore2x', 'shower', 'giant', 'freighter', 'blackhole', 'derelict', 'meteor', 'supply']);
 // Match Director: calm start, events ramp up mid-match, rewards grow. Times are for a 15-minute match.
 const DIRECTOR = [
   { until: 180, gap: [95, 110], pool: { ore2x: 3, rush: 2, shower: 2, derelict: 1 } },
@@ -87,6 +87,10 @@ const DECOY = { price: 300, max: 2, life: 6, hp: 25 };
 const BUBBLE = { price: 400, grace: 0.35 }; // grace = seconds nothing hurts after it pops, so one shotgun blast = one hit
 // Supply drop reward: cash + bubble + Overcharge (fireRate = how much faster you shoot; boost does not drain)
 const SUPPLY = { cash: 400, overchargeS: 12, fireRate: 1.4 };
+// Short matches start richer and earn cash faster, so you still get to the fun weapons (cash only, not points)
+function matchEconomy(sec) {
+  return sec <= 360 ? { start: 800, mult: 1.8 } : sec <= 660 ? { start: 300, mult: 1.3 } : { start: 0, mult: 1 };
+}
 // Match twists the host can pick
 const TWIST = {
   turboRefill: 2,    // turbo: the boost bar refills this many times faster
@@ -986,14 +990,14 @@ function killPlayer(l, v, k) {
     const bounty = leader ? leaderBounty(l) : 0; // read before points move
     const stolen = Math.min(v.score, Math.round(v.score * frac * (killerLeads ? 0.5 : 1) * (revenge ? 1 + REVENGE_STEAL : 1)));
     v.score -= stolen; k.score += stolen;
-    const cash = (leader ? bounty : KILL_BOUNTY) + (revenge ? REVENGE_CASH : 0);
+    const cash = Math.round(((leader ? bounty : KILL_BOUNTY) + (revenge ? REVENGE_CASH : 0)) * (l.cashMul || 1));
     k.cash += cash;
     if (revenge) { k.revengeOn = 0; l.fx.push(['m', 'revenge', { name: k.name, victim: v.name, cash: REVENGE_CASH }]); }
     if (k.underdog) l.fx.push(['m', 'backInFight', { name: k.name }]);
     k.dryDeaths = 0; k.underdog = 0;
     l.fx.push(['kb', k.id, v.id, cash, stolen, leader ? 1 : 0, k.streak]);
     if (leader) l.fx.push(['m', 'leaderDown', { name: k.name, victim: v.name }]);
-    if (l.fdId === v.id) { k.cash += 200; l.fdId = 0; l.fx.push(['m', 'fdStopped', { name: k.name, cash: 200 }]); }
+    if (l.fdId === v.id) { k.cash += 200 * (l.cashMul || 1); l.fdId = 0; l.fx.push(['m', 'fdStopped', { name: k.name, cash: 200 }]); }
     const log = (v.grief.get(k.id) || []).filter(t => l.t - t < 120);
     log.push(l.t);
     if (log.length >= 3) { v.griefProt = true; v.grief.set(k.id, []); } else v.grief.set(k.id, log);
@@ -1011,7 +1015,7 @@ function respawn(l, p) {
 }
 // Reward for cracking the supply drop (called by the director)
 function giveSupply(l, p) {
-  p.cash += SUPPLY.cash; p.bub = 1; p.oc = SUPPLY.overchargeS; p.en = 1; p.bl = 0;
+  p.cash += SUPPLY.cash * (l.cashMul || 1); p.bub = 1; p.oc = SUPPLY.overchargeS; p.en = 1; p.bl = 0;
 }
 function enemyOf(team, p) { return p.alive && p.team !== team; }
 // Everything that can be shot: living ships plus holo decoys
@@ -1146,7 +1150,7 @@ function castRay(l, p, dx, dy, range) {
     if (t < best) { best = t; hit = q; }
   }
   if (l.freighter) {
-    const t = rayCircle(p.x, p.y, dx, dy, best, l.freighter.x, l.freighter.y, 42);
+    const t = rayCircle(p.x, p.y, dx, dy, best, l.freighter.x, l.freighter.y, l.freighter.r || 42);
     if (t < best) { best = t; hit = 'f'; }
   }
   return { dist: best, hit };
@@ -1372,7 +1376,7 @@ function updateProjectiles(l) {
       if (t < best) { best = t; hit = q; }
     }
     if (l.freighter && b.team !== 'npc') {
-      const t = rayCircle(b.x, b.y, dx, dy, best, l.freighter.x, l.freighter.y, 42 + b.r);
+      const t = rayCircle(b.x, b.y, dx, dy, best, l.freighter.x, l.freighter.y, (l.freighter.r || 42) + b.r);
       if (t < best) { best = t; hit = 'f'; }
     }
     if (b.kind !== 'g' && b.team !== 'npc') { // shots chew through enemy drones on the way (and keep going)
@@ -1694,12 +1698,16 @@ function botSniper(l, p, tg, d, inp) {
   const ai = p.ai, sk = BOT_SKILL[p.diff], clear = lineClear(l, p.x, p.y, tg.x, tg.y);
   if (p.charge <= 0) {
     ai.want = [rand(0.4, 0.8), rand(0.6, 1), 1][p.diff]; ai.holdT = 0;
+    // good bots let go early when a part charge is already enough to finish the target off
+    const w = WEAPONS.sniper, need = ((tg.hull + tg.shield) / p.dmgMul - w.minDmg) / (w.maxDmg - w.minDmg);
+    if (p.diff >= 1 && need < 0.9 && !tg.bub) ai.want = Math.max(w.minCharge + 0.1, Math.sqrt(Math.max(0, need)) + 0.05);
     if (p.fireCd > 0 || d > WEAPONS.sniper.range * 0.95 || !clear) { inp.ax *= 0.5; inp.ay *= 0.5; }
     return;
   }
   if (p.charge > ai.want - 0.3) { // line the shot up carefully just before letting go
-    if (p.charge < 0.7 || ai.err === undefined) ai.err = rand(-sk.err, sk.err) * 0.25;
-    const a = Math.atan2(tg.y - p.y, tg.x - p.x) + ai.err;
+    if (p.charge < 0.7 || ai.err === undefined) ai.err = rand(-sk.err, sk.err) * 0.45;
+    // the shot goes off next tick, so aim where the target will be then
+    const a = Math.atan2(tg.y - p.y + ((tg.vy || 0) - p.vy) * DT, tg.x - p.x + ((tg.vx || 0) - p.vx) * DT) + ai.err;
     ai.aimX = inp.ax = Math.cos(a); ai.aimY = inp.ay = Math.sin(a);
   }
   if (p.charge >= ai.want - 0.001) {
