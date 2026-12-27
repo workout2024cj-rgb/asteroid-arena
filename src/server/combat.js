@@ -171,7 +171,7 @@ function heistTick(l, p) {
   p.heist = null; base.robbedAt = l.t;
   victim.score -= pts; p.score += pts; p.cash += Math.round(HEIST.cash * (l.cashMul || 1));
   if (p.ct && p.ct[0] === 'rob') p.ct[1] = 1;
-  l.fx.push(['ht', p.id, victim.id, pts], ['m', 'heist', { name: p.name, victim: victim.name }]);
+  l.fx.push(['ht', p.id, victim.id, pts]);
 }
 function contractTick(l, p) {
   const prev = p.ctPrev, now = p.ctPrev = { mined: p.mined, score: p.score, cu: p.cargo.units, kills: p.kills, boss: (l.freighter && l.freighter.dmg && l.freighter.dmg.get(p.id)) || 0 };

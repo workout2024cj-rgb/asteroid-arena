@@ -44,8 +44,8 @@ const ORE = {
   void:   { value: 40, mine: 0.45, min: 12, max: 20, count: 3, zone: [40, 250] },
 };
 const CORE_R = 420;              // the rich core
-const KILL_LOSS_TOP = 0.12, KILL_LOSS_LAST = 0.03; // share of points a killed player loses, by rank
-const CATCHUP_MAX = 0.4;        // last place earns +40% per delivery
+const KILL_LOSS_TOP = 0.1, KILL_LOSS_LAST = 0.03; // share of points a killed player loses, by rank
+const CATCHUP_MAX = 0.25;       // last place earns +25% per delivery
 const FINAL_SECONDS = 180;      // final phase: deliveries score double + big core events
 const UPGRADES = ['cargo', 'mining', 'engines', 'shields', 'hull', 'dmg', 'sys'];
 const UPGRADE_COST = [150, 300, 550, 900, 1400];
@@ -75,7 +75,7 @@ WEAPONS.mines = { price: 1500, cd: 0.9, dmg: 65, max: 5, arm: 0.7, trigger: 95, 
 WEAPONS.ricochet = { price: 1900, cd: 0.6, dmg: 20, speed: 800, range: 1400, bounces: 4, grow: 1.25, r: 9 };
 // Harpoon: hooks a ship, reels it in and drains its cargo into yours for up to `hold` s. Low damage, big piracy.
 // The line snaps if the victim boosts for `breakBoost` s, gets a rock between you, or gets `snap` away. cd starts on firing.
-WEAPONS.harpoon = { price: 2300, cd: 3.0, dmg: 22, dps: 20, speed: 1100, range: 560, hold: 2.5, pull: 900, siphon: 9, breakBoost: 0.3, snap: 750 };
+WEAPONS.harpoon = { price: 2300, cd: 2.8, dmg: 26, dps: 23, speed: 1100, range: 560, hold: 2.5, pull: 900, siphon: 9, breakBoost: 0.3, snap: 750 };
 const MISSILE_LOCK_RANGE = 1000;
 const MISSILE_BREAK_S = 0.4;   // boost this long without a break to shake missiles off (a quick tap is not enough)
 // Boost bar numbers live at the top of src/shared/step.js (the phone needs them too).
@@ -102,7 +102,7 @@ function matchEconomy(sec) {
 // Mothership attacks: warns, then either aimed bursts or a slow ring of shots with a gap to slip through
 const BOSS_ATK = { every: 5.5, warn: 1.1, range: 950, dmg: 16, bursts: 3, volleySpeed: 430, ringSlots: 14, ringGap: 3, ringSpeed: 250 };
 // Mothership reward: cash and points split by share of damage; the last shot also gets a bubble + overcharge
-const BOSS_PRIZE = { cash: 1800, points: 1500, minShare: 0.03 };
+const BOSS_PRIZE = { cash: 1800, points: 1000, minShare: 0.03 };
 // Base robbery: stand in an enemy base for `hold` s while the owner is away (the turret wakes at 3 s)
 const HEIST = { hold: 4, share: 0.04, cash: 150, again: 60 };
 // Streaks: kills without dying. WANTED players are worth a bounty. Streaks never make you stronger.

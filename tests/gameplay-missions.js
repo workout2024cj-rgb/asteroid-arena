@@ -1,6 +1,6 @@
 // Mothership, base robbery, streak and contract checks. node tests/gameplay-missions.js [--file path/server.js]
 const path = require('path'), { loadServer, newLobby } = require('../scripts/lib/headless');
-const i = process.argv.indexOf('--file'), S = loadServer(i > 0 ? process.argv[i + 1] : path.join(__dirname, '../dist/server.js'), { names: ['bossTick', 'bossDown'] });
+const i = process.argv.indexOf('--file'), S = loadServer(i > 0 ? process.argv[i + 1] : path.join(__dirname, '../dist/server.js'), { names: ["bossTick", "bossDown", "BOSS_PRIZE"] });
 let bad = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) bad++; };
 const DT = 0.05;
 const setup = () => {
@@ -29,7 +29,7 @@ const fx = (l, k) => l.fx.filter(f => f[0] === k);
   const { l, a, v } = setup(), f = { kind: 'boss', x: 300, y: 300, ang: 0, r: 80, hull: 0, max: 2000, dmg: new Map([[a.id, 1500], [v.id, 500]]) };
   let max = 0; for (let t = 0; t < 30; t += DT) { l.t += DT; S.bossTick(l, f); S.updateProjectiles(l); max = Math.max(max, l.proj.length); v.hull = a.hull = 999; }
   ok(fx(l, 'bw').length >= 4 && max > 5 && max <= 16, `attacks are warned, at most ${max} shots alive`);
-  S.bossDown(l, f, a); ok(a.score === 1125 && v.score === 375 && a.cash === 1350 && a.bub === 1 && a.oc > 0, `reward split by damage ($${a.cash}/$${v.cash}), bubble to the finisher`);
+  S.bossDown(l, f, a); ok(a.score === Math.round(S.BOSS_PRIZE.points * 0.75) && v.score === Math.round(S.BOSS_PRIZE.points * 0.25) && a.cash === 1350 && a.bub === 1 && a.oc > 0, `reward split by damage ($${a.cash}/$${v.cash}), bubble to the finisher`);
 }
 { // contracts
   const { l, a } = setup(); a.bot = false; a.ws = { readyState: 0 }; run(l, a, DT); l.t += 30; run(l, a, DT);
