@@ -5,7 +5,7 @@
 const path = require('path'), { loadServer, newLobby, rng } = require('./lib/headless');
 const A = process.argv, opt = (n, d) => { const i = A.indexOf('--' + n); return i > 0 ? A[i + 1] : d; };
 const file = path.resolve(opt('file', path.join(__dirname, '../dist/server.js'))), ROUNDS = +opt('rounds', 100), ERR = +opt('err', 0.08), UPG = +opt('upg', 0), MAX_T = 25;
-const RANGE = { pulse: 350, laser: 280, scatter: 170, missiles: 600, ion: 450, sniper: 700, drones: 320, gravity: 420, chain: 300 };
+const RANGE = { pulse: 350, laser: 280, scatter: 170, missiles: 600, ion: 450, sniper: 700, drones: 320, gravity: 420, chain: 300, mines: 150, ricochet: 350, harpoon: 250 };
 
 const R = rng(+opt('seed', 1) + 99), gauss = () => Math.sqrt(-2 * Math.log(R() || 1e-9)) * Math.cos(6.283 * R());
 let range = 300, pilots = new Map();
@@ -23,6 +23,7 @@ function pilot(S, l, p) {
   if (q.weapon === 'sniper' && (q.charge || 0) > 0.75) b = 1; // sidestep the shot
   if (d > range + 250) b = 1;
   if (l.proj.some(m => m.kind === 'm' && m.target === p.id && Math.hypot(m.x - p.x, m.y - p.y) < 420)) b = 1; // boosting shakes off a missile lock
+  if (p.weapon === 'mines') { mx = -uy * c.side - ux * 0.5; my = ux * c.side - uy * 0.5; } // kite, so the chaser runs over them
   let fire = true;
   if (p.weapon === 'sniper' && p.charge >= 0.999) fire = false; // let go
   return { mx, my, ax: fire ? Math.cos(a) : 0, ay: fire ? Math.sin(a) : 0, b };
@@ -34,6 +35,7 @@ function round(wa, wb, r, swap) {
   l.world.walls = []; l.world.asteroids.clear(); l.world.nebulae = []; l.world.gates = [{ x: 1e5, y: 0 }, { x: -1e5, y: 0 }]; l.bases.clear(); l.nextEventAt = 1e9;
   const ps = [...l.players.values()]; if (swap) ps.reverse(); // who is updated first must not matter
   range = r; pilots = new Map();
+  for (const w of [wa, wb]) if (!(w in RANGE)) RANGE[w] = 350;
   [wa, wb].forEach((w, i) => {
     const p = ps[i]; p.owned.add(w); p.slots = [w, null]; p.weapon = w; p.fireCd = R() * 0.4; p.prot = 0;
     for (const k in p.upg) p.upg[k] = UPG; S.applyStats(p, true);

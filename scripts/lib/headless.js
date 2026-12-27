@@ -12,6 +12,7 @@ function loadServer(file, { matchSeconds = 900, seed, hooks = {}, names = [] } =
   class FakeWss extends EventEmitter { constructor() { super(); this.clients = new Set(); } }
   const req = n => n === 'http' ? fakeHttp : n === 'ws' ? { WebSocketServer: FakeWss } : base(n);
   const env = { ...process.env, MATCH_SECONDS: String(matchSeconds) };
+  if (matchSeconds === null) delete env.MATCH_SECONDS; // the lobby's own match length applies
   const proc = new Proxy(process, { get: (t, k) => k === 'env' ? env : k === 'on' || k === 'once' ? () => proc : typeof t[k] === 'function' ? t[k].bind(t) : t[k] });
   const MathS = Object.create(Math); for (const k of Object.getOwnPropertyNames(Math)) MathS[k] = Math[k];
   if (seed !== undefined) MathS.random = rng(seed);

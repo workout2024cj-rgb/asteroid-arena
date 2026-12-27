@@ -3,7 +3,7 @@
 const path = require('path'), { loadServer, newLobby, rng } = require('../scripts/lib/headless');
 const A = process.argv, opt = (n, d) => { const i = A.indexOf('--' + n); return i > 0 ? A[i + 1] : d; };
 const FILE = path.resolve(opt('dir', path.join(__dirname, '../dist')), 'server.js'), ONLY = opt('only');
-const NAMES = ['dropped', 'removePlayer', 'leave', 'buyUpgrade', 'buyWeapon', 'BUBBLE', 'MAX_SHIPS', 'DECOY', 'UPGRADE_COST'];
+const NAMES = ['dropped', 'removePlayer', 'leave', 'buyUpgrade', 'buyWeapon', 'BUBBLE', 'MAX_SHIPS', 'DECOY', 'UPGRADE_COST', 'EVENT_TYPES'];
 const load = (o = {}) => loadServer(FILE, { seed: 7, names: NAMES, ...o });
 const SKIP = Symbol('skip'), assert = (c, m) => { if (!c) throw new Error(m); };
 
@@ -219,6 +219,42 @@ test('snapshots: valid JSON, own ship values all present', () => {
   tick(S, l, 60); const s = ws[0].last('s');
   for (const [k, v] of Object.entries(ws[0].me)) assert(v !== null && v !== undefined, 'me.' + k + ' is ' + v);
   for (const a of s.sh) assert(a.every(x => x !== null), 'null in ship array ' + JSON.stringify(a));
+});
+
+for (const min of [5, 10, 15, 20]) test(`${min} minute match starts, ramps up, reaches the final phase and ends`, () => {
+  const S = load({ matchSeconds: null }), ws = fakeWs(); say(S, ws, { t: 'create', name: 'H' });
+  const l = ws.lobby; say(S, ws, { t: 'len', m: min }); const D = min * 60;
+  if (l.dur !== D) return SKIP;
+  assert(ws.last('lobby').len !== undefined, 'lobby is not told the length');
+  for (let i = 0; i < 5; i++) say(S, ws, { t: 'addbot', d: i % 3 });
+  say(S, ws, { t: 'len', m: 999 }); say(S, ws, { t: 'len', m: '__proto__' }); assert(l.dur === D, 'junk length accepted: ' + l.dur);
+  say(S, ws, { t: 'start' }); say(S, ws, { t: 'len', m: min === 5 ? 20 : 5 }); assert(l.dur === D, 'length changed mid-match');
+  assert(ws.last('world').dur === D, 'world.dur ' + ws.last('world').dur);
+  const fin = Math.min(180, 0.2 * D), seen = new Map(); let g, finalAt = 0;
+  while (l.state === 'playing' && l.t < D + 5) {
+    tick(S, l, 1); ws.p = ws.p || ws.player;
+    for (const e of l.events) if (!seen.has(e.id)) seen.set(e.id, { type: e.type, at: l.t });
+    if (!finalAt && l.goldenStarted) finalAt = D - l.t;
+    if (l.tick % 200 === 1) sane(l, 'tick ' + l.tick);
+    if (l.tick % 100 === 1) { g = ws.last('s').g || g; ws.out.length = 0; if (l.tick === 1) assert(Math.abs(g.tl - D) <= 1 && g.fin === fin, `g.tl ${g.tl} g.fin ${g.fin}, want ${D} and ${fin}`); }
+  }
+  assert(l.state === 'ended' && Math.abs(l.t - D) < 1, `ended at ${l.t.toFixed(0)}s of ${D}`);
+  assert(Math.abs(finalAt - fin) < 1, `final phase started ${finalAt.toFixed(0)}s before the end, want ${fin}`);
+  const ev = [...seen.values()], half = ev.filter(e => e.at < D / 2).length;
+  assert(half >= 1 && ev.length - half >= 2, `only ${half} events in the first half and ${ev.length - half} after: ${ev.map(e => e.type + '@' + Math.round(e.at))}`);
+  assert(ev.some(e => e.type === 'boss') || !S.EVENT_TYPES.includes('boss'), 'no boss in this match');
+});
+
+test('every weapon can be equipped and can hurt someone', () => {
+  const S = load(), bad = [];
+  for (const id of S.WEAPON_IDS) {
+    const { l, ws, a, v } = duel(S); a.owned.add(id); a.slots = [id, null]; a.weapon = id; v.x = 30; v.hull = v.maxHull = 1000; let q = 0;
+    const go = (n, ax, mine) => { for (let i = 0; i < n; i++) { say(S, ws[0], { t: 'i', q: ++q, mx: 0, my: 0, ax, ay: 0, b: 0 }); if (mine) for (const m of l.proj) if (m.kind === 'n') { v.x = m.x; v.y = m.y; } v.prot = 0; tick(S, l, 1); } };
+    const hp = () => v.hull + v.shield, h = hp(); let low = h;
+    for (let c = 0; c < 4; c++) { go(30, id === 'mines' ? -1 : 1, id === 'mines'); go(10, 0, id === 'mines'); low = Math.min(low, hp()); if (!v.alive) low = 0; }
+    if (!(low < h)) bad.push(id); sane(l, id); S.lobbies.clear();
+  }
+  assert(!bad.length, 'did no damage: ' + bad.join(', '));
 });
 
 let fails = 0, skips = 0; const t0 = Date.now();
