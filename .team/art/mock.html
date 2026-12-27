@@ -1,0 +1,37 @@
+<!DOCTYPE html><meta charset="utf-8"><style>/*FONTS*/
+*{box-sizing:border-box;margin:0}body{width:844px;height:390px;overflow:hidden;background:#191320;font-family:'Jersey 10';color:#191320;position:relative}
+canvas{position:absolute;image-rendering:pixelated}
+.note{position:absolute;background:#f5e6c4;border:0;font:21px/1 'Jersey 10';color:#191320;padding:12px 14px 10px;text-align:left;box-shadow:0 4px 0 #8a6a52,4px 8px 0 #1913207a;clip-path:none}
+.note small{display:block;font-size:16px;color:#8a6a52;margin-top:1px}
+.note:before{content:'';position:absolute;left:50%;top:-6px;width:36px;height:12px;margin-left:-18px;background:#efb144cc}
+.pin:before{width:8px;height:8px;margin-left:-4px;top:4px;background:#c9333d;box-shadow:2px 2px 0 #94402f}
+.plate{position:absolute;background:#d9692f;color:#fffaf0;border:0;font:34px/1 'Jersey 10';text-align:left;box-shadow:inset 0 4px 0 #efb144,inset 0 -6px 0 #94402f,0 0 0 4px #191320,4px 10px 0 #1913207a;text-shadow:2px 2px 0 #94402f}
+.tag{position:absolute;font:20px/1 'Jersey 10';background:#f5e6c4;padding:2px 6px 1px;box-shadow:0 2px 0 #8a6a52}.own{background:#86c9a4;box-shadow:0 2px 0 #2f6f73}.poor{color:#c9333d}
+.bub{position:absolute;background:#fffaf0;padding:10px 14px 8px;font:23px/1.02 'Jersey 10';box-shadow:0 0 0 4px #191320}
+.bub:after{content:'';position:absolute;left:18px;top:100%;width:12px;height:12px;background:#fffaf0;box-shadow:-4px 4px 0 #191320,4px 4px 0 -0px #191320;border:8px solid transparent;border-right-color:#fffaf0}
+</style><div id="menu"></div><script>/*ART*/
+const put=(p,x,y,s=2,par=document.body)=>{const c=document.createElement('canvas');c.width=p.w;c.height=p.h;c.style.cssText=`left:${x}px;top:${y}px;width:${p.w*s}px;height:${p.h*s}px`;p.draw(c.getContext('2d'));par.appendChild(c);return c};
+const add=h=>document.body.insertAdjacentHTML('beforeend',h);
+document.fonts.load("8px 'Press Start 2P'").then(async()=>{await document.fonts.load("20px 'Jersey 10'");
+if(location.hash==='#shop'){put(shopScene(422,195),0,0);
+ const ids=['pulse','scatter','laser','mines','missiles','ricochet','drones','chain','harpoon','gravity','sniper','ion'],pr=[0,1200,1400,1500,1800,1900,2000,2200,2300,2400,2600,2800];
+ ids.forEach((id,i)=>{const x=306+(i%4)*130,y=[62,142,222][i/4|0]-0;put(gun(id),x,y-0,2);add(`<div class="tag ${i==0?'own':i>8?'poor':''}" style="left:${x+58}px;top:${y+18}px">${i==0?'yours':'$'+pr[i]}</div>`)});
+ add(`<div style="position:absolute;left:296px;top:88px;width:0"></div>`);
+ add(`<div style="position:absolute;left:304px;top:10px;font:30px/1 'Jersey 10';color:#f5e6c4">Guns &nbsp;<span style="color:#8a6a52">Upgrades &nbsp;Odds &amp; ends</span></div><div style="position:absolute;right:18px;top:10px;font:30px/1 'Jersey 10';color:#efb144">$2,250</div>`);
+ add(`<div style="position:absolute;left:300px;top:322px;font:27px/1 'Jersey 10';color:#f5e6c4;text-shadow:2px 2px 0 #191320">Ricochet Disc<div style="font-size:18px;color:#f5e6c4;margin-top:5px">Bounces off rocks. Hurts more every time.</div></div>`);
+ add(`<button class="plate" style="left:690px;top:320px;width:136px;height:54px;padding:4px 0 0 0;font-size:28px;text-align:center">Buy $1900</button>`);
+ add(`<button class="note" style="left:18px;top:326px;width:96px;font-size:24px;padding:12px 14px">Leave</button>`);
+ add(`<div class="bub" style="left:204px;top:14px;width:92px;font-size:17px;padding:8px 9px 6px">Bounce it off a rock. They never look behind the rock.</div>`);
+}else{const H=hangar(422,195);put(H,0,0);
+ // notice board
+ const bd=new Pix(150,132);bd.rect(1,1,148,130,'B').shade('B','b','r',1,1);for(let i=0;i<260;i++)bd.set(3+rnd()*143,3+rnd()*125,rnd()<.5?'b':'r');bd.rect(1,1,148,3,'r').rect(1,128,148,3,'r').rect(1,1,3,130,'r').rect(146,1,3,130,'r').rect(1,1,148,1,'o').outline();put(bd,526,62);
+ const lg=logo('Asteroid Arena',3);put(lg,28,0,2);
+ add(`<button class="plate" style="left:548px;top:84px;width:256px;height:62px;padding:2px 0 0 18px">Host a game</button>`);
+ add(`<div class="note" style="left:546px;top:164px;width:150px;height:76px">Got a code?<div style="font-size:24px;letter-spacing:7px;color:#c9ad84;border-bottom:4px solid #191320;margin-top:9px;line-height:24px">000000</div></div>`);
+ add(`<div class="note pin" style="left:712px;top:168px;width:96px;height:68px;font-size:20px;padding:20px 10px 0">Practice<small>vs bots</small></div>`);
+ add(`<div class="note pin" style="left:550px;top:256px;width:122px;height:46px;font-size:19px;padding-top:17px">How to play</div>`);
+ add(`<div class="note" style="left:688px;top:254px;width:122px;height:48px;font-size:19px;padding-top:16px;background:#86c9a4;box-shadow:0 4px 0 #2f6f73,4px 8px 0 #1913207a">Paint shop</div>`);
+ add(`<div style="position:absolute;left:130px;top:350px;font:24px/1 'Jersey 10';color:#f5e6c4;text-shadow:2px 2px 0 #191320">Christian <span style="color:#efb144">· Rock Hauler, level 3</span></div>`);
+}
+document.title='ready'});
+</script>
