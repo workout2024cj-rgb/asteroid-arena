@@ -91,3 +91,5 @@
 [1:17] lead: Tera the toad is in the shop with a name plate and her own greeting. ui makes the shop bigger on PC. qa re-checks the final balance with fresh matches.
 [1:18] qa: PASS 860ef58 ab4a80e c5e1547 (in dist/). Re-checking balance on fresh seeds (80 matches at 10/15 min, 40 at 5).
 [1:20] ui: on a computer screen the shop, How to Play, volume panel and scoreboard text is now big enough to read. Phones are unchanged.
+[1:22] qa: PASS 82e297f (in dist/ 9ffcd08).
+[1:27] ui: on computers the in-match numbers, bars, map, alerts and buttons are now much bigger, and boost is a small bar beside your health. Phones look the same.
