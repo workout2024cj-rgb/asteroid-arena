@@ -123,9 +123,10 @@ function onSnapshot(m) {
   const ships = new Map(); for (const a of m.sh) ships.set(a[0], a);
   // the server leaves out whatever has not changed since its last snapshot
   const last = !m.full && snaps.length ? snaps[snaps.length - 1] : null;
-  let pj = last ? last.pj : new Map();
-  if (m.pj) { pj = new Map(); for (const b of m.pj) pj.set(b[0], b); }
-  snaps.push({ t: now, ships, pj, fr: m.fr !== undefined ? m.fr : last ? last.fr : 0 });
+  const shots = m.pj || (last ? last.shots : []), mines = m.mn || (last ? last.mines : []);
+  let pj = last && !m.pj && !m.mn ? last.pj : new Map();
+  if (!pj.size) { for (const b of shots) pj.set(b[0], b); for (const b of mines) pj.set(b[0], b); }
+  snaps.push({ t: now, ships, pj, shots, mines, fr: m.fr !== undefined ? m.fr : last ? last.fr : 0 });
   if (m.st !== undefined) srvClock = { st: m.st, at: now };
   if (snaps.length > 40) snaps.shift();
   for (const d of m.ad) {

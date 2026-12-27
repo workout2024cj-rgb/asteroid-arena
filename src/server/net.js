@@ -165,6 +165,8 @@ function sendSnapshots(l) {
     if (!p.bot && !p.ws) flags |= 64; // reconnecting
     if (p.bub > 0) flags |= 128;
     if (p.oc > 0) flags |= 256;
+    if (p.streak >= 5) flags |= 1024; // wanted
+    else if (p.streak >= 3) flags |= 512; // on fire
     if (l.world.nebulae.some(n => Math.hypot(n.x - p.x, n.y - p.y) < n.r)) flags |= 16;
     return [p.id, Math.round(p.x), Math.round(p.y), Math.round(p.vx), Math.round(p.vy), r2(p.angle), r2(p.aim), flags, Math.round(p.beamLen),
       p.mineTarget || 0, Math.round(100 * Math.max(0, p.hull) / p.maxHull), Math.round(100 * p.shield / p.maxShield),
@@ -202,9 +204,9 @@ function sendSnapshots(l) {
     const sh = coarse.map((s, j) => j === i ? JSON.stringify(own) : s).concat(extra).join(',');
     let cx = p.x, cy = p.y;
     if (!p.alive) { const k = l.players.get(p.killerId); if (k && k.alive) { cx = k.x; cy = k.y; } }
-    const pj = [];
+    const pj = [], mn = []; // mines sit still for a long time, so they travel apart from the flying shots
     for (const b of l.proj) {
-      if (Math.abs(b.x - cx) < VIEW_R && Math.abs(b.y - cy) < VIEW_R) pj.push([b.id, PROJ_KINDS.indexOf(b.kind), Math.round(b.x), Math.round(b.y), b.owner]);
+      if (Math.abs(b.x - cx) < VIEW_R && Math.abs(b.y - cy) < VIEW_R) (b.kind === 'n' ? mn : pj).push([b.id, PROJ_KINDS.indexOf(b.kind), Math.round(b.x), Math.round(b.y), b.owner]);
     }
     const lt = [];
     for (const c of l.loot) {
@@ -223,7 +225,7 @@ function sendSnapshots(l) {
       al: p.alive ? 1 : 0, rs: p.alive ? 0 : Math.max(0, Math.ceil(p.respawnAt - l.t)), k: p.killerId, dk: p.dock ? 1 : 0,
       own: [...p.owned].map(x => WEAPON_IDS.indexOf(x)), cm: r2(p.catchup), stk: p.streak, dc: p.decoys,
       w: WEAPON_IDS.indexOf(p.weapon), sl: p.slots.map(x => x ? WEAPON_IDS.indexOf(x) : -1), act: p.active, lk: p.lockId, u: UPGRADES.map(k => p.upg[k]), mr: Math.round(p.mineRange), tm: p.team,
-      rv: p.revengeOn || 0, ud: p.underdog || 0,
+      rv: p.revengeOn || 0, ud: p.underdog || 0, ct: p.ct || 0, // ct = contract [key, have, need, reward]
     };
     let out = `"t":"s","a":${p.lastSeq},"sh":[${sh}],${common}`;
     let diff = '';
@@ -233,7 +235,7 @@ function sendSnapshots(l) {
     }
     if (diff) out += `,"me":{${diff}}`;
     if (full) out += ',"full":1';
-    for (const [k, v] of [['bs', bases], ['lt', JSON.stringify(lt)], ['pk', JSON.stringify(pk)], ['fr', fr], ['pj', JSON.stringify(pj)]]) {
+    for (const [k, v] of [['bs', bases], ['lt', JSON.stringify(lt)], ['pk', JSON.stringify(pk)], ['fr', fr], ['pj', JSON.stringify(pj)], ['mn', JSON.stringify(mn)]]) {
       if (sent[k] !== v) { sent[k] = v; out += `,"${k}":${v}`; }
     }
     send(p.ws, `{${out}}`);
