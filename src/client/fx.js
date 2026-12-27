@@ -558,14 +558,14 @@ function drawMine(id, x, y, owner, color) {
   const sx = SX(x), sy = SY(y), armed = time - born(id) >= MINE_ARM, mine = friendly(owner), z = 9 * scale + 3;
   const blink = armed && (time * 2.4 + id * 0.37) % 1 < 0.3;
   if (armed && !mine) {
-    ctx.fillStyle = 'rgba(255,59,92,0.07)'; circle(sx, sy, MINE_TRIGGER * scale); ctx.fill();
-    ctx.strokeStyle = blink ? 'rgba(255,59,92,0.95)' : 'rgba(255,59,92,0.45)'; ctx.lineWidth = PIX; ctx.setLineDash([6, 8]); ctx.lineDashOffset = time * 14;
+    ctx.fillStyle = 'rgba(255,59,92,0.11)'; circle(sx, sy, MINE_TRIGGER * scale); ctx.fill();
+    ctx.strokeStyle = blink ? 'rgba(255,110,110,1)' : 'rgba(255,80,100,0.75)'; ctx.lineWidth = PIX; ctx.setLineDash([6, 8]); ctx.lineDashOffset = time * 14;
     circle(sx, sy, MINE_TRIGGER * scale); ctx.stroke(); ctx.setLineDash([]);
   }
   ctx.fillStyle = color; // four prongs in the owner's color
   ctx.fillRect(sx - PIX / 2, sy - z - PIX * 2, PIX, PIX * 2); ctx.fillRect(sx - PIX / 2, sy + z, PIX, PIX * 2);
   ctx.fillRect(sx - z - PIX * 2, sy - PIX / 2, PIX * 2, PIX); ctx.fillRect(sx + z, sy - PIX / 2, PIX * 2, PIX);
-  ctx.fillStyle = '#252250'; ctx.strokeStyle = color; ctx.lineWidth = PIX; circle(sx, sy, z); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#191320'; ctx.strokeStyle = color; ctx.lineWidth = PIX; circle(sx, sy, z); ctx.fill(); ctx.stroke();
   if (blink) glow(sx, sy, z * 2.6, mine ? color : '#ff3b5c', 0.9);
   ctx.fillStyle = !armed ? '#ffd166' : blink ? '#ffffff' : '#7a2038';
   ctx.fillRect(sx - PIX, sy - PIX, PIX * 2, PIX * 2);
