@@ -1309,29 +1309,40 @@ function saveSess(tok) {
 function clearSess() { try { localStorage.removeItem('aa_sess'); } catch (_) {} }
 function showReconn(on) {
   $('reconn').classList.toggle('hidden', !on);
-  if (on) $('reconnT').textContent = `Your ship is waiting with shields up · ${Math.max(0, Math.ceil((REJOIN_MS - (Date.now() - droppedAt)) / 1000))}s`;
+  if (on) $('reconnT').textContent = say(STRINGS.misc.reconnSub, { s: Math.max(0, Math.ceil((REJOIN_MS - (Date.now() - droppedAt)) / 1000)) });
 }
 function giveUp(msg) { droppedAt = 0; showReconn(false); clearSess(); showMenu(msg); }
+// The free server sleeps when unused and can restart at any time, so connecting keeps retrying (1, 2, 3, then every 5 s)
+let tries = 0, notice = '';
+const waking = () => setMenuStatus(notice || (everConnected ? STRINGS.menu.reconnecting : STRINGS.menu.connecting));
 function connect() {
-  setMenuStatus(everConnected ? 'Reconnecting…' : 'Connecting… (a sleeping server can take about a minute to wake up)');
-  try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host); }
-  catch (e) { setTimeout(connect, 3000); return; }
+  if (!everConnected && !tries) setMenuStatus(''); else waking();
+  let sock, slow, stuck;
+  const retry = () => setTimeout(connect, droppedAt ? 500 : Math.min(5000, 1000 * Math.max(1, tries++)));
+  try { sock = ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host); }
+  catch (e) { retry(); return; }
+  slow = setTimeout(waking, 1500); // an awake server answers well within this: only then say it is waking up
+  stuck = setTimeout(() => { try { sock.close(); } catch (_) {} }, 20000);
   ws.onopen = () => {
-    connected = true; everConnected = true; lastMsgAt = Date.now(); setMenuStatus(''); updateButtons();
+    clearTimeout(slow); clearTimeout(stuck);
+    connected = true; everConnected = true; tries = 0; lastMsgAt = Date.now(); setMenuStatus(phase === 'menu' ? notice : ''); updateButtons();
     const sess = getSess();
-    if (sess) { setMenuStatus('Rejoining your match…'); sendMsg({ t: 'resume', code: sess.code, tok: sess.tok }); }
-    else if (phase !== 'menu') giveUp('Lost connection to the lobby.');
+    if (sess) { setMenuStatus(STRINGS.menu.rejoining); sendMsg({ t: 'resume', code: sess.code, tok: sess.tok }); }
+    else if (phase !== 'menu') giveUp(STRINGS.menu.lostLobby);
+    notice = '';
   };
   ws.onmessage = e => { lastMsgAt = Date.now(); let m; try { m = JSON.parse(e.data); } catch (_) { return; } onMsg(m); };
   ws.onclose = () => {
+    clearTimeout(slow); clearTimeout(stuck);
     const was = connected;
     connected = false; updateButtons();
     if (phase !== 'menu') {
       if (!droppedAt) droppedAt = Date.now();
-      if (Date.now() - droppedAt > REJOIN_MS) giveUp('Lost connection to the lobby.');
+      if (Date.now() - droppedAt > REJOIN_MS) giveUp(STRINGS.menu.lostLobby);
       else showReconn(true);
-    }
-    setTimeout(connect, was || droppedAt ? 500 : 3000);
+    } else if (was) waking();
+    if (was) tries = 0;
+    retry();
   };
   ws.onerror = () => {};
 }
@@ -1339,7 +1350,7 @@ function sendMsg(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o));
 setInterval(() => {
   if (connected) sendMsg({ t: 'p', c: performance.now() });
   if (connected && phase !== 'menu') saveSess();
-  if (droppedAt) { if (Date.now() - droppedAt > REJOIN_MS) giveUp('Lost connection to the lobby.'); else showReconn(true); }
+  if (droppedAt) { if (Date.now() - droppedAt > REJOIN_MS) giveUp(STRINGS.menu.lostLobby); else showReconn(true); }
 }, 1000);
 // Phones freeze the page in the background; a socket that went quiet is replaced right away on return
 document.addEventListener('visibilitychange', () => {
@@ -1354,7 +1365,7 @@ function onMsg(m) {
       break;
     case 'resumeFail':
       clearSess();
-      if (phase !== 'menu') giveUp('Could not rejoin: the match moved on without you.'); else setMenuStatus('');
+      if (phase !== 'menu') giveUp(STRINGS.menu.rejoinFail); else setMenuStatus('');
       break;
     case 'lobby':
       hostId = m.hostId; lobbyCode = m.code; mode = m.mode;
@@ -1364,7 +1375,12 @@ function onMsg(m) {
       else { if (phase !== 'lobby') showLobby(); renderLobby(); }
       break;
     case 'world': onWorld(m); break;
-    case 'error': setMenuStatus(m.msg); break;
+    case 'error': setMenuStatus(serverSay('errors', m.k || m.msg)); break;
+    case 'bye': // the server is restarting: every match on it is gone, so go back to the menu right away
+      notice = STRINGS.menu.restarted || 'The server restarted, so that match ended.';
+      droppedAt = 0; showReconn(false); clearSess();
+      if (phase !== 'menu') showMenu(notice); else setMenuStatus(notice);
+      break;
     case 's': onSnapshot(m); break;
     case 'P': rtt = rtt ? rtt * 0.7 + (performance.now() - m.c) * 0.3 : performance.now() - m.c; break;
   }
@@ -1398,21 +1414,28 @@ function rockList() {
 function onSnapshot(m) {
   const now = performance.now();
   const ships = new Map(); for (const a of m.sh) ships.set(a[0], a);
-  const pj = new Map(); for (const b of m.pj) pj.set(b[0], b);
-  snaps.push({ t: now, ships, pj, fr: m.fr });
+  // the server leaves out whatever has not changed since its last snapshot
+  const last = !m.full && snaps.length ? snaps[snaps.length - 1] : null;
+  let pj = last ? last.pj : new Map();
+  if (m.pj) { pj = new Map(); for (const b of m.pj) pj.set(b[0], b); }
+  snaps.push({ t: now, ships, pj, fr: m.fr !== undefined ? m.fr : last ? last.fr : 0 });
   if (m.st !== undefined) srvClock = { st: m.st, at: now };
   if (snaps.length > 40) snaps.shift();
-  for (const d of m.ad) { if (d.length === 1) world.ast.delete(d[0]); else setAst(d); }
-  bases = m.bs; loot = m.lt; pickups = m.pk || [];
+  for (const d of m.ad) {
+    if (d.length === 1) world.ast.delete(d[0]);
+    else if (d.length === 2) { const a = world.ast.get(d[0]); if (a) a.amount = d[1]; }
+    else setAst(d);
+  }
+  if (m.bs) bases = m.bs; if (m.lt) loot = m.lt; if (m.pk) pickups = m.pk;
   meteors = (m.mt || []).map(a => ({ x: a[0], y: a[1], t: a[2] / 10, at: now }));
   const wasAlive = info && info.al;
   const prevInfo = info;
-  info = m.me;
+  info = m.full ? m.me : { ...info, ...m.me };
   if (prevInfo && phase === 'playing') {
     if (info.al && !prevInfo.al) {
       SND.play('respawn');
-      if (info.ud) toast(`UNDERDOG: +${info.ud === 2 ? 35 : 20}% damage & extra hull until your next kill`);
-      if (info.rv && players.get(info.rv)) setTimeout(() => toast(`REVENGE: get ${players.get(info.rv).name} for +$250`), info.ud ? 2600 : 0);
+      if (info.ud) toast(say(STRINGS.toast.underdog, { n: info.ud === 2 ? 35 : 20 }));
+      if (info.rv && players.get(info.rv)) setTimeout(() => toast(say(STRINGS.toast.revengeHunt, { name: players.get(info.rv).name })), info.ud ? 2600 : 0);
     }
     if (info.lk && info.lk !== prevInfo.lk) SND.play('lock');
     if (info.bt > 0 && !(prevInfo.bt > 0)) SND.play('boost');
@@ -1465,7 +1488,7 @@ function onGlobal(g) {
     const type = EVENT_TYPES[e[1]], key = e[0] + ':' + e[6];
     if (seenEvents.has(key)) continue;
     seenEvents.add(key);
-    const txt = (EVENT_TEXT[type] || [])[e[6] ? 0 : 1];
+    const txt = (STRINGS.events[type] || [])[e[6] ? 0 : 1];
     if (txt) { toast(txt); SND.play('alarm'); }
   }
 }

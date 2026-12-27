@@ -371,8 +371,11 @@ function newCode() {
 const humans = l => [...l.players.values()].filter(p => !p.bot);
 
 const PICKUP_KINDS = ['decoy', 'bubble', 'overcharge'];
+// Bandwidth: a player's snapshot only carries what changed since the one before (TCP keeps them in order).
+// sendWorld() clears p.sent, so a new match, a late joiner or a rejoin gets everything once.
 function sendSnapshots(l) {
-  const ships = JSON.stringify([...l.players.values()].map(p => {
+  const list = [...l.players.values()];
+  const rows = list.map(p => {
     let flags = 0;
     if (p.alive) flags |= 1;
     if (p.prot > 0) flags |= 2;
@@ -382,13 +385,16 @@ function sendSnapshots(l) {
     if (p.bub > 0) flags |= 128;
     if (p.oc > 0) flags |= 256;
     if (l.world.nebulae.some(n => Math.hypot(n.x - p.x, n.y - p.y) < n.r)) flags |= 16;
-    return [p.id, r1(p.x), r1(p.y), r1(p.vx), r1(p.vy), r2(p.angle), r2(p.aim), flags, Math.round(p.beamLen),
+    return [p.id, Math.round(p.x), Math.round(p.y), Math.round(p.vx), Math.round(p.vy), r2(p.angle), r2(p.aim), flags, Math.round(p.beamLen),
       p.mineTarget || 0, Math.round(100 * Math.max(0, p.hull) / p.maxHull), Math.round(100 * p.shield / p.maxShield),
       Math.round(10 * p.cargo.units / p.cap), WEAPON_IDS.indexOf(p.weapon), Math.round(p.charge * 10), droneBits(p), 0];
-  }).concat(l.decoys.map(d => [d.id, r1(d.x), r1(d.y), r1(d.vx), r1(d.vy), r2(d.angle), r2(d.aim), 1, 0, 0, 100, 100, d.cargo, d.w, 0, d.dn, d.owner])));
+  });
+  const coarse = rows.map(a => JSON.stringify(a));
+  const extra = l.decoys.map(d => JSON.stringify([d.id, Math.round(d.x), Math.round(d.y), Math.round(d.vx), Math.round(d.vy), r2(d.angle), r2(d.aim), 1, 0, 0, 100, 100, d.cargo, d.w, 0, d.dn, d.owner]));
   const ad = [];
   for (const id of l.astChanged) { const a = l.world.asteroids.get(id); ad.push(a ? astArr(a) : [id]); }
-  l.astChanged.clear();
+  for (const id of l.astMined) { const a = l.world.asteroids.get(id); if (a && !l.astChanged.has(id)) ad.push([id, r1(a.amount)]); } // mining: only the amount moved
+  l.astChanged.clear(); l.astMined.clear();
   const bases = JSON.stringify([...l.bases.values()].map(b => [b.key, Math.round(b.x), Math.round(b.y), b.r, b.alarm, b.color, b.name]));
   const f = l.freighter;
   const fr = f ? JSON.stringify([Math.round(f.x), Math.round(f.y), r2(f.kind === 'derelict' ? f.ang : Math.atan2(f.vy, f.vx)), Math.round(100 * f.hull / f.max), f.kind === 'derelict' ? 1 : 0]) : '0';
@@ -403,10 +409,16 @@ function sendSnapshots(l) {
       Math.max(0, Math.ceil((e.state === 'warn' ? e.startsAt : e.endsAt) - l.t)), e.state === 'warn' ? 1 : 0]);
     g = `,"g":${JSON.stringify({ tl: Math.max(0, Math.ceil(MATCH_SECONDS - l.t)), lb, ev, ts: l.mode === 'team' ? ts.map(Math.round) : 0, fin: FINAL_SECONDS, fd: l.fdId ? [l.fdId, l.fdVal] : 0, bty: leaderBounty(l) })}`;
   }
-  const common = `"st":${r2(l.t)},"mt":${JSON.stringify(mt)},"sh":${ships},"ad":${JSON.stringify(ad)},"bs":${bases},"fr":${fr},"fx":${JSON.stringify(l.fx)}${g}`;
+  const common = `"st":${r2(l.t)},${mt.length ? `"mt":${JSON.stringify(mt)},` : ''}"ad":${JSON.stringify(ad)},"fx":${JSON.stringify(l.fx)}${g}`;
   l.fx = [];
-  for (const p of l.players.values()) {
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
     if (!p.ws) continue;
+    const full = !p.sent, sent = p.sent || (p.sent = { me: {} });
+    // my own ship keeps full precision: the phone replays its inputs on top of it
+    const own = rows[i].slice();
+    own[1] = r1(p.x); own[2] = r1(p.y); own[3] = r1(p.vx); own[4] = r1(p.vy);
+    const sh = coarse.map((s, j) => j === i ? JSON.stringify(own) : s).concat(extra).join(',');
     let cx = p.x, cy = p.y;
     if (!p.alive) { const k = l.players.get(p.killerId); if (k && k.alive) { cx = k.x; cy = k.y; } }
     const pj = [];
@@ -432,7 +444,18 @@ function sendSnapshots(l) {
       w: WEAPON_IDS.indexOf(p.weapon), sl: p.slots.map(x => x ? WEAPON_IDS.indexOf(x) : -1), act: p.active, lk: p.lockId, u: UPGRADES.map(k => p.upg[k]), mr: Math.round(p.mineRange), tm: p.team,
       rv: p.revengeOn || 0, ud: p.underdog || 0,
     };
-    send(p.ws, `{"t":"s","a":${p.lastSeq},"me":${JSON.stringify(me)},"pj":${JSON.stringify(pj)},"lt":${JSON.stringify(lt)},"pk":${JSON.stringify(pk)},${common}}`);
+    let out = `"t":"s","a":${p.lastSeq},"sh":[${sh}],${common}`;
+    let diff = '';
+    for (const k in me) {
+      const v = JSON.stringify(me[k]);
+      if (v !== undefined && sent.me[k] !== v) { sent.me[k] = v; diff += `${diff ? ',' : ''}"${k}":${v}`; }
+    }
+    if (diff) out += `,"me":{${diff}}`;
+    if (full) out += ',"full":1';
+    for (const [k, v] of [['bs', bases], ['lt', JSON.stringify(lt)], ['pk', JSON.stringify(pk)], ['fr', fr], ['pj', JSON.stringify(pj)]]) {
+      if (sent[k] !== v) { sent[k] = v; out += `,"${k}":${v}`; }
+    }
+    send(p.ws, `{${out}}`);
   }
 }
 
@@ -860,7 +883,7 @@ function joinMidMatch(l, p) {
 function startMatch(l) {
   l.state = 'playing';
   l.t = 0; l.tick = 0; l.nextId = 1;
-  l.proj = []; l.loot = []; l.events = []; l.fx = []; l.astChanged = new Set();
+  l.proj = []; l.loot = []; l.events = []; l.fx = []; l.astChanged = new Set(); l.astMined = new Set();
   l.nextEventAt = 60 * MATCH_SECONDS / 900; l.lastEvent = null; l.goldenStarted = false; l.finalGiant = false; l.freighter = null;
   l.decoys = []; l.pickups = []; l.fdId = 0; l.fdVal = 0; l.fdStarted = false; l.phase = 0; l.rocks = [];
   l.results = null;
@@ -875,6 +898,7 @@ function startMatch(l) {
 }
 function sendWorld(l, p) {
   if (!p.ws) return;
+  p.sent = null; // next snapshot is a full one
   const w = l.world;
   send(p.ws, {
     t: 'world', mode: l.mode, mapR: MAP_R, dur: MATCH_SECONDS,
@@ -1923,7 +1947,7 @@ function tickMatch(l) {
     a.amount -= gained / mult;
     p.cargo.units += gained; p.cargo.value += gained * a.value; p.cargo.ti = Math.max(p.cargo.ti, a.ti);
     p.mined += gained;
-    l.astChanged.add(a.id);
+    l.astMined.add(a.id);
     if (a.amount <= 0.01) depleteAsteroid(l, a);
   }
 
@@ -2075,5 +2099,11 @@ setInterval(() => {
     try { ws.ping(); } catch (e) { /* ignore */ }
   }
 }, 25000);
+
+// Render stops the old server on every deploy or restart: tell the phones, so they don't wait for a match that is gone
+process.once('SIGTERM', () => {
+  for (const ws of wss.clients) { send(ws, { t: 'bye' }); try { ws.close(1012); } catch (e) { /* ignore */ } }
+  setTimeout(() => process.exit(0), 300);
+});
 
 server.listen(PORT, () => console.log(`Asteroid Arena running on port ${PORT}`));
