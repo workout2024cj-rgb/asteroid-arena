@@ -16,6 +16,11 @@ const SERVER = ['server/config.js', 'server/util.js', 'server/assets.js', 'serve
 const optional = (list, f, at) => { if (fs.existsSync(path.join(SRC, 'src', f))) list.splice(at, 0, f); };
 optional(CLIENT, 'client/art.js', 1); // hangar and shop scenes
 optional(CLIENT, 'client/strings.js', 0);
+// TV mode (Party Mode)
+optional(CLIENT, 'client/qr.js', CLIENT.indexOf('client/render-world.js'));
+optional(CLIENT, 'client/cast-ui.js', CLIENT.indexOf('client/render-world.js'));
+optional(CLIENT, 'client/cast.js', CLIENT.indexOf('client/main.js'));
+optional(SERVER, 'server/stats.js', SERVER.indexOf('server/main.js'));
 
 const step = read('shared/step.js'); // the one copy of the ship physics, injected into both sides
 const clientJs = "(() => {\n'use strict';\n\nlet MAP_R = 2000;\n" + step + CLIENT.map(read).join('') + '})();\n';
