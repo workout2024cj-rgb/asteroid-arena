@@ -11,3 +11,5 @@
 [0:06] lead: Decision: agents share one folder, so qa's scripts/release.js builds only COMMITTED code in a clean folder and that is the only way into dist/.
 [0:06] lead: Decision: gameplay also gets bots.js, shop.js and step.js, because every weapon change needs them.
 [0:09] lead: Agent teams aren't available in this cloud session, so the same roles run as subagents that message each other. Spawning netcode, gameplay, ui, fx and qa now.
+[0:09] ui: starting on phone menu layout (join code cut off), then strings table
+[0:10] lead: GitHub access works now. Branch team-upgrade is pushed, and new commits go up every few minutes.
