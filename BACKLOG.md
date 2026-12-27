@@ -124,3 +124,11 @@ Order: H match length, I weapons, M streaks, J boss, K heist, L contracts, N rem
 - Never more than 2 centre-screen texts at the same time; queue the rest.
 - Stick hint labels ("DRAG HERE", "PUSH TO EDGE") disappear for good once the player has used the stick.
 - Items tab: use the free space for the two new items; weapon cards could show small stat bars (damage, range, speed).
+
+## Round 4 (lead, 0:37): features are closed, now make it excellent
+No new mechanics from here on unless Christian asks. Fix, simplify, tune, test.
+- **ui**: How to Play as 4 short pages with pictures/icons (Basics, Fighting, Shop and items, Events and modes), nothing cut off on a phone; the first-match tutorial teaches only fly, shoot, mine, bank, shop, one thing at a time and by doing it; Gun Game shows no cash, bounty or home texts; check every screen at 667x375, 844x390, 932x430 with iPhone safe areas (notch left and right), 1366x768 and 1920x1080; long player names; Teams mode screens.
+- **fx**: ON FIRE flames must trail behind the ship and never hide it; hit marks must not draw over the kill banner; own ship always readable in a big fight; measure loudness of every sound (decode the sprite, apply the pitch and volume used in play) so nothing is painfully loud, clips when stacked, or is inaudible; page weight; frame time on a quiet machine with qa.
+- **gameplay**: hit the targets from the feel review; Gun Game length (target 6-10 min with 4-8 ships) and weapon order; Teams balance; bots in Easy must be beatable by a beginner, Hard a challenge; tidy config.js so Christian can tune it.
+- **netcode**: bad-network feel (150-250 ms, 5% loss bursts, wifi to mobile switch), joining mid-match in every mode, host leaving in lobby/match/end screen, tab in background on phones, soak test.
+- **qa**: hunt bugs like a mean player, full regression per release, every combination of mode x length x twist, real browser with 2-3 clients in one lobby.
