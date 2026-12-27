@@ -153,6 +153,12 @@ function supplyState(l) {
   const e = l.events.find(ev => ev.type === 'supply' && ev.state !== 'done');
   return e ? [Math.round(e.x), Math.round(e.y), e.r, Math.round(e.prog), e.holder] : 0;
 }
+// Gun Game: [my step, how many steps, the weapon after this one]
+function gunState(l, p) {
+  if (l.mode !== 'gun' || typeof GUN_ORDER === 'undefined') return 0;
+  const step = p.gunStep || 0;
+  return [step, GUN_ORDER.length, WEAPON_IDS.indexOf(GUN_ORDER[step + 1])];
+}
 // Bandwidth: a player's snapshot only carries what changed since the one before (TCP keeps them in order).
 // sendWorld() clears p.sent, so a new match, a late joiner or a rejoin gets everything once.
 function sendSnapshots(l) {
@@ -230,6 +236,8 @@ function sendSnapshots(l) {
       own: [...p.owned].map(x => WEAPON_IDS.indexOf(x)), cm: r2(p.catchup), stk: p.streak, dc: p.decoys,
       w: WEAPON_IDS.indexOf(p.weapon), sl: p.slots.map(x => x ? WEAPON_IDS.indexOf(x) : -1), act: p.active, lk: p.lockId, u: UPGRADES.map(k => p.upg[k]), mr: Math.round(p.mineRange), tm: p.team,
       rv: p.revengeOn || 0, ud: p.underdog || 0, ct: p.ct || 0, // ct = contract [key, have, need, reward]
+      hs: p.heist ? Math.round(100 * p.heist.t / HEIST.hold) : 0, // robbery progress
+      ins: p.ins ? 1 : 0, wh: p.wh ? 1 : 0, wt: p.wt > 0 ? r2(p.wt) : 0, gs: gunState(l, p),
     };
     let out = `"t":"s","a":${p.lastSeq},"sh":[${sh}],${common}`;
     let diff = '';
@@ -259,7 +267,7 @@ function handle(ws, m) {
       if (!code) return send(ws, { t: 'error', k: 'serverBusy', msg: 'Server is busy, try again.' });
       const lobby = { code, players: new Map(), hostId: null, state: 'lobby', mode: 'ffa', emptySince: null, bases: new Map(), dur: MATCH_SECONDS, twistPick: 'none', re: new Set() };
       lobbies.set(code, lobby);
-      addHuman(ws, lobby, m.name);
+      addHuman(ws, lobby, m.name, m.sk);
       if (m.practice) { // practice: three easy bots, start right away
         for (let i = 0; i < 3; i++) addBot(lobby, 0);
         startMatch(lobby);
@@ -280,12 +288,13 @@ function handle(ws, m) {
         if (!bot) return send(ws, { t: 'error', k: 'lobbyFull', msg: 'That lobby is full (8 ships).' });
         removePlayer(lobby, bot);
       }
-      addHuman(ws, lobby, m.name);
+      addHuman(ws, lobby, m.name, m.sk);
       break;
     }
     case 'mode':
       if (!isHost || l.state !== 'lobby') return;
-      l.mode = m.m === 'team' ? 'team' : 'ffa';
+      l.mode = m.m === 'team' ? 'team' : m.m === 'gun' ? 'gun' : 'ffa';
+      if (!l.lenPicked) l.dur = l.mode === 'gun' ? Math.min(600, MATCH_SECONDS) : MATCH_SECONDS; // Gun Game is shorter
       if (l.mode === 'team') { let i = 0; for (const q of l.players.values()) q.teamIdx = i++ % 2; }
       recolor(l); broadcastLobby(l);
       break;
@@ -293,7 +302,7 @@ function handle(ws, m) {
       if (!isHost || l.state !== 'lobby') return;
       const min = Number(str(m.m));
       if (!MATCH_MINUTES.includes(min)) return;
-      l.dur = min * 60; broadcastLobby(l);
+      l.dur = min * 60; l.lenPicked = true; broadcastLobby(l);
       break;
     }
     case 'twist': {
@@ -357,7 +366,7 @@ function handle(ws, m) {
       const id = Number(str(m.id)) | 0;
       if (!id) { p.mineTarget = 0; return; }
       const a = l.world.asteroids.get(id);
-      if (a && !a.dead && dist(p, a) < p.mineRange + astRadius(a) + 60) p.mineTarget = id;
+      if (a && !a.dead && a.type !== 'volatile' && dist(p, a) < p.mineRange + astRadius(a) + 60) p.mineTarget = id;
       break;
     }
     case 'dc': // deploy a holo decoy
@@ -367,10 +376,15 @@ function handle(ws, m) {
       break;
     case 'buy':
       if (!l || l.state !== 'playing') return;
+      if (m.i) { if (typeof buyInsurance === 'function') buyInsurance(p); return; }
+      if (m.h) { if (typeof buyWarp === 'function') buyWarp(p); return; }
       if (m.b) { if (typeof buyBubble === 'function') buyBubble(p); return; }
       if (m.d) { if (p.dock && p.alive && p.decoys < DECOY.max && p.cash >= DECOY.price) { p.cash -= DECOY.price; p.decoys++; } return; }
       if (m.u) buyUpgrade(p, str(m.u));
       else if (m.w) buyWeapon(p, str(m.w));
+      break;
+    case 'wh': // use Warp Home
+      if (l && l.state === 'playing' && p.alive && typeof startWarp === 'function') startWarp(l, p);
       break;
     case 'sw':
       if (l && l.state === 'playing') swapWeapon(p);

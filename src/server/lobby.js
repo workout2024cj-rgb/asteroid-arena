@@ -16,7 +16,7 @@ function lobbyMsg(l) {
     t: 'lobby', code: l.code, hostId: l.hostId, state: l.state, mode: l.mode,
     len: (l.dur || MATCH_SECONDS) / 60, tw: l.twistPick || 'none', re: l.state === 'ended' && l.re ? [...l.re] : [],
     players: [...l.players.values()].map(p => ({
-      id: p.id, name: p.name, color: p.color, slot: p.slot, ti: p.teamIdx, bot: p.bot ? 1 : 0, diff: p.diff, away: !p.bot && !p.ws ? 1 : 0,
+      id: p.id, name: p.name, sk: p.sk, color: p.color, slot: p.slot, ti: p.teamIdx, bot: p.bot ? 1 : 0, diff: p.diff, away: !p.bot && !p.ws ? 1 : 0,
     })),
     results: l.state === 'ended' ? l.results : null,
   });
@@ -45,7 +45,7 @@ function makePlayer(l, name, ws, bot, diff) {
     name = base + i;
   }
   const p = {
-    id: nextPlayerId++, name, ws, bot: !!bot, tok: bot ? null : newToken(), awayAt: 0, diff: diff || 0, slot: freeSlot(l), teamIdx: 0,
+    id: nextPlayerId++, name, sk: [0, 0], ws, bot: !!bot, tok: bot ? null : newToken(), awayAt: 0, diff: diff || 0, slot: freeSlot(l), teamIdx: 0,
     queue: [], lastSeq: 0, lastInput: { mx: 0, my: 0, ax: 0, ay: 0, b: 0 }, lastInputAt: 0,
   };
   p.teamIdx = smallerTeam(l, p);
@@ -54,8 +54,14 @@ function makePlayer(l, name, ws, bot, diff) {
   resetForMatch(p);
   return p;
 }
-function addHuman(ws, l, rawName) {
+// ship look chosen on the phone: [paint 0-7, trail 0-5]; looks only, so anything odd is just the plain ship
+function cleanLook(v) {
+  const n = (x, max) => Number.isInteger(x) && x >= 0 && x <= max ? x : 0;
+  return Array.isArray(v) ? [n(v[0], 7), n(v[1], 5)] : [0, 0];
+}
+function addHuman(ws, l, rawName, look) {
   const p = makePlayer(l, cleanName(rawName), ws, false, 0);
+  p.sk = cleanLook(look);
   l.emptySince = null;
   if (l.hostId === null) l.hostId = p.id;
   ws.player = p; ws.lobby = l;

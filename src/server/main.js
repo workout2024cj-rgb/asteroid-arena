@@ -2,6 +2,7 @@
 function tickMatch(l) {
   l.t += DT; l.tick++;
   updateEvents(l);
+  updateRocks(l);
   const walls = l.world.walls;
   const rocks = [];
   for (const a of l.world.asteroids.values()) if (!a.dead && a.amount > 0) rocks.push({ x: a.x, y: a.y, r: astRadius(a) });
@@ -71,7 +72,7 @@ function tickMatch(l) {
   for (const p of l.players.values()) {
     if (!p.alive || !p.mineTarget) continue;
     const a = l.world.asteroids.get(p.mineTarget);
-    if (!a || a.dead || dist(p, a) > p.mineRange + astRadius(a) + 10) { p.mineTarget = 0; continue; }
+    if (!a || a.dead || a.type === 'volatile' || dist(p, a) > p.mineRange + astRadius(a) + 10) { p.mineTarget = 0; continue; }
     const free = p.cap - p.cargo.units;
     if (free <= 0.01) continue;
     const mult = z && Math.hypot(a.x - z.x, a.y - z.y) < z.r ? 2 : 1;
@@ -99,6 +100,7 @@ function tickMatch(l) {
   const golden = activeEvent(l, 'golden'), rush = activeEvent(l, 'rush');
   for (const p of l.players.values()) p.dock = false;
   for (const b of l.bases.values()) {
+    if (l.mode === 'gun') break; // Gun Game: bases are only where you appear (no banking, repairs or turrets)
     b.alarm = 0;
     let target = null, best = 0;
     for (const p of l.players.values()) {
@@ -177,12 +179,12 @@ function tickMatch(l) {
   // asteroid respawns
   for (const a of l.world.asteroids.values()) if (a.dead && !a.event && l.t >= a.respawnAt) respawnAsteroid(l, a);
 
-  if (l.t >= l.dur) endMatch(l);
+  if (l.t >= l.dur || l.gunWinner) endMatch(l);
   else sendSnapshots(l);
 }
 
 function endMatch(l) {
-  const list = [...l.players.values()].sort((a, b) => b.score - a.score);
+  const list = [...l.players.values()].sort((a, b) => (b.id === l.gunWinner) - (a.id === l.gunWinner) || b.score - a.score || b.kills - a.kills);
   const ts = [0, 0];
   for (const p of list) ts[p.teamIdx] += p.score;
   let winner;

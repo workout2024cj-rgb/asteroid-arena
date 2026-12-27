@@ -175,7 +175,7 @@ function onSnapshot(m) {
   const mine = ships.get(myId);
   if (!mine) return;
   const srv = { x: mine[1], y: mine[2], vx: mine[3], vy: mine[4], angle: mine[5], aim: mine[6],
-    boostT: info.bt, boostCd: info.bc || 0, en: info.en, bl: info.bl, bd: info.bd || 0, oc: info.oc || 0, rg: info.rg || 1, hv: info.hv || 0, dis: info.dis, acc: info.acc, spd: info.spd };
+    boostT: info.bt, boostCd: info.bc || 0, en: info.en, bl: info.bl, bd: info.bd || 0, oc: info.oc || 0, rg: info.rg || 1, hv: info.hv || 0, wt: info.wt || 0, dis: info.dis, acc: info.acc, spd: info.spd };
   pending = pending.filter(p => p.seq > m.a);
   if (!me) { me = { ...srv }; mePrev = { ...srv }; offset.x = 0; offset.y = 0; return; }
   const ox = me.x, oy = me.y;

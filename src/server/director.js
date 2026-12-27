@@ -166,6 +166,7 @@ function meteorImpact(l, x, y) {
   for (const p of l.players.values()) if (p.alive && Math.hypot(p.x - x, p.y - y) < METEOR.radius) damage(l, p, METEOR.dmg, null);
   for (const a of l.world.asteroids.values()) {
     if (a.dead || Math.hypot(a.x - x, a.y - y) > astRadius(a) + 45) continue;
+    if (a.type === 'volatile') { hitRock(l, a, 999, null); continue; }
     // the meteor smashes the asteroid open: its ore spills out as loose loot
     const units = Math.min(a.amount, 30);
     dropLoot(l, a.x, a.y, units, units * a.value, a.ti, null, 'npc', 3, { speed: [60, 160] });
@@ -191,12 +192,14 @@ function updateEvents(l) {
   // fixed appointments: two supply drops and one mothership per match, whatever its length
   for (const s of l.schedule) if (!s.done && l.t >= s.at) { s.done = true; addEvent(l, s.type); }
   if (l.twist === 'storm' && left > 20 && !l.events.some(e => e.type === 'meteor')) { const was = l.lastEvent; addEvent(l, 'meteor').storm = true; l.lastEvent = was; }
-  if (!l.goldenStarted && left <= l.fin) {
+  // Gun Game is about kills: no golden phase, no final delivery, and only the events that are a hazard
+  const gun = l.mode === 'gun';
+  if (!gun && !l.goldenStarted && left <= l.fin) {
     l.goldenStarted = true;
     addEvent(l, 'golden');
     // a huge rare shower lands in the core
     addEvent(l, 'shower', { x: 0, y: 0, r: 330, big: true });
-  } else if (!l.finalGiant && left <= l.fin / 2) {
+  } else if (!gun && !l.finalGiant && left <= l.fin / 2) {
     l.finalGiant = true;
     addEvent(l, 'giant', { x: 0, y: 0 });
   } else if (l.t >= l.nextEventAt && left > l.fin + l.dur / 30) {
@@ -204,12 +207,12 @@ function updateEvents(l) {
     l.phase = directorPhase(l);
     const ph = DIRECTOR[l.phase], sc = l.dur / 900, often = l.twist === 'rich' ? 0.7 : 1;
     const busy = l.events.some(e => LOCATION_EVENTS.has(e.type) && e.state !== 'done' && !e.storm && e.type !== 'supply');
-    const options = Object.entries(ph.pool).filter(([t]) => t !== l.lastEvent && !(busy && LOCATION_EVENTS.has(t)) && !(l.twist === 'storm' && t === 'meteor') && !(t === 'rush' && activeEvent(l, 'rush')));
+    const options = Object.entries(ph.pool).filter(([t]) => t !== l.lastEvent && !(busy && LOCATION_EVENTS.has(t)) && !(l.twist === 'storm' && t === 'meteor') && !(t === 'rush' && activeEvent(l, 'rush')) && !(gun && t !== 'meteor' && t !== 'blackhole'));
     if (options.length) { addEvent(l, pickWeighted(options)); l.nextEventAt = l.t + rand(ph.gap[0], ph.gap[1]) * sc * often; }
     else l.nextEventAt = l.t + 15 * sc;
   }
   // Final Delivery: in the last 30s the richest unbanked cargo is revealed
-  if (left <= FINAL_DELIVERY_S && l.tick % 10 === 0) {
+  if (!gun && left <= FINAL_DELIVERY_S && l.tick % 10 === 0) {
     if (!l.fdStarted) { l.fdStarted = true; l.fx.push(['m', 'fdStart']); }
     let best = null;
     for (const p of l.players.values()) if (p.alive && p.cargo.value >= 60 && (!best || p.cargo.value > best.cargo.value)) best = p;
