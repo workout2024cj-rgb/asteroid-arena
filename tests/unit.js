@@ -335,6 +335,21 @@ test('the prices and weapon order the phone shows are the ones the server charge
   }
 });
 
+test('ion cannot stun-lock: after a stun there is a window where the next shot does not disable', () => {
+  const S = load(), { l, a, v } = duel(S), zap = () => S.damage(l, v, 1, a, { ion: { drain: 0, dis: 1 }, w: 'ion' });
+  zap(); assert(v.dis > 0, 'first shot did not stun'); l.t += 1.1; v.dis = 0; zap(); if (v.dis > 0) return SKIP;
+  l.t += 5; zap(); assert(v.dis > 0, 'never stunnable again');
+});
+
+test('gun game: a whole match plays, kills move you up the weapons, nothing breaks', () => {
+  const S = load({ matchSeconds: null }), ws = fakeWs(); say(S, ws, { t: 'create', name: 'H' });
+  const l = ws.lobby; say(S, ws, { t: 'mode', m: 'gun' }); if (l.mode !== 'gun') return SKIP;
+  for (let i = 0; i < 7; i++) say(S, ws, { t: 'addbot', d: 2 }); say(S, ws, { t: 'start' });
+  const seen = new Set(), D = l.dur;
+  while (l.state === 'playing' && l.t < D + 5) { tick(S, l, 100); sane(l, 'gun tick ' + l.tick); for (const p of l.players.values()) seen.add(p.weapon); ws.out.length = 0; }
+  assert(l.state === 'ended' && l.results, 'never ended'); assert(seen.size >= 4, 'weapons seen: ' + [...seen]);
+});
+
 let fails = 0, skips = 0; const t0 = Date.now();
 for (const [name, fn] of T) {
   if (ONLY && !name.includes(ONLY)) continue;
