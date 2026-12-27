@@ -39,6 +39,27 @@ Owner in brackets. A task is done only after qa posts PASS.
 ### G. Match twist (lobby option, host picks: off / random / one of the list)
 - Client `{t:'twist', k}`, lobby message gets `tw`, `world` message gets `tw`. Keys: 'none','random','turbo' (boost refills 2x), 'glass' (all damage x1.6), 'rich' (ore value x1.5, more events), 'heavy' (gravity pulls toward the core), 'storm' (meteor storms all match).
 
+### H. Match length (Christian asked for this)
+- Host picks 5, 10, 15 or 20 minutes in the lobby. Client `{t:'len', m:5|10|15|20}`; lobby message gets `len`; the client remembers the last choice. Everyone in the lobby sees it.
+- Server keeps `l.dur` (seconds) per lobby. EVERYTHING that uses MATCH_SECONDS during a match reads `l.dur` instead; the env var stays as the test override/default. `world.dur` already tells the client.
+- Director times and event gaps scale with `l.dur / 900`. Final phase = `min(180, 20% of the match)` and is sent as `g.fin`; texts must not say "3 minutes" when it is 60 s.
+- Short matches must still reach the fun part: 5 min starts with $800 and 1.8x cash income, 10 min $300 and 1.3x (cash only, not points). Tune with sims.
+### I. Three new weapons (Christian asked), added to the END of WEAPON_IDS and the client list, same order
+- 9 `mines` **Mine Layer** ($1,500): fire drops a mine behind you, max 4 out. Arms after 1 s, blinks and beeps, triggers when an enemy is close, short fuse so a fast pilot can escape. Can be shot. Great for guarding a base or being chased. Projectile kind 'n'.
+- 10 `ricochet` **Ricochet Disc** ($1,900): a spinning disc that bounces off asteroids and walls up to 4 times and hits harder after each bounce. Trick shots around cover. Projectile kind 'r'.
+- 11 `harpoon` **Harpoon** ($2,300): hooks a ship, reels it toward you and siphons its cargo into your hold while attached (max 2.5 s). Boosting for a moment, or a rock in between, snaps the line. Low damage, big piracy. Bubble blocks it. Projectile kind 'k'; attached line in the ship fx `['hk', ownerId, targetId]` each time it attaches and `['hx', ownerId, why]` when it ends (why 0 = time, 1 = snapped).
+- Append new kinds to the END of PROJ_KINDS on both sides.
+### J. Boss: Alien Mothership (event type 'boss', after 'supply' in EVENT_TYPES)
+- Once per match at about 55% of the time, drifts through the middle, telegraphed attacks (aimed volleys and a slow ring of shots with gaps). Everyone gets cash and points for their share of the damage; the finishing blow gets a bubble + overcharge. Reuses the freighter slot (`fr` kind 2). It must be worth teaming up for and tempting to backstab.
+### K. Base heist
+- Stay inside an enemy base for 4 s (the turret starts at 3 s) with the owner not home: steal 4% of their points and $150. Loud alarm for the owner. Same base can't be robbed again for 60 s, and nobody can rob the last-place player. fx `['ht', thiefId, ownerId, points]`.
+### L. Contracts (small personal missions)
+- One at a time, new one 8 s after finishing: "Mine 60 ore", "Destroy a ship with your second weapon", "Bank 500 in one trip", "Rob a base", "Hit 5 shots in a row"... Pays $150-400. `me.ct` = [key, have, need, reward] only when it changes; fx `['cd', playerId, key, reward]`.
+### M. Streaks
+- 3 kills without dying = ON FIRE (flame trail for all to see), 5 = WANTED (marked on everyone's map, bounty +$400). Never a power boost for the player who is already winning. Ship flag **512** = on fire, **1024** = wanted.
+### N. Rematch
+- End screen: everyone can tap "Rematch"; `{t:'re'}`, lobby/end message gets `re: [ids]`. When all humans tapped, or the host presses Play again, the next match starts in the same lobby.
+
 ## Tasks
 ### netcode
 1. gzip/brotli page + ETag + cache headers (compress once at startup, not per request); music cached, range requests keep working
@@ -73,3 +94,11 @@ Owner in brackets. A task is done only after qa posts PASS.
 2. Unit-style tests in tests/ for step(), sniper release aim, bubble, reconnect; duel table (time to kill per weapon pair)
 3. Balance table per release in TEAM_CHAT.md
 4. Prediction check: client-side replay matches the server (no rubber-banding) with fake 120 ms lag
+
+## Round 2: Christian's request at 0:16 (after your current task, before the older low-priority items)
+Order: H match length, I weapons, M streaks, J boss, K heist, L contracts, N rematch.
+- **netcode**: H server side (l.dur everywhere, lobby), J event/movement, N, plus fields for I-M. New projectiles must not raise bandwidth much.
+- **gameplay**: I weapons one at a time (mines, ricochet, harpoon), each with bots, a test and a sim; H economy; J attacks and rewards; K; L; M. Balance all 12 weapons together.
+- **ui**: H + twist pickers in the lobby; 12 weapons in the shop on a phone; icons and texts; L contract line, K alarm, M wanted marker, N button; How to Play stays short.
+- **fx**: visuals and sounds for I (mine blink, disc spin and sparks, harpoon line), J mothership, K alarm, M flames. Reuse sounds.
+- **qa**: matches of 5, 10, 15 and 20 minutes all start, ramp up, reach the final phase and end; new weapons in the sim, duel and smoke tests; veto anything unfair.
