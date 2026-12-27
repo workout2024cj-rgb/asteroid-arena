@@ -376,6 +376,32 @@
   #toast.show { opacity: 1; }
   #ui:has(#death:not(.hidden)) #toast { top: 74px; }
   #ui:has(#tut:not(.hidden)) #toast { display: none; }
+
+  /* lobby: code and players at the sides, match settings in the middle */
+  .pick { display: flex; align-items: stretch; gap: 6px; margin-top: 4px; }
+  .pick button { width: 40px; flex: none; margin: 0; padding: 6px 0 9px; }
+  .pick div { flex: 1; min-width: 0; text-align: center; background: var(--bg); border: 3px solid var(--line); padding: 2px 4px; }
+  .pick b { display: block; font: 700 12px var(--pixfont); color: var(--accent); text-transform: uppercase; }
+  .pick span { display: block; font-size: 14px; line-height: 1; color: var(--dim); }
+  #botBox { margin-top: 8px; }
+  #lenSeg button { white-space: nowrap; }
+  @media (min-width: 760px) {
+    #lobby .card { width: min(820px, calc(100% - 96px)); }
+    #lobby .lobbyGrid { grid-template-columns: 1fr 1.25fr 1fr; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #lobby .card { width: min(820px, calc(100% - 12px)); margin-top: auto; }
+    #lobby .lobbyGrid { grid-template-columns: 1fr 1.25fr 1fr; gap: 12px; }
+    #lobby .screen, #lobby { padding-top: 6px; }
+    #lobby .lbC { padding-top: 40px; } /* stays clear of the sound button */
+    #lobby #playerList { max-height: calc(100vh - 80px); }
+    #lobby #playerList li { padding: 2px; gap: 6px; }
+    #lobby #playerList .tag { font-size: 8px; }
+    #lobby .pick button { margin: 0; padding: 6px 0 9px; }
+    #lobby .seg button { font-size: 12px; min-height: 36px; }
+    #lobby #botBox { margin-top: 6px; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) { #lobby #modeFfa, #lobby #modeTeam { font-size: 10px; white-space: nowrap; letter-spacing: 0; } }
 </style>
 </head>
 <body>
@@ -488,22 +514,28 @@
 <div id="lobby" class="screen hidden">
   <div class="card">
     <div class="lobbyGrid">
-      <div>
+      <div class="lbA">
         <div class="label" data-s="lobby.code"></div>
         <div class="code" id="lobbyCode">------</div>
         <div class="label" id="lobbyCount"></div>
         <div class="seg"><button id="modeFfa" class="on" data-s="lobby.ffa"></button><button id="modeTeam" data-s="lobby.teams"></button></div>
         <button id="teamBtn" class="ghost hidden" data-s="lobby.switchTeam"></button>
+        <div class="split"><button id="shareBtn" class="ghost" data-s="lobby.invite"></button><button id="leaveBtn" class="ghost" data-s="lobby.leave"></button></div>
+        <div class="status" id="lobbyStatus"></div>
+      </div>
+      <div class="lbB">
+        <div class="label" data-s="lobby.length"></div>
+        <div class="seg" id="lenSeg"><button data-m="5"></button><button data-m="10"></button><button data-m="15"></button><button data-m="20"></button></div>
+        <div class="label" data-s="lobby.twist" style="margin-top:8px"></div>
+        <div class="pick"><button class="ghost" id="twPrev">&lt;</button><div><b id="twName"></b><span id="twDesc"></span></div><button class="ghost" id="twNext">&gt;</button></div>
         <div id="botBox">
           <div class="seg" id="diffSeg"><button data-d="0" data-s="lobby.easy"></button><button data-d="1" class="on" data-s="lobby.normal"></button><button data-d="2" data-s="lobby.hard"></button></div>
           <button id="addBotBtn" class="ghost" data-s="lobby.addBot"></button>
         </div>
         <button id="startBtn" class="hidden" data-s="lobby.start"></button>
         <div class="status" id="waitMsg" data-s="lobby.waiting"></div>
-        <div class="split"><button id="shareBtn" class="ghost" data-s="lobby.invite"></button><button id="leaveBtn" class="ghost" data-s="lobby.leave"></button></div>
-        <div class="status" id="lobbyStatus"></div>
       </div>
-      <div><ul id="playerList"></ul></div>
+      <div class="lbC"><ul id="playerList"></ul></div>
     </div>
   </div>
 </div>
@@ -517,8 +549,9 @@
       <div id="endRows" style="margin-top:4px"></div>
       <div>
         <div id="endAwards"></div>
-        <button id="againBtn" class="hidden" data-s="end.again"></button>
-        <div class="status" id="endWait" data-s="end.waitHost"></div>
+        <button id="againBtn"></button>
+        <button id="toLobbyBtn" class="ghost hidden" data-s="end.toLobby"></button>
+        <div class="status" id="endWait"></div>
         <button id="endLeaveBtn" class="ghost" data-s="end.leave"></button>
       </div>
     </div>
@@ -651,6 +684,7 @@ const STRINGS = {
     rejoining: 'Rejoining your match…',
     lostLobby: 'Lost connection to the lobby.',
     rejoinFail: 'Could not rejoin: the match moved on without you.',
+    restarted: 'The server restarted, so that match ended.',
     iosTip: 'On iPhone, play full screen: tap <b>Share</b> {share} in Safari, choose <b>Add to Home Screen</b>, then open {game} from your home screen.',
     installTitle: 'FULL SCREEN ON IPHONE',
     install1: 'Tap the <b>Share</b> button in Safari (square with an arrow).',
@@ -688,6 +722,8 @@ const STRINGS = {
     copied: 'Invite link copied',
     shareText: 'Join my {game} lobby: {code}',
     twist: 'MATCH TWIST',
+    length: 'MATCH LENGTH',
+    min: '{n} min',
   },
 
   // ---- Match twists (the host picks one in the lobby). Name, then what it does ----
@@ -709,7 +745,7 @@ const STRINGS = {
     shop: 'SHOP',
     emote: 'EMOTE',
     pts: '{n} PTS',
-    goldenTag: 'FINAL 3 MIN: 2X POINTS',
+    goldenTag: 'FINAL {time}: 2X POINTS',
     rushTag: 'RUSH +50%',
     catchUpTag: 'CATCH-UP +{n}%',
     bountyOnYou: '${n} BOUNTY ON YOU',
@@ -805,10 +841,11 @@ const STRINGS = {
     rush: ['', 'Resource Rush! Deliveries pay +50%'],
     freighter: ['Cargo freighter arriving in 10s', 'Freighter in range: blow it up!'],
     blackhole: ['Black hole forming in 10s', 'Black hole! Rich plasma on its edge'],
-    golden: ['', 'FINAL 3 MINUTES: deliveries score double!'],
+    golden: ['', 'FINAL {time}: deliveries score double!'],
     derelict: ['A derelict ship is drifting in: 10s', 'Derelict ship! Shoot it open for crates'],
     meteor: ['Meteor storm incoming in 10s', 'Meteor storm! Dodge the red markers, grab the ore'],
     supply: ['Supply drop inbound: 10s', 'Supply pod landed! Hold the zone alone to crack it'],
+    boss: ['Something huge is coming: 10s', 'ALIEN MOTHERSHIP! Shoot it for cash'],
   },
 
   // ---- Shop ----
@@ -854,7 +891,8 @@ const STRINGS = {
   // ---- End of match ----
   end: {
     over: 'MATCH OVER', draw: 'It\'s a draw!', wins: '{name} wins!', bot: '(bot)',
-    again: 'Play again', waitHost: 'Waiting for the host…', leave: 'Leave',
+    again: 'Play again', rematch: 'Rematch', ready: 'Ready! Waiting for the others…', toLobby: 'Back to lobby',
+    wantRematch: '{n}/{total} want a rematch', waitHost: 'Waiting for the host…', leave: 'Leave',
     blue: 'Blue', red: 'Red',
   },
   awards: { // award name, then the number line under it
@@ -882,7 +920,7 @@ const STRINGS = {
   how: {
     title: 'HOW TO PLAY',
     goalH: 'GOAL',
-    goal: 'Bank the most points in 15 minutes. Points come from <b>delivering ore</b> to your base, and from <b>stealing</b> them in kills.',
+    goal: 'Bank the most points before the timer runs out. Points come from <b>delivering ore</b> to your base, and from <b>stealing</b> them in kills.',
     controlsH: 'CONTROLS',
     touch: '<b>Left thumb</b>: drag to fly. <b>Right thumb</b>: drag to aim, <b>push to the edge to fire</b>. <b>Hold BOOST</b> to dash, <b>&#8646;</b> swaps weapons. <b>Tap an asteroid</b> to mine it.',
     pc1: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly &middot; <b>mouse</b> aims &middot; <b>hold left click</b> to fire',
@@ -897,7 +935,7 @@ const STRINGS = {
     combat: 'A kill drops their cargo (yours for 5s) and <b>steals some of their points</b>: the leader (&#9819;) loses the most, last place the least. Killing the leader pays a <b>big bounty</b>.',
     items: '<b>Missiles</b> lose their lock if you <b>boost</b> or duck behind an asteroid. A <b>Holo Decoy</b> fools enemies and missiles. A <b>Bubble Shield</b> blocks one hit. The <b>Sniper</b> charges while you hold fire: watch for its aiming laser.',
     comebackH: 'COMEBACKS',
-    comeback: 'Players who are behind earn <b>up to +50%</b> per delivery. The <b>last 3 minutes score double</b>, and huge rare-ore drops land in the core. In the <b>last 30 seconds</b>, whoever carries the richest cargo is revealed to everyone: bank it for a big bonus, or hunt it down.',
+    comeback: 'Players who are behind earn <b>up to +50%</b> per delivery. The <b>final stretch scores double</b>, and huge rare-ore drops land in the core. In the <b>last 30 seconds</b>, whoever carries the richest cargo is revealed to everyone: bank it for a big bonus, or hunt it down.',
     back: 'Back',
   },
 
@@ -945,18 +983,7 @@ const ORE_COLORS = [
   { fill: '#2a1f46', edge: '#9d6dff', spec: '#d3b4ff' },   // void
 ];
 const ORE_NAMES = ['Iron', 'Copper', 'Ice', 'Gold', 'Plasma', 'Void Crystal'];
-const EVENT_TYPES = ['ore2x', 'shower', 'giant', 'rush', 'freighter', 'blackhole', 'golden', 'derelict', 'meteor'];
-const EVENT_TEXT = {
-  ore2x: ['Double Ore Zone opens in 10s', 'Double Ore Zone is open!'],
-  shower: ['Rare asteroid shower incoming', 'Rare asteroids have landed!'],
-  giant: ['A giant Void Crystal is coming', 'Giant Void Crystal spotted!'],
-  rush: ['', 'Resource Rush! Deliveries pay +50%'],
-  freighter: ['Cargo freighter arriving in 10s', 'Freighter in range: blow it up!'],
-  blackhole: ['Black hole forming in 10s', 'Black hole! Rich plasma on its edge'],
-  golden: ['', 'FINAL 3 MINUTES: deliveries score double!'],
-  derelict: ['A derelict ship is drifting in: 10s', 'Derelict ship! Shoot it open for crates'],
-  meteor: ['Meteor storm incoming in 10s', 'Meteor storm! Dodge the red markers, grab the ore'],
-};
+const EVENT_TYPES = ['ore2x', 'shower', 'giant', 'rush', 'freighter', 'blackhole', 'golden', 'derelict', 'meteor', 'supply', 'boss'];
 const UPGRADES = [
   ['cargo', 'Cargo Hold', '+20% capacity'], ['mining', 'Mining Laser', '+15% speed, +10% range'],
   ['engines', 'Engines', '+8% speed, +12% accel'], ['shields', 'Shields', '+15% shields'],
@@ -974,6 +1001,9 @@ const WEAPONS = [
   ['drones', 'Combat Drones', 'Orbit you and auto-shoot', 2000, 'DRONE'],
   ['gravity', 'Gravity Well', 'Sucks ships into grinding debris, then explodes', 2400, 'GRAV'],
   ['chain', 'Chain Lightning', 'Arcs between nearby enemies', 2200, 'ZAP'],
+  ['mines', 'Mine Layer', 'Drop blinking mines behind you', 1500, 'MINE'],
+  ['ricochet', 'Ricochet Disc', 'Bounces off rocks and hits harder', 1900, 'DISC'],
+  ['harpoon', 'Harpoon', 'Hook a ship and siphon its cargo', 2300, 'HOOK'],
 ];
 const W_MISSILES = 3, W_SNIPER = 5, W_DRONES = 6;
 const CORE_R = 420;
@@ -1142,7 +1172,7 @@ let shake = 0, hurt = 0, prevHp = -1, coreFlare = 99, lostPts = 0;
 let lastKillAt = 0, multi = 0, forceTut = false;
 // phones shake less, and nothing shakes past the cap. hitStop slows the effects for a moment (never input or physics).
 const addShake = a => { shake = Math.max(shake, Math.min(11, a) * (matchMedia('(pointer: coarse)').matches ? 0.65 : 1)); };
-let hitStop = 0, punch = 0, twist = 'none';
+let hitStop = 0, punch = 0;
 const pjSeen = new Set();
 const seenEvents = new Set();
 let botDiff = 1;
@@ -1391,6 +1421,7 @@ function onMsg(m) {
       break;
     case 'lobby':
       hostId = m.hostId; lobbyCode = m.code; mode = m.mode;
+      lobbyOpts = { len: m.len, tw: m.tw, re: m.re || [] };
       players = new Map(m.players.map(p => [p.id, p]));
       if (m.state === 'playing') { if (phase !== 'playing') enterGame(); }
       else if (m.state === 'ended') { results = m.results; showEnd(); }
@@ -1421,8 +1452,9 @@ function setAst(a) {
   const old = world.ast.get(a[0]);
   world.ast.set(a[0], { id: a[0], ti: a[1], x: a[2], y: a[3], r: a[4], amount: a[5], max: a[6], shape: old ? old.shape : makeShape(a[0]) });
 }
+let lobbyOpts = { len: 15, tw: 'none', re: [] }, matchTw = 'none'; // lobby choices; the twist of the running match
 function onWorld(m) {
-  MAP_R = m.mapR;
+  MAP_R = m.mapR; matchTw = m.tw || 'none';
   world = { ast: new Map(), walls: m.walls.map(w => ({ x1: w[0], y1: w[1], x2: w[2], y2: w[3], r: w[4] })), neb: m.neb, gates: m.gates };
   for (const a of m.ast) setAst(a);
 }
@@ -1510,7 +1542,8 @@ function onGlobal(g) {
     const type = EVENT_TYPES[e[1]], key = e[0] + ':' + e[6];
     if (seenEvents.has(key)) continue;
     seenEvents.add(key);
-    const txt = (STRINGS.events[type] || [])[e[6] ? 0 : 1];
+    const fin = g.fin || 180; // {time} = length of the final phase, e.g. 3:00 or 1:00
+    const txt = say((STRINGS.events[type] || [])[e[6] ? 0 : 1] || '', { time: `${Math.floor(fin / 60)}:${String(Math.round(fin % 60)).padStart(2, '0')}` });
     if (txt) { toast(txt); SND.play('alarm'); }
   }
 }
@@ -2418,7 +2451,35 @@ function renderLobby() {
   $('addBotBtn').disabled = list.length >= 8;
   $('startBtn').classList.toggle('hidden', !isHost);
   $('waitMsg').classList.toggle('hidden', isHost);
+  renderPickers(isHost);
 }
+// ---------- Match length and twist: the host picks, everyone sees ----------
+const TWISTS = ['none', 'random', 'turbo', 'glass', 'rich', 'heavy', 'storm'];
+let prefsSentFor = null;
+const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) {} return null; };
+function renderPickers(isHost) {
+  if (isHost && prefsSentFor !== lobbyCode) { // a new lobby of mine starts with what I picked last time
+    prefsSentFor = lobbyCode;
+    const m = Number(pref('aa_len')), k = pref('aa_twist');
+    if (m && m !== lobbyOpts.len) sendMsg({ t: 'len', m });
+    if (TWISTS.includes(k) && k !== lobbyOpts.tw) sendMsg({ t: 'twist', k });
+  }
+  for (const b of $('lenSeg').querySelectorAll('button')) {
+    b.textContent = say(STRINGS.lobby.min, { n: b.dataset.m });
+    b.classList.toggle('on', Number(b.dataset.m) === lobbyOpts.len);
+    b.disabled = !isHost;
+  }
+  const t = STRINGS.twists[lobbyOpts.tw] || STRINGS.twists.none;
+  $('twName').textContent = t[0]; $('twDesc').textContent = t[1];
+  $('twPrev').disabled = $('twNext').disabled = !isHost;
+}
+function stepTwist(d) {
+  const k = TWISTS[(TWISTS.indexOf(lobbyOpts.tw) + d + TWISTS.length) % TWISTS.length];
+  pref('aa_twist', k); sendMsg({ t: 'twist', k });
+}
+$('twPrev').onclick = () => stepTwist(-1);
+$('twNext').onclick = () => stepTwist(1);
+for (const b of $('lenSeg').querySelectorAll('button')) b.onclick = () => { pref('aa_len', b.dataset.m); sendMsg({ t: 'len', m: Number(b.dataset.m) }); };
 function showEnd() {
   phase = 'ended'; hideAll();
   $('end').classList.remove('hidden');
@@ -2450,9 +2511,15 @@ function showEnd() {
     row.append(left, el('span', 'tag', !def ? a[2] : a[2] == null ? '' : say(def[1], { n: a[2].toLocaleString() })));
     aw.append(row);
   }
-  const isHost = hostId === myId;
-  $('againBtn').classList.toggle('hidden', !isHost);
-  $('endWait').classList.toggle('hidden', isHost);
+  renderRematch();
+}
+function renderRematch() {
+  const isHost = hostId === myId, re = lobbyOpts.re || [];
+  const humans = [...players.values()].filter(p => !p.bot && !p.away).length, ready = re.includes(myId);
+  $('againBtn').textContent = isHost ? STRINGS.end.again : STRINGS.end.rematch;
+  $('againBtn').disabled = !isHost && ready;
+  $('toLobbyBtn').classList.toggle('hidden', !isHost);
+  $('endWait').textContent = re.length ? say(STRINGS.end.wantRematch, { n: re.length, total: humans }) : ready ? STRINGS.end.ready : '';
 }
 
 const IS_IPHONE = /iPhone|iPod/.test(navigator.userAgent);
@@ -2525,7 +2592,8 @@ $('startBtn').onclick = () => { goFullscreen(); sendMsg({ t: 'start' }); };
 $('leaveBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
 $('endLeaveBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
 $('quitBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
-$('againBtn').onclick = () => sendMsg({ t: 'again' });
+$('againBtn').onclick = () => sendMsg(hostId === myId ? { t: 're', now: 1 } : { t: 're' });
+$('toLobbyBtn').onclick = () => sendMsg({ t: 'again' });
 $('shareBtn').onclick = () => {
   const url = `${location.origin}/?code=${lobbyCode}`;
   if (navigator.share) navigator.share({ title: STRINGS.gameName, text: say(STRINGS.lobby.shareText, { code: lobbyCode }), url }).catch(() => {});
@@ -3292,7 +3360,7 @@ function drawHud(shipList) {
     for (const [t, c] of parts) { shadowText(t, x, 28, c); x += ctx.measureText(t).width + 18; }
     ctx.font = '400 8px "Press Start 2P", monospace'; ctx.fillStyle = '#8d88d6';
     const tags = [];
-    if (golden) tags.push(STRINGS.hud.goldenTag); else if (rush) tags.push(STRINGS.hud.rushTag);
+    if (golden) tags.push(say(STRINGS.hud.goldenTag, { time: fmtTime(global && global.fin || 180) })); else if (rush) tags.push(STRINGS.hud.rushTag);
     if (info.cm > 1.01) tags.push(say(STRINGS.hud.catchUpTag, { n: Math.round((info.cm - 1) * 100) }));
     if (info.al && leaderId() === myId) tags.push(say(STRINGS.hud.bountyOnYou, { n: global && global.bty || '' }));
     if (info.ud) tags.push(say(STRINGS.hud.underdogTag, { n: info.ud === 2 ? 35 : 20 }));

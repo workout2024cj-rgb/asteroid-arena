@@ -375,6 +375,13 @@ function newCode() {
 const humans = l => [...l.players.values()].filter(p => !p.bot);
 
 const PICKUP_KINDS = ['decoy', 'bubble', 'overcharge'];
+const MATCH_MINUTES = [5, 10, 15, 20];
+const TWISTS = ['turbo', 'glass', 'rich', 'heavy', 'storm'];
+// supply drop on the map: [x, y, radius, progress 0..100, who is cracking it]
+function supplyState(l) {
+  const e = l.events.find(ev => ev.type === 'supply' && ev.state !== 'done');
+  return e ? [Math.round(e.x), Math.round(e.y), e.r, Math.round(e.prog), e.holder] : 0;
+}
 // Bandwidth: a player's snapshot only carries what changed since the one before (TCP keeps them in order).
 // sendWorld() clears p.sent, so a new match, a late joiner or a rejoin gets everything once.
 function sendSnapshots(l) {
@@ -401,7 +408,7 @@ function sendSnapshots(l) {
   l.astChanged.clear(); l.astMined.clear();
   const bases = JSON.stringify([...l.bases.values()].map(b => [b.key, Math.round(b.x), Math.round(b.y), b.r, b.alarm, b.color, b.name]));
   const f = l.freighter;
-  const fr = f ? JSON.stringify([Math.round(f.x), Math.round(f.y), r2(f.kind === 'derelict' ? f.ang : Math.atan2(f.vy, f.vx)), Math.round(100 * f.hull / f.max), f.kind === 'derelict' ? 1 : 0]) : '0';
+  const fr = f ? JSON.stringify([Math.round(f.x), Math.round(f.y), r2(f.kind ? f.ang : Math.atan2(f.vy, f.vx)), Math.round(100 * f.hull / f.max), f.kind === 'boss' ? 2 : f.kind === 'derelict' ? 1 : 0]) : '0';
   const mt = [];
   for (const e of l.events) if (e.type === 'meteor' && e.meteors) for (const m of e.meteors) mt.push([Math.round(m.x), Math.round(m.y), Math.round(m.t * 10)]);
   let g = '';
@@ -411,7 +418,7 @@ function sendSnapshots(l) {
     const lb = [...l.players.values()].map(p => [p.id, Math.round(p.score), p.kills, p.deaths]);
     const ev = l.events.map(e => [e.id, EVENT_TYPES.indexOf(e.type), Math.round(e.x), Math.round(e.y), e.r,
       Math.max(0, Math.ceil((e.state === 'warn' ? e.startsAt : e.endsAt) - l.t)), e.state === 'warn' ? 1 : 0]);
-    g = `,"g":${JSON.stringify({ tl: Math.max(0, Math.ceil(MATCH_SECONDS - l.t)), lb, ev, ts: l.mode === 'team' ? ts.map(Math.round) : 0, fin: FINAL_SECONDS, fd: l.fdId ? [l.fdId, l.fdVal] : 0, bty: leaderBounty(l) })}`;
+    g = `,"g":${JSON.stringify({ tl: Math.max(0, Math.ceil(l.dur - l.t)), lb, ev, ts: l.mode === 'team' ? ts.map(Math.round) : 0, fin: l.fin, fd: l.fdId ? [l.fdId, l.fdVal] : 0, sp: supplyState(l), bty: leaderBounty(l) })}`;
   }
   const common = `"st":${r2(l.t)},${mt.length ? `"mt":${JSON.stringify(mt)},` : ''}"ad":${JSON.stringify(ad)},"fx":${JSON.stringify(l.fx)}${g}`;
   l.fx = [];
@@ -473,7 +480,7 @@ function handle(ws, m) {
       if (l) return;
       const code = newCode();
       if (!code) return send(ws, { t: 'error', msg: 'Server is busy, try again.' });
-      const lobby = { code, players: new Map(), hostId: null, state: 'lobby', mode: 'ffa', emptySince: null, bases: new Map() };
+      const lobby = { code, players: new Map(), hostId: null, state: 'lobby', mode: 'ffa', emptySince: null, bases: new Map(), dur: MATCH_SECONDS, twistPick: 'none', re: new Set() };
       lobbies.set(code, lobby);
       addHuman(ws, lobby, m.name);
       if (m.practice) { // practice: three easy bots, start right away
@@ -504,6 +511,32 @@ function handle(ws, m) {
       l.mode = m.m === 'team' ? 'team' : 'ffa';
       if (l.mode === 'team') { let i = 0; for (const q of l.players.values()) q.teamIdx = i++ % 2; }
       recolor(l); broadcastLobby(l);
+      break;
+    case 'len': { // match length, host only, in the lobby
+      if (!isHost || l.state !== 'lobby') return;
+      const min = Number(str(m.m));
+      if (!MATCH_MINUTES.includes(min)) return;
+      l.dur = min * 60; broadcastLobby(l);
+      break;
+    }
+    case 'twist': {
+      if (!isHost || l.state !== 'lobby') return;
+      const k = str(m.k);
+      if (k !== 'none' && k !== 'random' && !TWISTS.includes(k)) return;
+      l.twistPick = k; broadcastLobby(l);
+      break;
+    }
+    case 'em': { // quick chat bubble over your ship
+      if (!l || l.state !== 'playing' || !p.alive || l.t < (p.emAt || 0)) return;
+      const e = Number(str(m.e));
+      if (!Number.isInteger(e) || e < 0 || e > 5) return;
+      p.emAt = l.t + 2; l.fx.push(['em', p.id, e]);
+      break;
+    }
+    case 're': // end screen: vote for a rematch (the host can force it with now: 1)
+      if (!l || l.state !== 'ended') return;
+      l.re = l.re || new Set(); l.re.add(p.id);
+      if (isHost && m.now) startMatch(l); else if (!rematchIfReady(l)) broadcastLobby(l);
       break;
     case 'addbot':
       if (!isHost || l.state !== 'lobby' || l.players.size >= MAX_SHIPS) return;
@@ -605,6 +638,7 @@ function smallerTeam(l, exclude) {
 function lobbyMsg(l) {
   return JSON.stringify({
     t: 'lobby', code: l.code, hostId: l.hostId, state: l.state, mode: l.mode,
+    len: (l.dur || MATCH_SECONDS) / 60, tw: l.twistPick || 'none', re: l.state === 'ended' && l.re ? [...l.re] : [],
     players: [...l.players.values()].map(p => ({
       id: p.id, name: p.name, color: p.color, slot: p.slot, ti: p.teamIdx, bot: p.bot ? 1 : 0, diff: p.diff, away: !p.bot && !p.ws ? 1 : 0,
     })),
@@ -614,6 +648,13 @@ function lobbyMsg(l) {
 function broadcastLobby(l) {
   const msg = lobbyMsg(l);
   for (const p of l.players.values()) send(p.ws, msg);
+}
+// everyone who is still connected tapped Rematch: straight into the next match
+function rematchIfReady(l) {
+  const here = humans(l).filter(q => q.ws);
+  if (l.state !== 'ended' || !here.length || !l.re || !here.every(q => l.re.has(q.id))) return false;
+  startMatch(l);
+  return true;
 }
 function freeSlot(l) {
   const used = new Set([...l.players.values()].map(p => p.slot));
@@ -668,7 +709,7 @@ function removePlayer(l, p) {
     l.players.clear();
     l.state = 'lobby';
     l.emptySince = Date.now();
-  } else {
+  } else if (!rematchIfReady(l)) {
     broadcastLobby(l);
   }
 }
@@ -718,7 +759,7 @@ function resetForMatch(p) {
   p.x = 0; p.y = 0; p.vx = 0; p.vy = 0; p.angle = 0; p.aim = 0;
   p.boostT = 0; p.boostCd = 0; p.en = 1; p.bl = 0; p.bd = 0; p.oc = 0; p.rg = 1; p.hv = 0; p.bub = 0; p.charge = 0; p.dis = 0;
   p.alive = true; p.respawnAt = 0; p.prot = SPAWN_PROT_S; p.killerId = 0;
-  p.shieldDelay = 0; p.fireCd = 0; p.beamLen = 0; p.mineTarget = 0;
+  p.shieldDelay = 0; p.fireCd = 0; p.emAt = 0; p.beamLen = 0; p.mineTarget = 0;
   p.dock = false; p.warpCd = 0; p.grief = new Map(); p.griefProt = false;
   p.lastHitBy = 0; p.lastHitAt = -99; p.queue = [];
   p.ai = { think: Math.random() * 0.5, goal: 'mine', tgt: null, react: 0, aimX: 0, aimY: 0, strafe: 1, strafeT: 0,
@@ -800,7 +841,7 @@ function spawnAsteroid(l, type, opts = {}) {
   const max = opts.amount || Math.round(rand(o.min, o.max));
   const a = {
     id: l.nextId++, type, ti: ORE_TYPES.indexOf(type), x: 0, y: 0, amount: max, max,
-    r: opts.r || Math.round(16 + Math.sqrt(max) * 4.5), value: opts.value || o.value, mineMul: opts.mineMul || 1,
+    r: opts.r || Math.round(16 + Math.sqrt(max) * 4.5), value: (opts.value || o.value) * (l.twist === 'rich' ? TWIST.richValue : 1), mineMul: opts.mineMul || 1,
     event: opts.event || 0, dead: false, respawnAt: 0,
   };
   l.world.asteroids.set(a.id, a);
@@ -877,6 +918,7 @@ function spawnAtBase(l, p) {
 function joinMidMatch(l, p) {
   recolor(l);
   resetForMatch(p);
+  if (l.state === 'playing') p.cash = l.startCash || 0;
   if (l.mode !== 'team') {
     const s = ffaBaseSpot(l);
     makeBase(l, p.team, p.color, p.name, s.x, s.y, 95);
@@ -888,11 +930,21 @@ function startMatch(l) {
   l.state = 'playing';
   l.t = 0; l.tick = 0; l.nextId = 1;
   l.proj = []; l.loot = []; l.events = []; l.fx = []; l.astChanged = new Set(); l.astMined = new Set();
-  l.nextEventAt = 60 * MATCH_SECONDS / 900; l.lastEvent = null; l.goldenStarted = false; l.finalGiant = false; l.freighter = null;
+  l.lastEvent = null; l.goldenStarted = false; l.finalGiant = false; l.freighter = null;
   l.decoys = []; l.pickups = []; l.fdId = 0; l.fdVal = 0; l.fdStarted = false; l.phase = 0; l.rocks = [];
-  l.results = null;
+  l.results = null; l.re = new Set();
+  // length, final phase (last 3 minutes, or the last fifth of a short match), head start for short matches, twist
+  l.dur = l.dur || MATCH_SECONDS;
+  l.fin = Math.min(FINAL_SECONDS, l.dur * 0.2);
+  const eco = typeof matchEconomy === 'function' ? matchEconomy(l.dur) : { start: 0, mult: 1 };
+  l.startCash = eco.start; l.cashMul = eco.mult;
+  l.twist = l.twistPick === 'random' ? pick(TWISTS) : l.twistPick || 'none';
+  l.nextEventAt = 60 * l.dur / 900;
+  l.schedule = [['supply', 0.25], ['boss', 0.55], ['supply', 0.7]].filter(([t]) => EVENT_TYPES.includes(t))
+    .map(([type, at]) => ({ type, at: l.dur * at - 10, done: false }));
+  l.bubbleAt = 0;
   recolor(l);
-  for (const p of l.players.values()) resetForMatch(p);
+  for (const p of l.players.values()) { resetForMatch(p); p.cash = l.startCash; }
   makeBases(l);
   makeWorld(l);
   for (const t of ORE_TYPES) for (let i = 0; i < ORE[t].count; i++) spawnAsteroid(l, t);
@@ -905,7 +957,7 @@ function sendWorld(l, p) {
   p.sent = null; // next snapshot is a full one
   const w = l.world;
   send(p.ws, {
-    t: 'world', mode: l.mode, mapR: MAP_R, dur: MATCH_SECONDS,
+    t: 'world', mode: l.mode, mapR: MAP_R, dur: l.dur, fin: l.fin, tw: l.twist,
     ast: [...w.asteroids.values()].map(astArr),
     walls: w.walls.map(o => [Math.round(o.x1), Math.round(o.y1), Math.round(o.x2), Math.round(o.y2), o.r]),
     neb: w.nebulae.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.r)]),
@@ -1425,6 +1477,12 @@ function breakDerelict(l, att) {
 function damageFreighter(l, amt, att) {
   const f = l.freighter;
   if (!f) return;
+  if (f.kind === 'boss') { // remember who hurt it how much: the reward is shared by damage
+    if (att) f.dmg.set(att.id, (f.dmg.get(att.id) || 0) + Math.min(amt, f.hull));
+    f.hull -= amt;
+    if (f.hull <= 0) bossKilled(l, att);
+    return;
+  }
   f.hull -= amt;
   if (f.hull <= 0 && f.kind === 'derelict') { breakDerelict(l, att); return; }
   if (f.hull <= 0) {
@@ -1437,6 +1495,43 @@ function damageFreighter(l, amt, att) {
     if (e) e.state = 'done';
     l.freighter = null;
   }
+}
+
+// ---------- Alien Mothership ----------
+const BOSS_SHIP = { hull: 1200, perShip: 260, speed: 40, r: 80 };
+function bossKilled(l, att) {
+  const f = l.freighter;
+  l.fx.push(['x', Math.round(f.x), Math.round(f.y), 5, -1], ['x', Math.round(f.x + 50), Math.round(f.y - 30), 5, -1], ['x', Math.round(f.x - 45), Math.round(f.y + 35), 5, -1]);
+  if (typeof bossDown === 'function') bossDown(l, f, att); // rewards (combat.js)
+  l.fx.push(['m', `${att ? att.name : 'Someone'} destroyed the mothership!`]);
+  const e = l.events.find(ev => ev.id === f.ev);
+  if (e) e.state = 'done';
+  l.freighter = null;
+}
+
+// ---------- Supply drop ----------
+const SUPPLY_HOLD_S = 4;
+// Stay in the zone with no enemy in it to crack the pod open. Contested = paused, left alone = slowly closes again.
+function updateSupply(l, e) {
+  let holder = null, contested = false, stillThere = false;
+  for (const p of l.players.values()) {
+    if (!p.alive || (!p.bot && !p.ws) || Math.hypot(p.x - e.x, p.y - e.y) > e.r) continue;
+    if (p.id === e.holder) stillThere = true;
+    if (!holder) holder = p; else if (p.team !== holder.team) contested = true;
+  }
+  if (contested) return;
+  if (!holder) { e.prog = Math.max(0, e.prog - DT * 25); if (!e.prog) e.holder = 0; return; }
+  if (!stillThere) {
+    const was = l.players.get(e.holder);
+    if (!was || was.team !== holder.team) e.prog = 0; // someone else starts from scratch
+    e.holder = holder.id;
+  }
+  e.prog += DT / SUPPLY_HOLD_S * 100;
+  if (e.prog < 100) return;
+  const p = l.players.get(e.holder) || holder;
+  if (typeof giveSupply === 'function') giveSupply(l, p);
+  l.fx.push(['pk', p.id, 2], ['x', Math.round(e.x), Math.round(e.y), 3, -1], ['m', `${p.name} cracked the supply pod!`]);
+  endEvent(l, e);
 }
 
 // ---------- Events ----------
@@ -1467,6 +1562,12 @@ function addEvent(l, type, spot) {
     e.ex = Math.cos(b) * 1600; e.ey = Math.sin(b) * 1600;
     e.r = 60;
   }
+  if (type === 'supply') { Object.assign(e, eventSpot(l, 350, 1200)); e.r = 140; e.prog = 0; e.holder = 0; }
+  if (type === 'boss') { // flies in from one side, through the middle, out the other
+    const a = Math.random() * Math.PI * 2, b = a + Math.PI + rand(-0.3, 0.3);
+    e.x = Math.cos(a) * 1500; e.y = Math.sin(a) * 1500; e.ex = Math.cos(b) * 1500; e.ey = Math.sin(b) * 1500;
+    e.r = BOSS_SHIP.r;
+  }
   if (spot) { e.x = spot.x; e.y = spot.y; if (spot.r) e.r = spot.r; e.big = !!spot.big; }
   l.events.push(e);
   l.lastEvent = type;
@@ -1475,7 +1576,7 @@ function addEvent(l, type, spot) {
 }
 function activateEvent(l, e) {
   e.state = 'active';
-  const dur = { ore2x: 75, shower: 150, giant: 180, rush: 60, freighter: 140, blackhole: 70, golden: 9999, derelict: 90, meteor: 25 }[e.type];
+  const dur = { ore2x: 75, shower: 150, giant: 180, rush: 60, freighter: 140, blackhole: 70, golden: 9999, derelict: 90, meteor: 25, supply: 45, boss: 110 }[e.type];
   e.endsAt = l.t + dur;
   if (e.type === 'shower') {
     const types = e.big ? ['gold', 'gold', 'gold', 'gold', 'plasma', 'plasma', 'plasma', 'void', 'void', 'void']
@@ -1494,6 +1595,13 @@ function activateEvent(l, e) {
   if (e.type === 'derelict') {
     l.freighter = { kind: 'derelict', x: e.x, y: e.y, vx: 0, vy: 0, ang: rand(0, Math.PI * 2), hull: 260, max: 260, ev: e.id };
     e.breakAt = l.t + 25; // it falls apart by itself if nobody cracks it
+  }
+  if (e.type === 'boss') {
+    const old = l.freighter && l.events.find(ev => ev.id === l.freighter.ev);
+    if (old) endEvent(l, old);
+    const d = Math.hypot(e.ex - e.x, e.ey - e.y), hull = BOSS_SHIP.hull + BOSS_SHIP.perShip * l.players.size;
+    l.freighter = { kind: 'boss', x: e.x, y: e.y, vx: (e.ex - e.x) / d * BOSS_SHIP.speed, vy: (e.ey - e.y) / d * BOSS_SHIP.speed,
+      ang: Math.atan2(e.ey - e.y, e.ex - e.x), r: BOSS_SHIP.r, hull, max: hull, ev: e.id, dmg: new Map() };
   }
   if (e.type === 'freighter') {
     const d = Math.hypot(e.ex - e.x, e.ey - e.y);
@@ -1525,7 +1633,7 @@ function meteorImpact(l, x, y) {
   l.fx.push(['mi', Math.round(x), Math.round(y)]);
 }
 function directorPhase(l) {
-  const el = l.t * 900 / MATCH_SECONDS;
+  const el = l.t * 900 / l.dur;
   const i = DIRECTOR.findIndex(ph => el < ph.until);
   return i < 0 ? DIRECTOR.length - 1 : i;
 }
@@ -1537,22 +1645,25 @@ function pickWeighted(entries) {
   return entries[entries.length - 1][0];
 }
 function updateEvents(l) {
-  const left = MATCH_SECONDS - l.t;
-  if (!l.goldenStarted && left <= FINAL_SECONDS) {
+  const left = l.dur - l.t;
+  // fixed appointments: two supply drops and one mothership per match, whatever its length
+  for (const s of l.schedule) if (!s.done && l.t >= s.at) { s.done = true; addEvent(l, s.type); }
+  if (l.twist === 'storm' && left > 20 && !l.events.some(e => e.type === 'meteor')) { const was = l.lastEvent; addEvent(l, 'meteor').storm = true; l.lastEvent = was; }
+  if (!l.goldenStarted && left <= l.fin) {
     l.goldenStarted = true;
     addEvent(l, 'golden');
     // a huge rare shower lands in the core
     addEvent(l, 'shower', { x: 0, y: 0, r: 330, big: true });
-  } else if (!l.finalGiant && left <= 90) {
+  } else if (!l.finalGiant && left <= l.fin / 2) {
     l.finalGiant = true;
     addEvent(l, 'giant', { x: 0, y: 0 });
-  } else if (l.t >= l.nextEventAt && left > FINAL_SECONDS + 30) {
+  } else if (l.t >= l.nextEventAt && left > l.fin + l.dur / 30) {
     // Match Director: pick from this phase's weighted pool; never repeat, never two location events at once
     l.phase = directorPhase(l);
-    const ph = DIRECTOR[l.phase], sc = MATCH_SECONDS / 900;
-    const busy = l.events.some(e => LOCATION_EVENTS.has(e.type) && e.state !== 'done');
-    const options = Object.entries(ph.pool).filter(([t]) => t !== l.lastEvent && !(busy && LOCATION_EVENTS.has(t)));
-    if (options.length) { addEvent(l, pickWeighted(options)); l.nextEventAt = l.t + rand(ph.gap[0], ph.gap[1]) * sc; }
+    const ph = DIRECTOR[l.phase], sc = l.dur / 900, often = l.twist === 'rich' ? 0.7 : 1;
+    const busy = l.events.some(e => LOCATION_EVENTS.has(e.type) && e.state !== 'done' && !e.storm && e.type !== 'supply');
+    const options = Object.entries(ph.pool).filter(([t]) => t !== l.lastEvent && !(busy && LOCATION_EVENTS.has(t)) && !(l.twist === 'storm' && t === 'meteor') && !(t === 'rush' && activeEvent(l, 'rush')));
+    if (options.length) { addEvent(l, pickWeighted(options)); l.nextEventAt = l.t + rand(ph.gap[0], ph.gap[1]) * sc * often; }
     else l.nextEventAt = l.t + 15 * sc;
   }
   // Final Delivery: in the last 30s the richest unbanked cargo is revealed
@@ -1573,6 +1684,14 @@ function updateEvents(l) {
       if (Math.hypot(f.x - e.ex, f.y - e.ey) < 60) { l.fx.push(['m', 'The freighter escaped.']); endEvent(l, e); }
     }
     if ((e.type === 'shower' || e.type === 'giant') && !e.ast.some(id => l.world.asteroids.has(id))) endEvent(l, e);
+    if (e.type === 'supply') updateSupply(l, e);
+    if (e.type === 'boss' && l.freighter && l.freighter.ev === e.id) {
+      const f = l.freighter;
+      f.x += f.vx * DT; f.y += f.vy * DT; e.x = f.x; e.y = f.y;
+      if (typeof bossTick === 'function') bossTick(l, f, e); // its attacks (combat.js)
+      if (Math.hypot(f.x - e.ex, f.y - e.ey) < 60 || l.t >= e.endsAt) { l.fx.push(['m', 'The mothership got away.']); endEvent(l, e); }
+    }
+    if (e.state !== 'active') continue;
     if (e.type === 'derelict' && l.freighter && l.freighter.ev === e.id && l.t >= e.breakAt) breakDerelict(l, null);
     if (e.type === 'meteor') {
       e.nextM -= DT;
@@ -1929,14 +2048,21 @@ function tickMatch(l) {
   updateDecoys(l);
   for (const p of l.players.values()) if (p.alive) fireWeapons(l, p);
   updateProjectiles(l);
-  // decoy pickups
+  // two bubble shields lie around the map; a taken one comes back somewhere else
+  if (l.t >= l.bubbleAt && l.pickups.filter(k => k.kind === 'bubble').length < 2) {
+    l.pickups.push({ id: l.nextId++, ...eventSpot(l, 450, 1500), vx: 0, vy: 0, kind: 'bubble', expire: 1e9 });
+    l.bubbleAt = l.t + (l.tick > 2 ? 40 : 0);
+  }
+  // pickups: decoys and bubble shields
   for (const k of l.pickups) {
     const f = Math.pow(0.3, DT);
     k.vx *= f; k.vy *= f; k.x += k.vx * DT; k.y += k.vy * DT;
     for (const p of l.players.values()) {
-      if (k.taken || !p.alive || p.decoys >= DECOY.max || dist(p, k) > 45) continue;
-      p.decoys++; k.taken = true;
-      if (p.ws) l.fx.push(['pk', p.id, 0]);
+      const bubble = k.kind === 'bubble';
+      if (k.taken || !p.alive || (bubble ? p.bub : p.decoys >= DECOY.max) || dist(p, k) > 45) continue;
+      if (bubble) { p.bub = 1; l.bubbleAt = Math.max(l.bubbleAt, l.t + 30); } else p.decoys++;
+      k.taken = true;
+      if (p.ws) l.fx.push(['pk', p.id, bubble ? 1 : 0]);
     }
   }
   l.pickups = l.pickups.filter(k => !k.taken && l.t < k.expire);
@@ -1985,7 +2111,7 @@ function tickMatch(l) {
           if (p.cargo.units > 0.5) {
             const v = p.cargo.value;
             const fd = l.fdId === p.id ? 1.5 : 1; // banking the final delivery pays extra
-            const pts = v * (golden ? 2 : 1) * (rush ? 1.5 : 1) * p.catchup * fd, cash = v * (rush ? 1.5 : 1) * p.catchup;
+            const pts = v * (golden ? 2 : 1) * (rush ? 1.5 : 1) * p.catchup * fd, cash = v * (rush ? 1.5 : 1) * p.catchup * (l.cashMul || 1);
             if (fd > 1) { l.fx.push(['m', `${p.name} banked the final delivery! +${Math.round(pts)} pts`]); l.fdId = 0; }
             p.score += pts; p.cash += cash;
             l.fx.push(['d', Math.round(p.x), Math.round(p.y), Math.round(pts), p.id]);
@@ -2052,7 +2178,7 @@ function tickMatch(l) {
   // asteroid respawns
   for (const a of l.world.asteroids.values()) if (a.dead && !a.event && l.t >= a.respawnAt) respawnAsteroid(l, a);
 
-  if (l.t >= MATCH_SECONDS) endMatch(l);
+  if (l.t >= l.dur) endMatch(l);
   else sendSnapshots(l);
 }
 
