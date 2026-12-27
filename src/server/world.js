@@ -9,7 +9,7 @@ function resetForMatch(p) {
   p.maxShield = 0; p.maxHull = 0;
   applyStats(p, true);
   p.x = 0; p.y = 0; p.vx = 0; p.vy = 0; p.angle = 0; p.aim = 0;
-  p.boostT = 0; p.boostCd = 0; p.dis = 0;
+  p.boostT = 0; p.boostCd = 0; p.en = 1; p.bl = 0; p.bd = 0; p.oc = 0; p.rg = 1; p.hv = 0; p.bub = 0; p.charge = 0; p.dis = 0;
   p.alive = true; p.respawnAt = 0; p.prot = SPAWN_PROT_S; p.killerId = 0;
   p.shieldDelay = 0; p.fireCd = 0; p.beamLen = 0; p.mineTarget = 0;
   p.dock = false; p.warpCd = 0; p.grief = new Map(); p.griefProt = false;
@@ -165,6 +165,7 @@ function spawnAtBase(l, p) {
   p.x = (b ? b.x : 0) + Math.cos(a) * 40; p.y = (b ? b.y : 0) + Math.sin(a) * 40;
   p.vx = 0; p.vy = 0;
   p.angle = Math.atan2(-p.y, -p.x); p.aim = p.angle;
+  p.en = 1; p.bl = 0; p.bd = 0; p.oc = 0; p.bub = 0; // fresh boost bar; bubble and overcharge are lost on death
 }
 function joinMidMatch(l, p) {
   recolor(l);

@@ -98,8 +98,10 @@ let nextPlayerId = 1;
 function send(ws, obj) {
   if (ws && ws.readyState === 1) ws.send(typeof obj === 'string' ? obj : JSON.stringify(obj));
 }
+// client values can be anything: only strings and numbers may be turned into text
+const str = v => typeof v === 'string' || typeof v === 'number' ? String(v) : '';
 function cleanName(n) {
-  n = String(n || '').replace(/[^\p{L}\p{N} _\-.]/gu, '').trim().slice(0, 12);
+  n = str(n).replace(/[^\p{L}\p{N} _\-.]/gu, '').trim().slice(0, 12);
   return n || 'Pilot';
 }
 function clampIn(v) { v = Number(v); return Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0; }
@@ -112,6 +114,7 @@ function newCode() {
 }
 const humans = l => [...l.players.values()].filter(p => !p.bot);
 
+const PICKUP_KINDS = ['decoy', 'bubble', 'overcharge'];
 function sendSnapshots(l) {
   const ships = JSON.stringify([...l.players.values()].map(p => {
     let flags = 0;
@@ -120,6 +123,8 @@ function sendSnapshots(l) {
     if (p.boostT > 0) flags |= 4;
     if (p.dis > 0) flags |= 32;
     if (!p.bot && !p.ws) flags |= 64; // reconnecting
+    if (p.bub > 0) flags |= 128;
+    if (p.oc > 0) flags |= 256;
     if (l.world.nebulae.some(n => Math.hypot(n.x - p.x, n.y - p.y) < n.r)) flags |= 16;
     return [p.id, r1(p.x), r1(p.y), r1(p.vx), r1(p.vy), r2(p.angle), r2(p.aim), flags, Math.round(p.beamLen),
       p.mineTarget || 0, Math.round(100 * Math.max(0, p.hull) / p.maxHull), Math.round(100 * p.shield / p.maxShield),
@@ -160,11 +165,12 @@ function sendSnapshots(l) {
       }
     }
     const pk = [];
-    for (const k of l.pickups) if (Math.abs(k.x - cx) < VIEW_R && Math.abs(k.y - cy) < VIEW_R) pk.push([k.id, Math.round(k.x), Math.round(k.y)]);
+    for (const k of l.pickups) if (Math.abs(k.x - cx) < VIEW_R && Math.abs(k.y - cy) < VIEW_R) pk.push([k.id, Math.round(k.x), Math.round(k.y), Math.max(0, PICKUP_KINDS.indexOf(k.kind))]);
     const me = {
       c: Math.floor(p.cash), sc: Math.round(p.score), cu: r1(p.cargo.units), cv: Math.round(p.cargo.value), cap: p.cap,
       h: Math.ceil(Math.max(0, p.hull)), mh: Math.round(p.maxHull), s: Math.ceil(p.shield), ms: Math.round(p.maxShield),
-      acc: r1(p.acc), spd: r1(p.spd), bt: r2(p.boostT), bc: r2(p.boostCd), dis: r2(p.dis), pr: r1(p.prot),
+      acc: r1(p.acc), spd: r1(p.spd), bt: r2(p.boostT), en: p.en === undefined ? undefined : r3(p.en), bl: p.bl ? 1 : 0, bb: p.bub ? 1 : 0,
+      bc: p.en === undefined ? r2(p.boostCd) : undefined, bd: p.bd > 0 ? r2(p.bd) : 0, oc: p.oc > 0 ? r2(p.oc) : 0, rg: p.rg || 1, hv: p.hv || 0, dis: r2(p.dis), pr: r1(p.prot),
       al: p.alive ? 1 : 0, rs: p.alive ? 0 : Math.max(0, Math.ceil(p.respawnAt - l.t)), k: p.killerId, dk: p.dock ? 1 : 0,
       own: [...p.owned].map(x => WEAPON_IDS.indexOf(x)), cm: r2(p.catchup), stk: p.streak, dc: p.decoys,
       w: WEAPON_IDS.indexOf(p.weapon), sl: p.slots.map(x => x ? WEAPON_IDS.indexOf(x) : -1), act: p.active, lk: p.lockId, u: UPGRADES.map(k => p.upg[k]), mr: Math.round(p.mineRange), tm: p.team,
@@ -199,7 +205,7 @@ function handle(ws, m) {
       break;
     case 'join': {
       if (l) return;
-      const code = String(m.code || '').replace(/\D/g, '');
+      const code = str(m.code).replace(/\D/g, '');
       const lobby = lobbies.get(code);
       if (!lobby) return send(ws, { t: 'error', msg: 'No lobby with that code.' });
       if (lobby.players.size >= MAX_SHIPS) {
@@ -268,15 +274,16 @@ function handle(ws, m) {
       break;
     case 'buy':
       if (!l || l.state !== 'playing') return;
+      if (m.b) { if (typeof buyBubble === 'function') buyBubble(p); return; }
       if (m.d) { if (p.dock && p.alive && p.decoys < DECOY.max && p.cash >= DECOY.price) { p.cash -= DECOY.price; p.decoys++; } return; }
-      if (m.u) buyUpgrade(p, String(m.u));
-      else if (m.w) buyWeapon(p, String(m.w));
+      if (m.u) buyUpgrade(p, str(m.u));
+      else if (m.w) buyWeapon(p, str(m.w));
       break;
     case 'sw':
       if (l && l.state === 'playing') swapWeapon(p);
       break;
     case 'eq':
-      if (l && l.state === 'playing' && p.dock) equipWeapon(p, String(m.w));
+      if (l && l.state === 'playing' && p.dock) equipWeapon(p, str(m.w));
       break;
     case 'p':
       send(ws, { t: 'P', c: m.c });

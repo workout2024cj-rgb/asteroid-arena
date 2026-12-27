@@ -51,7 +51,7 @@ function tickMatch(l) {
     for (const p of l.players.values()) {
       if (k.taken || !p.alive || p.decoys >= DECOY.max || dist(p, k) > 45) continue;
       p.decoys++; k.taken = true;
-      if (p.ws) l.fx.push(['pk', p.id]);
+      if (p.ws) l.fx.push(['pk', p.id, 0]);
     }
   }
   l.pickups = l.pickups.filter(k => !k.taken && l.t < k.expire);

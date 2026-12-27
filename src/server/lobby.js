@@ -100,8 +100,8 @@ function dropped(ws) {
   broadcastLobby(l);
 }
 function resume(ws, code, tok) {
-  const l = lobbies.get(String(code || ''));
-  const p = l && tok ? [...l.players.values()].find(q => !q.bot && q.tok === String(tok)) : null;
+  const l = lobbies.get(str(code));
+  const p = l && tok ? [...l.players.values()].find(q => !q.bot && q.tok === str(tok)) : null;
   if (!p) return send(ws, { t: 'resumeFail' });
   if (p.ws && p.ws !== ws) { // an old socket that never closed properly
     const old = p.ws; old.player = null; old.lobby = null;

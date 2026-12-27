@@ -149,7 +149,7 @@ function onSnapshot(m) {
   const mine = ships.get(myId);
   if (!mine) return;
   const srv = { x: mine[1], y: mine[2], vx: mine[3], vy: mine[4], angle: mine[5], aim: mine[6],
-    boostT: info.bt, boostCd: info.bc, dis: info.dis, acc: info.acc, spd: info.spd };
+    boostT: info.bt, boostCd: info.bc || 0, en: info.en, bl: info.bl, bd: info.bd || 0, oc: info.oc || 0, rg: info.rg || 1, hv: info.hv || 0, dis: info.dis, acc: info.acc, spd: info.spd };
   pending = pending.filter(p => p.seq > m.a);
   if (!me) { me = { ...srv }; mePrev = { ...srv }; offset.x = 0; offset.y = 0; return; }
   const ox = me.x, oy = me.y;
@@ -170,7 +170,7 @@ function onGlobal(g) {
     const type = EVENT_TYPES[e[1]], key = e[0] + ':' + e[6];
     if (seenEvents.has(key)) continue;
     seenEvents.add(key);
-    const txt = EVENT_TEXT[type][e[6] ? 0 : 1];
+    const txt = (EVENT_TEXT[type] || [])[e[6] ? 0 : 1];
     if (txt) { toast(txt); SND.play('alarm'); }
   }
 }
@@ -205,7 +205,7 @@ function onFx(f) {
     const [, x, y, pts, pid] = f;
     if (pid === myId) { floaters.push({ x, y, text: `+${pts.toLocaleString()}`, life: 1.6, max: 1.6, color: '#ffd166', size: 18 }); SND.play('coin'); }
   } else if (type === 'k') {
-    killfeed.push({ k: f[1], v: f[2], t: performance.now() });
+    killfeed.push({ k: f[1], v: f[2], w: f[3], t: performance.now() });
     if (killfeed.length > 4) killfeed.shift();
   } else if (type === 'w') {
     SND.play('warp', 1, f[1], f[2]);
@@ -279,8 +279,8 @@ function onFx(f) {
     addParticle(x, y, 0, 0, 0.15, 'flash', 16);
     for (let i = 0; i < 12; i++) { const a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 160; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.45, i % 2 ? '#ffffff' : pcolor(owner), 2); }
     SND.play('droneDown', 1, x, y);
-  } else if (type === 'pk') { // you picked up a decoy charge
-    if (f[1] === myId) { toast('Holo Decoy +1'); SND.play('pickup'); }
+  } else if (type === 'pk') { // you picked something up: 0 decoy, 1 bubble, 2 overcharge
+    if (f[1] === myId) { toast(['Holo Decoy +1', 'Bubble shield up', 'Overcharge!'][f[2] || 0]); SND.play('pickup'); }
   } else if (type === 'fl') { // core solar flare
     rings.push({ x: 0, y: 0, r0: 40, r1: CORE_R, life: 0.6, max: 0.6, color: '#ff8a3d', w: 18 });
     if (Math.hypot(cam.x, cam.y) < CORE_R + 300) addShake(8);
