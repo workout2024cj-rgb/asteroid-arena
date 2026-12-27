@@ -14,6 +14,7 @@ function smallerTeam(l, exclude) {
 function lobbyMsg(l) {
   return JSON.stringify({
     t: 'lobby', code: l.code, hostId: l.hostId, state: l.state, mode: l.mode,
+    len: (l.dur || MATCH_SECONDS) / 60, tw: l.twistPick || 'none', re: l.state === 'ended' && l.re ? [...l.re] : [],
     players: [...l.players.values()].map(p => ({
       id: p.id, name: p.name, color: p.color, slot: p.slot, ti: p.teamIdx, bot: p.bot ? 1 : 0, diff: p.diff, away: !p.bot && !p.ws ? 1 : 0,
     })),
@@ -23,6 +24,13 @@ function lobbyMsg(l) {
 function broadcastLobby(l) {
   const msg = lobbyMsg(l);
   for (const p of l.players.values()) send(p.ws, msg);
+}
+// everyone who is still connected tapped Rematch: straight into the next match
+function rematchIfReady(l) {
+  const here = humans(l).filter(q => q.ws);
+  if (l.state !== 'ended' || !here.length || !l.re || !here.every(q => l.re.has(q.id))) return false;
+  startMatch(l);
+  return true;
 }
 function freeSlot(l) {
   const used = new Set([...l.players.values()].map(p => p.slot));
@@ -77,7 +85,7 @@ function removePlayer(l, p) {
     l.players.clear();
     l.state = 'lobby';
     l.emptySince = Date.now();
-  } else {
+  } else if (!rematchIfReady(l)) {
     broadcastLobby(l);
   }
 }

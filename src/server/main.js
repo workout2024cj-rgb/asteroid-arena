@@ -44,14 +44,21 @@ function tickMatch(l) {
   updateDecoys(l);
   for (const p of l.players.values()) if (p.alive) fireWeapons(l, p);
   updateProjectiles(l);
-  // decoy pickups
+  // two bubble shields lie around the map; a taken one comes back somewhere else
+  if (l.t >= l.bubbleAt && l.pickups.filter(k => k.kind === 'bubble').length < 2) {
+    l.pickups.push({ id: l.nextId++, ...eventSpot(l, 450, 1500), vx: 0, vy: 0, kind: 'bubble', expire: 1e9 });
+    l.bubbleAt = l.t + (l.tick > 2 ? 40 : 0);
+  }
+  // pickups: decoys and bubble shields
   for (const k of l.pickups) {
     const f = Math.pow(0.3, DT);
     k.vx *= f; k.vy *= f; k.x += k.vx * DT; k.y += k.vy * DT;
     for (const p of l.players.values()) {
-      if (k.taken || !p.alive || p.decoys >= DECOY.max || dist(p, k) > 45) continue;
-      p.decoys++; k.taken = true;
-      if (p.ws) l.fx.push(['pk', p.id, 0]);
+      const bubble = k.kind === 'bubble';
+      if (k.taken || !p.alive || (bubble ? p.bub : p.decoys >= DECOY.max) || dist(p, k) > 45) continue;
+      if (bubble) { p.bub = 1; l.bubbleAt = Math.max(l.bubbleAt, l.t + 30); } else p.decoys++;
+      k.taken = true;
+      if (p.ws) l.fx.push(['pk', p.id, bubble ? 1 : 0]);
     }
   }
   l.pickups = l.pickups.filter(k => !k.taken && l.t < k.expire);
@@ -100,7 +107,7 @@ function tickMatch(l) {
           if (p.cargo.units > 0.5) {
             const v = p.cargo.value;
             const fd = l.fdId === p.id ? 1.5 : 1; // banking the final delivery pays extra
-            const pts = v * (golden ? 2 : 1) * (rush ? 1.5 : 1) * p.catchup * fd, cash = v * (rush ? 1.5 : 1) * p.catchup;
+            const pts = v * (golden ? 2 : 1) * (rush ? 1.5 : 1) * p.catchup * fd, cash = v * (rush ? 1.5 : 1) * p.catchup * (l.cashMul || 1);
             if (fd > 1) { l.fx.push(['m', `${p.name} banked the final delivery! +${Math.round(pts)} pts`]); l.fdId = 0; }
             p.score += pts; p.cash += cash;
             l.fx.push(['d', Math.round(p.x), Math.round(p.y), Math.round(pts), p.id]);
@@ -167,7 +174,7 @@ function tickMatch(l) {
   // asteroid respawns
   for (const a of l.world.asteroids.values()) if (a.dead && !a.event && l.t >= a.respawnAt) respawnAsteroid(l, a);
 
-  if (l.t >= MATCH_SECONDS) endMatch(l);
+  if (l.t >= l.dur) endMatch(l);
   else sendSnapshots(l);
 }
 

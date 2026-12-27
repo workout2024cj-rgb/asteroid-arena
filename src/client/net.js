@@ -74,6 +74,7 @@ function onMsg(m) {
       break;
     case 'lobby':
       hostId = m.hostId; lobbyCode = m.code; mode = m.mode;
+      lobbyOpts = { len: m.len, tw: m.tw, re: m.re || [] };
       players = new Map(m.players.map(p => [p.id, p]));
       if (m.state === 'playing') { if (phase !== 'playing') enterGame(); }
       else if (m.state === 'ended') { results = m.results; showEnd(); }
@@ -104,8 +105,9 @@ function setAst(a) {
   const old = world.ast.get(a[0]);
   world.ast.set(a[0], { id: a[0], ti: a[1], x: a[2], y: a[3], r: a[4], amount: a[5], max: a[6], shape: old ? old.shape : makeShape(a[0]) });
 }
+let lobbyOpts = { len: 15, tw: 'none', re: [] }, matchTw = 'none'; // lobby choices; the twist of the running match
 function onWorld(m) {
-  MAP_R = m.mapR;
+  MAP_R = m.mapR; matchTw = m.tw || 'none';
   world = { ast: new Map(), walls: m.walls.map(w => ({ x1: w[0], y1: w[1], x2: w[2], y2: w[3], r: w[4] })), neb: m.neb, gates: m.gates };
   for (const a of m.ast) setAst(a);
 }
@@ -193,7 +195,8 @@ function onGlobal(g) {
     const type = EVENT_TYPES[e[1]], key = e[0] + ':' + e[6];
     if (seenEvents.has(key)) continue;
     seenEvents.add(key);
-    const txt = (STRINGS.events[type] || [])[e[6] ? 0 : 1];
+    const fin = g.fin || 180; // {time} = length of the final phase, e.g. 3:00 or 1:00
+    const txt = say((STRINGS.events[type] || [])[e[6] ? 0 : 1] || '', { time: `${Math.floor(fin / 60)}:${String(Math.round(fin % 60)).padStart(2, '0')}` });
     if (txt) { toast(txt); SND.play('alarm'); }
   }
 }

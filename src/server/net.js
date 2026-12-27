@@ -145,6 +145,13 @@ function newCode() {
 const humans = l => [...l.players.values()].filter(p => !p.bot);
 
 const PICKUP_KINDS = ['decoy', 'bubble', 'overcharge'];
+const MATCH_MINUTES = [5, 10, 15, 20];
+const TWISTS = ['turbo', 'glass', 'rich', 'heavy', 'storm'];
+// supply drop on the map: [x, y, radius, progress 0..100, who is cracking it]
+function supplyState(l) {
+  const e = l.events.find(ev => ev.type === 'supply' && ev.state !== 'done');
+  return e ? [Math.round(e.x), Math.round(e.y), e.r, Math.round(e.prog), e.holder] : 0;
+}
 // Bandwidth: a player's snapshot only carries what changed since the one before (TCP keeps them in order).
 // sendWorld() clears p.sent, so a new match, a late joiner or a rejoin gets everything once.
 function sendSnapshots(l) {
@@ -171,7 +178,7 @@ function sendSnapshots(l) {
   l.astChanged.clear(); l.astMined.clear();
   const bases = JSON.stringify([...l.bases.values()].map(b => [b.key, Math.round(b.x), Math.round(b.y), b.r, b.alarm, b.color, b.name]));
   const f = l.freighter;
-  const fr = f ? JSON.stringify([Math.round(f.x), Math.round(f.y), r2(f.kind === 'derelict' ? f.ang : Math.atan2(f.vy, f.vx)), Math.round(100 * f.hull / f.max), f.kind === 'derelict' ? 1 : 0]) : '0';
+  const fr = f ? JSON.stringify([Math.round(f.x), Math.round(f.y), r2(f.kind ? f.ang : Math.atan2(f.vy, f.vx)), Math.round(100 * f.hull / f.max), f.kind === 'boss' ? 2 : f.kind === 'derelict' ? 1 : 0]) : '0';
   const mt = [];
   for (const e of l.events) if (e.type === 'meteor' && e.meteors) for (const m of e.meteors) mt.push([Math.round(m.x), Math.round(m.y), Math.round(m.t * 10)]);
   let g = '';
@@ -181,7 +188,7 @@ function sendSnapshots(l) {
     const lb = [...l.players.values()].map(p => [p.id, Math.round(p.score), p.kills, p.deaths]);
     const ev = l.events.map(e => [e.id, EVENT_TYPES.indexOf(e.type), Math.round(e.x), Math.round(e.y), e.r,
       Math.max(0, Math.ceil((e.state === 'warn' ? e.startsAt : e.endsAt) - l.t)), e.state === 'warn' ? 1 : 0]);
-    g = `,"g":${JSON.stringify({ tl: Math.max(0, Math.ceil(MATCH_SECONDS - l.t)), lb, ev, ts: l.mode === 'team' ? ts.map(Math.round) : 0, fin: FINAL_SECONDS, fd: l.fdId ? [l.fdId, l.fdVal] : 0, bty: leaderBounty(l) })}`;
+    g = `,"g":${JSON.stringify({ tl: Math.max(0, Math.ceil(l.dur - l.t)), lb, ev, ts: l.mode === 'team' ? ts.map(Math.round) : 0, fin: l.fin, fd: l.fdId ? [l.fdId, l.fdVal] : 0, sp: supplyState(l), bty: leaderBounty(l) })}`;
   }
   const common = `"st":${r2(l.t)},${mt.length ? `"mt":${JSON.stringify(mt)},` : ''}"ad":${JSON.stringify(ad)},"fx":${JSON.stringify(l.fx)}${g}`;
   l.fx = [];
@@ -243,7 +250,7 @@ function handle(ws, m) {
       if (l) return;
       const code = newCode();
       if (!code) return send(ws, { t: 'error', msg: 'Server is busy, try again.' });
-      const lobby = { code, players: new Map(), hostId: null, state: 'lobby', mode: 'ffa', emptySince: null, bases: new Map() };
+      const lobby = { code, players: new Map(), hostId: null, state: 'lobby', mode: 'ffa', emptySince: null, bases: new Map(), dur: MATCH_SECONDS, twistPick: 'none', re: new Set() };
       lobbies.set(code, lobby);
       addHuman(ws, lobby, m.name);
       if (m.practice) { // practice: three easy bots, start right away
@@ -274,6 +281,32 @@ function handle(ws, m) {
       l.mode = m.m === 'team' ? 'team' : 'ffa';
       if (l.mode === 'team') { let i = 0; for (const q of l.players.values()) q.teamIdx = i++ % 2; }
       recolor(l); broadcastLobby(l);
+      break;
+    case 'len': { // match length, host only, in the lobby
+      if (!isHost || l.state !== 'lobby') return;
+      const min = Number(str(m.m));
+      if (!MATCH_MINUTES.includes(min)) return;
+      l.dur = min * 60; broadcastLobby(l);
+      break;
+    }
+    case 'twist': {
+      if (!isHost || l.state !== 'lobby') return;
+      const k = str(m.k);
+      if (k !== 'none' && k !== 'random' && !TWISTS.includes(k)) return;
+      l.twistPick = k; broadcastLobby(l);
+      break;
+    }
+    case 'em': { // quick chat bubble over your ship
+      if (!l || l.state !== 'playing' || !p.alive || l.t < (p.emAt || 0)) return;
+      const e = Number(str(m.e));
+      if (!Number.isInteger(e) || e < 0 || e > 5) return;
+      p.emAt = l.t + 2; l.fx.push(['em', p.id, e]);
+      break;
+    }
+    case 're': // end screen: vote for a rematch (the host can force it with now: 1)
+      if (!l || l.state !== 'ended') return;
+      l.re = l.re || new Set(); l.re.add(p.id);
+      if (isHost && m.now) startMatch(l); else if (!rematchIfReady(l)) broadcastLobby(l);
       break;
     case 'addbot':
       if (!isHost || l.state !== 'lobby' || l.players.size >= MAX_SHIPS) return;

@@ -11,7 +11,7 @@ function resetForMatch(p) {
   p.x = 0; p.y = 0; p.vx = 0; p.vy = 0; p.angle = 0; p.aim = 0;
   p.boostT = 0; p.boostCd = 0; p.en = 1; p.bl = 0; p.bd = 0; p.oc = 0; p.rg = 1; p.hv = 0; p.bub = 0; p.charge = 0; p.dis = 0;
   p.alive = true; p.respawnAt = 0; p.prot = SPAWN_PROT_S; p.killerId = 0;
-  p.shieldDelay = 0; p.fireCd = 0; p.beamLen = 0; p.mineTarget = 0;
+  p.shieldDelay = 0; p.fireCd = 0; p.emAt = 0; p.beamLen = 0; p.mineTarget = 0;
   p.dock = false; p.warpCd = 0; p.grief = new Map(); p.griefProt = false;
   p.lastHitBy = 0; p.lastHitAt = -99; p.queue = [];
   p.ai = { think: Math.random() * 0.5, goal: 'mine', tgt: null, react: 0, aimX: 0, aimY: 0, strafe: 1, strafeT: 0,
@@ -93,7 +93,7 @@ function spawnAsteroid(l, type, opts = {}) {
   const max = opts.amount || Math.round(rand(o.min, o.max));
   const a = {
     id: l.nextId++, type, ti: ORE_TYPES.indexOf(type), x: 0, y: 0, amount: max, max,
-    r: opts.r || Math.round(16 + Math.sqrt(max) * 4.5), value: opts.value || o.value, mineMul: opts.mineMul || 1,
+    r: opts.r || Math.round(16 + Math.sqrt(max) * 4.5), value: (opts.value || o.value) * (l.twist === 'rich' ? TWIST.richValue : 1), mineMul: opts.mineMul || 1,
     event: opts.event || 0, dead: false, respawnAt: 0,
   };
   l.world.asteroids.set(a.id, a);
@@ -170,6 +170,7 @@ function spawnAtBase(l, p) {
 function joinMidMatch(l, p) {
   recolor(l);
   resetForMatch(p);
+  if (l.state === 'playing') p.cash = l.startCash || 0;
   if (l.mode !== 'team') {
     const s = ffaBaseSpot(l);
     makeBase(l, p.team, p.color, p.name, s.x, s.y, 95);
@@ -181,11 +182,21 @@ function startMatch(l) {
   l.state = 'playing';
   l.t = 0; l.tick = 0; l.nextId = 1;
   l.proj = []; l.loot = []; l.events = []; l.fx = []; l.astChanged = new Set(); l.astMined = new Set();
-  l.nextEventAt = 60 * MATCH_SECONDS / 900; l.lastEvent = null; l.goldenStarted = false; l.finalGiant = false; l.freighter = null;
+  l.lastEvent = null; l.goldenStarted = false; l.finalGiant = false; l.freighter = null;
   l.decoys = []; l.pickups = []; l.fdId = 0; l.fdVal = 0; l.fdStarted = false; l.phase = 0; l.rocks = [];
-  l.results = null;
+  l.results = null; l.re = new Set();
+  // length, final phase (last 3 minutes, or the last fifth of a short match), head start for short matches, twist
+  l.dur = l.dur || MATCH_SECONDS;
+  l.fin = Math.min(FINAL_SECONDS, l.dur * 0.2);
+  const eco = typeof matchEconomy === 'function' ? matchEconomy(l.dur) : { start: 0, mult: 1 };
+  l.startCash = eco.start; l.cashMul = eco.mult;
+  l.twist = l.twistPick === 'random' ? pick(TWISTS) : l.twistPick || 'none';
+  l.nextEventAt = 60 * l.dur / 900;
+  l.schedule = [['supply', 0.25], ['boss', 0.55], ['supply', 0.7]].filter(([t]) => EVENT_TYPES.includes(t))
+    .map(([type, at]) => ({ type, at: l.dur * at - 10, done: false }));
+  l.bubbleAt = 0;
   recolor(l);
-  for (const p of l.players.values()) resetForMatch(p);
+  for (const p of l.players.values()) { resetForMatch(p); p.cash = l.startCash; }
   makeBases(l);
   makeWorld(l);
   for (const t of ORE_TYPES) for (let i = 0; i < ORE[t].count; i++) spawnAsteroid(l, t);
@@ -198,7 +209,7 @@ function sendWorld(l, p) {
   p.sent = null; // next snapshot is a full one
   const w = l.world;
   send(p.ws, {
-    t: 'world', mode: l.mode, mapR: MAP_R, dur: MATCH_SECONDS,
+    t: 'world', mode: l.mode, mapR: MAP_R, dur: l.dur, fin: l.fin, tw: l.twist,
     ast: [...w.asteroids.values()].map(astArr),
     walls: w.walls.map(o => [Math.round(o.x1), Math.round(o.y1), Math.round(o.x2), Math.round(o.y2), o.r]),
     neb: w.nebulae.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.r)]),
