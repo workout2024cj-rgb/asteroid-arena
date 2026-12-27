@@ -1,6 +1,6 @@
 # Asteroid Arena: team plan
 
-Status: **waiting for Christian's OK.** No teammates run and no dashboard is built until then.
+Status: **waiting for Christian's OK** (version 2: UI, FX and Art are separate, one task per agent; 8 agents including the Leader). No teammates run and no dashboard is built until then.
 This file replaces the older team files (`.team/HOW_WE_WORK.md`, the owner list in `BACKLOG.md`). They stay as history.
 
 ## What I found
@@ -33,9 +33,10 @@ This file replaces the older team files (`.team/HOW_WE_WORK.md`, the owner list 
 | **Leader** | `team/PLAN.md`, `team/tasks.json`, `team/dashboard/`, `team/say.js`, `team/status.js`, `scripts/build.js`, `package.json`, `CLAUDE.md`, `dist/`, the live files, all git and servers |
 | **Judge** | Nothing in the game. Reads changes, plays, says PASS or FAIL with reasons |
 | **UI** | `src/client/`: `index.html`, `styles.css`, `fonts.css`, `ui.js`, `render-hud.js`, `input.js`, `strings.js` |
-| **Gameplay** | `src/shared/step.js`; `src/server/`: `weapons.js`, `combat.js`, `config.js`, `bots.js`, `shop.js`, `director.js` (map events) |
-| **Server** | `src/server/`: `net.js`, `lobby.js`, `main.js`, `world.js`, `util.js`, `assets.js`; `src/client/net.js` |
-| **Art** | `src/client/`: `art.js`, `fx.js`, `render-world.js`, `audio.js`, `assets.js`, `state.js`, `main.js`; the 4 music files |
+| **Gameplay** | `src/server/`: `weapons.js`, `combat.js`, `config.js`, `bots.js`, `shop.js`, `director.js` (map events) |
+| **Server** | `src/shared/step.js` (ship movement, must match on phone and server); `src/server/`: `net.js`, `lobby.js`, `main.js`, `world.js`, `util.js`, `assets.js`; `src/client/net.js` |
+| **Art** (how things look standing still) | `src/client/`: `art.js` (menu, shop and lobby scenes), `render-world.js` (map, rocks, ships, pickups), `state.js` (ship sprites, icons) |
+| **FX** (how things move, hit and sound) | `src/client/`: `fx.js` (explosions, beams, trails, shake), `audio.js`, `assets.js` (sound effects), `main.js` (drawing order); the 4 music files |
 | **Tester** | `tests/`, `scripts/` except `build.js`, `team/BUGS.md` |
 
 **Shared files, where people are most likely to collide**
@@ -52,30 +53,35 @@ This file replaces the older team files (`.team/HOW_WE_WORK.md`, the owner list 
 
 ### First round
 
-| # | Task | Owner | Depends on | Done when |
-|---|---|---|---|---|
-| 1 | **Sniper charge**: check it against Christian's description on a phone screen, fix what is off | Gameplay | | Judge has seen a tap, a half charge and a full charge in play. Damage grows with charge, a full charge kills a maxed ship, the target sees the aim line |
-| 2 | **Bubble shield**: same check | Gameplay | 1 | Judge has bought one and picked one up on the map, it blocked a full sniper shot, and a second one could not be held |
-| 3 | **Boost bar**: same check | Gameplay | 2 | Judge has seen it drain, run dry, lock and refill, and the phone ship does not jump around at 120 ms lag |
-| 4 | **Full phone playtest**: menu to rematch, all three modes, landscape touch | Tester | | `team/BUGS.md` lists the 10 biggest problems, each with steps and a picture |
+One agent, one task. Nobody gets a second task until the first has a Judge PASS and is as good as they can make it.
 
-UI, Server and Art fix whatever tasks 1 to 4 turn up in their files. If nothing does, they stay idle rather than invent work.
+| # | Owner | Its one task | Done when |
+|---|---|---|---|
+| 1 | **Gameplay** | **Sniper charge**: check it against Christian's description and make it feel great | Judge has seen a tap, a half charge and a full charge in play. Damage grows with charge, a full charge kills a maxed ship, the target has a fair chance to react |
+| 2 | **Server** | **Boost bar**: drains while held, refills when released, smooth on a bad connection | Judge has seen it drain, run dry, lock and refill, and the ship does not jump around at 120 ms lag |
+| 3 | **FX** | **Bubble shield**: how it looks, takes a hit, pops and sounds | You can tell at a glance who has one. The pop on a full sniper shot is unmistakable. It holds 1, blocks one whole hit, and still runs smoothly on a phone |
+| 4 | **UI** | **The three gauges on a phone**: sniper charge, boost, bubble icon | All readable at 844x390 and 667x375 without covering the fight or sitting under a thumb |
+| 5 | **Art** | **Bubble shield pickup and shop item**: the pixel art | You recognise it on the map and in the shop without reading a word, and it fits the hangar look |
+| 6 | **Tester** | **Full phone playtest**, menu to rematch | `team/BUGS.md` lists the 10 biggest problems, each with steps and a picture |
+| 7 | **Judge** | **Review** everything above | A clear PASS or FAIL with reasons on each |
+
+Bubble shield rules (shop, pickups, blocking) already exist and pass their tests. If FX or Art find a rule problem, Gameplay fixes it after the sniper passes.
 Then I **stop** and give Christian a short summary and how to try it.
 
 ### Waiting for Christian's OK, not started
 
 | # | Task | Notes |
 |---|---|---|
-| 5 | **Party Mode**: a PC on the TV shows the match like a live sports broadcast | Full design in `.team/PARTY_MODE.md`: join by QR code, automatic camera, instant replays, leaderboard, Tera as commentator, awards, automatic rematch. All new code |
-| 6 | Fix the 10 problems from the playtest | |
-| 7 | Put Christian's finished words and the PC display live | Needs his OK to deploy |
+| 8 | **Party Mode**: a PC on the TV shows the match like a live sports broadcast | Full design in `.team/PARTY_MODE.md`: join by QR code, automatic camera, instant replays, leaderboard, Tera as commentator, awards, automatic rematch. All new code |
+| 9 | Fix the 10 problems from the playtest | |
+| 10 | Put Christian's finished words and the PC display live | Needs his OK to deploy |
 
 ## Rules
 
 1. Edit only files you own. Need something elsewhere? Message the owner with exactly what you need.
 2. Shared files have one owner, named above. Nobody else touches them.
 3. When two agents' code must connect, agree names and data format in `team/CONTRACTS.md` before coding.
-4. One task at a time per agent. Don't start a task that depends on unfinished work.
+4. One task per agent, polished until it passes, before any new one. Don't start a task that depends on unfinished work.
 5. Only the Leader runs git. Work stays on `team-work`. No push to `main` and no deploy without Christian's OK.
 6. Only the Leader starts or stops servers. Others use the running ones. The automatic tests start and stop their own short-lived server; that is allowed for Judge and Tester.
 7. Done means the Judge said PASS. FAIL goes back to the owner. After 3 FAILs the Leader decides or asks Christian.
