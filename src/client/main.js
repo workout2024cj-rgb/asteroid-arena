@@ -89,7 +89,12 @@ function frame(now) {
     shake *= Math.pow(0.004, dt); if (shake < 0.2) shake = 0;
     const shX = (Math.random() * 2 - 1) * shake / scale, shY = (Math.random() * 2 - 1) * shake / scale;
     cam.x += shX; cam.y += shY;
-    updateParticles(dt);
+    // hit-stop: effects crawl for a few frames and the view punches in. Input, physics and networking carry on.
+    const fxDt = hitStop > 0 ? dt * 0.15 : dt;
+    hitStop -= dt; punch *= Math.pow(0.002, dt);
+    scale *= 1 + 0.05 * punch;
+    tags = [];
+    updateParticles(fxDt);
     beginWorld();
     drawBackground();
     drawMapEdge();
@@ -99,6 +104,7 @@ function frame(now) {
     drawGates();
     drawBases();
     drawAsteroids(renderMe ? renderMe.mine : 0);
+    drawSupply();
     drawLoot();
     drawPickups();
     drawMeteors();
@@ -108,9 +114,11 @@ function frame(now) {
     for (const s of others) drawShip(s, false);
     if (renderMe) drawShip(renderMe, true);
     drawDrones(all);
-    drawShots(dt);
+    drawEmotes();
+    drawShots(fxDt);
     drawParticles();
-    drawFxExtras(dt);
+    drawFxExtras(fxDt);
+    drawKillMarks(dt);
     drawReticle(list, ip);
     drawFinalDelivery(list);
     drawNebulae();

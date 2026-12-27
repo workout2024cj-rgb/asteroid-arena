@@ -206,7 +206,9 @@ let arcs = [], rings = [], hitMarks = [], dmgNums = [];
 let pickups = [], meteors = [];
 let shake = 0, hurt = 0, prevHp = -1, coreFlare = 99, lostPts = 0;
 let lastKillAt = 0, multi = 0, forceTut = false;
-const addShake = a => { shake = Math.max(shake, a); };
+// phones shake less, and nothing shakes past the cap. hitStop slows the effects for a moment (never input or physics).
+const addShake = a => { shake = Math.max(shake, Math.min(11, a) * (matchMedia('(pointer: coarse)').matches ? 0.65 : 1)); };
+let hitStop = 0, punch = 0, twist = 'none';
 const pjSeen = new Set();
 const seenEvents = new Set();
 let botDiff = 1;

@@ -50,6 +50,10 @@ const SND = (() => {
     let key = name, rate = 0.95 + Math.random() * 0.1; // small pitch wobble so repeats don't sound robotic
     if (name === 'charge') { key = 'laser'; rate = 0.55 + 1.6 * (extra || 0); } // sniper charge: rising whine
     else if (name === 'aimed') { key = 'lock'; rate = 0.7; }                     // someone is aiming at you
+    else if (name === 'bubbleUp') { key = 'warp'; rate = 1.5; }
+    else if (name === 'bubblePop') { key = 'pop'; rate = 0.55; }
+    else if (name === 'emote') { key = 'blip'; rate = 1.4; }
+    else if (name === 'drop') { key = 'meteor'; rate = 1.3; }
     else if (name === 'bigshot') { key = 'gblast'; rate = 1.7; }                 // the crack of a full-charge shot
     if (name === 'hm' && extra) key = 'hmHull';
     if (name === 'laser' && extra) rate = 0.85 + 0.75 * extra; // pitch climbs as the beam heats up

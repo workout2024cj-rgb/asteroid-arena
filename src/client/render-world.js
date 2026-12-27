@@ -70,7 +70,7 @@ function drawEvents() {
       ctx.strokeStyle = `rgba(255,209,102,${0.45 + 0.35 * Math.sin(time * 6)})`; ctx.lineWidth = 2;
       ctx.setLineDash([10, 10]); circle(sx, sy, Math.max(rr, 40)); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = '#ffd166'; ctx.font = '700 14px "Silkscreen", monospace'; ctx.textAlign = 'center';
-      ctx.fillText(`INCOMING ${left}s`, sx, sy + 5);
+      ctx.fillText(say(STRINGS.world.incoming, { s: left }), sx, sy + 5);
       continue;
     }
     if (type === 'ore2x') {
@@ -78,7 +78,7 @@ function drawEvents() {
       ctx.strokeStyle = 'rgba(255,209,102,0.55)'; ctx.lineWidth = 2;
       ctx.setLineDash([14, 10]); ctx.lineDashOffset = -time * 20; circle(sx, sy, rr); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = 'rgba(255,209,102,0.35)'; ctx.font = `700 ${Math.max(18, 60 * scale)}px "Silkscreen", monospace`; ctx.textAlign = 'center';
-      ctx.fillText('2X ORE', sx, sy + 10);
+      ctx.fillText(STRINGS.world.doubleOre, sx, sy + 10);
     } else if (type === 'blackhole') {
       ctx.strokeStyle = 'rgba(199,125,255,0.18)'; ctx.lineWidth = 1.5;
       ctx.setLineDash([6, 12]); circle(sx, sy, rr); ctx.stroke(); ctx.setLineDash([]);
@@ -147,7 +147,7 @@ function drawBases() {
     ctx.fillStyle = color; circle(sx, sy, 6 * scale); ctx.fill();
     ctx.font = '400 11px "Jersey 10", monospace'; ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(232,238,252,0.7)';
-    ctx.fillText(mine ? 'HOME' : name.toUpperCase(), sx, sy + rr + 14);
+    ctx.fillText(mine ? STRINGS.world.home : name.toUpperCase(), sx, sy + rr + 14);
   }
 }
 function drawAsteroids(myMine) {
@@ -200,9 +200,11 @@ function drawLoot() {
 
 function drawPickups() {
   for (const k of pickups) {
-    const [, x, y] = k;
+    const [, x, y, kind] = k;
     if (!onScreen(x, y, 30)) continue;
     const sx = SX(x), sy = SY(y) + Math.sin(time * 4 + x) * 3, z = 9 * scale + 3;
+    if (kind === 1) { glow(sx, sy, z * 3, '#5ff2f2', 0.6); drawBubble(sx, sy, z * 1.5, x); ctx.fillStyle = '#ffffff'; ctx.fillRect(sx - PIX, sy - PIX * 3, PIX * 2, PIX * 6); ctx.fillRect(sx - PIX * 3, sy - PIX, PIX * 6, PIX * 2); continue; }
+    if (kind === 2) { glow(sx, sy, z * 3.4, '#ffd166', 0.8); drawBolt(sx, sy, z * 1.3); continue; }
     glow(sx, sy, z * 3, '#7df9ff', 0.7);
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(time * 1.2);
     ctx.strokeStyle = '#7df9ff'; ctx.lineWidth = 2; ctx.fillStyle = 'rgba(125,249,255,0.18)';
@@ -211,6 +213,41 @@ function drawPickups() {
     ctx.font = '400 11px "Jersey 10", monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#e8fdff'; ctx.fillText('D', sx, sy + 4);
   }
 }
+function drawBolt(sx, sy, z) {
+  ctx.fillStyle = '#ffd166'; ctx.strokeStyle = '#0c0a26'; ctx.lineWidth = PIX;
+  ctx.beginPath();
+  for (const [x, y] of [[0.25, -1], [-0.6, 0.15], [-0.05, 0.15], [-0.25, 1], [0.6, -0.2], [0.05, -0.2]]) ctx.lineTo(sx + x * z, sy + y * z);
+  ctx.closePath(); ctx.stroke(); ctx.fill();
+}
+// Supply drop: pod falls in during the warning, then a zone with a ring that fills while one pilot holds it
+function drawSupply() {
+  if (!global || !global.sp) { supplyAt = 0; return; }
+  const [x, y, r, prog, holder] = global.sp;
+  if (!onScreen(x, y, r + 60)) return;
+  const sx = SX(x), sy = SY(y), rr = r * scale;
+  const ev = global.ev.find(e => EVENT_TYPES[e[1]] === 'supply'), warn = ev && ev[6];
+  const contested = !holder && prog > 0, col = holder ? pcolor(holder) : '#ffd166';
+  ctx.fillStyle = 'rgba(255,209,102,0.07)'; circle(sx, sy, rr); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,209,102,0.55)'; ctx.lineWidth = PIX; ctx.setLineDash([12, 10]); ctx.lineDashOffset = -time * 30;
+  circle(sx, sy, rr); ctx.stroke(); ctx.setLineDash([]);
+  if (prog > 0) {
+    ctx.strokeStyle = col; ctx.lineWidth = PIX * 3;
+    ctx.beginPath(); ctx.arc(sx, sy, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog / 100); ctx.stroke();
+  }
+  const fall = warn ? Math.min(1, ev[5] / 10) : 0, py = sy - fall * 420 * scale, z = 15 * scale + 5;
+  if (warn) { neonLine(sx, py - z * 3, sx, py - z, '#ff9f43', 6 * scale + 2, 0.8); }
+  glow(sx, py, z * 3.5, '#ffd166', 0.5 + 0.2 * Math.sin(time * 6));
+  ctx.fillStyle = '#545680'; ctx.strokeStyle = '#0c0a26'; ctx.lineWidth = PIX;
+  ctx.beginPath();
+  for (const [dx, dy] of [[-0.6, -1], [0.6, -1], [1, -0.3], [1, 0.7], [0.5, 1], [-0.5, 1], [-1, 0.7], [-1, -0.3]]) ctx.lineTo(sx + dx * z, py + dy * z);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ffd166'; ctx.fillRect(sx - z, py - PIX, z * 2, PIX * 2);
+  ctx.fillStyle = Math.sin(time * 8) > 0 ? '#ff5c7a' : '#5ff2f2'; ctx.fillRect(sx - PIX, py - z * 0.75, PIX * 2, PIX * 2);
+  ctx.textAlign = 'center'; ctx.font = '400 13px "Jersey 10", monospace'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.9)';
+  const WS = STRINGS.world, t = warn ? say(WS.incoming, { s: ev[5] }) : contested ? WS.supplyContested : WS.supply;
+  ctx.strokeText(t, sx, sy + rr + 16); ctx.fillStyle = contested ? '#ff5c7a' : '#ffd166'; ctx.fillText(t, sx, sy + rr + 16);
+}
+let supplyAt = 0;
 function drawMeteors() {
   const now = performance.now();
   for (const m of meteors) {
@@ -254,6 +291,7 @@ function shipsNow(ip) {
 }
 
 // ---------- Ships and shots ----------
+let tags = []; // name tags already placed this frame
 function drawShip(s, isMe) {
   const pid = s.owner || s.id, p = players.get(pid), color = p ? p.color : '#fff';
   if (!(s.flags & 1)) return;
@@ -280,8 +318,10 @@ function drawShip(s, isMe) {
     ctx.beginPath(); ctx.moveTo(bx, 5 * PIX); ctx.lineTo(bx - fl * k * 1.4, 0); ctx.lineTo(bx, -5 * PIX); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
-  glow(sx, sy, 22 * k + 6, color, 0.35);
-  drawShipSprite(color, sx, sy, s.angle, 1);
+  drawTrail(s, color);
+  glow(sx, sy, 22 * k + 6, color, isMe ? 0.5 : 0.35);
+  drawShipSprite(color, sx, sy, s.angle, prot || myDecoy ? 0.55 : 1);
+  if (!isMe) flashShip(s, sx, sy);
   if (s.cargo >= 5) { // gold cargo pips on the hull
     ctx.fillStyle = s.cargo >= 9 ? '#ffd166' : 'rgba(255,209,102,0.7)';
     const bx = Math.round((sx - Math.cos(s.angle) * 5 * PIX) / PIX) * PIX, by = Math.round((sy - Math.sin(s.angle) * 5 * PIX) / PIX) * PIX;
@@ -290,16 +330,38 @@ function drawShip(s, isMe) {
   if (s.flags & 32) {
     for (let i = 0; i < 2; i++) addParticle(s.x + (Math.random() - 0.5) * 20, s.y + (Math.random() - 0.5) * 20, 0, 0, 0.2, '#7df9ff', 2);
   }
+  drawShipExtras(s, sx, sy, isMe);
+  if (isMe) { // white corner brackets: always find your own ship in a pile-up
+    const r = 24 * k + 5, l = PIX * 3;
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const x = Math.round((sx + dx * r) / PIX) * PIX, y = Math.round((sy + dy * r) / PIX) * PIX;
+      ctx.fillRect(dx < 0 ? x : x - l, y, l, PIX); ctx.fillRect(x, dy < 0 ? y : y - l, PIX, l);
+    }
+    emoteQueue.push([pid, sx, sy - r]);
+  }
   if (!isMe) {
-    // name tag
-    const ty = sy - 26 * k - 8;
+    // name tag, moved up if another ship's tag is already there
+    let ty = sy - 26 * k - 8;
     ctx.font = '400 12px "Jersey 10", monospace'; ctx.textAlign = 'center';
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.85)'; ctx.lineJoin = 'round';
     const isLeader = pid === leaderId(), bty = global && global.bty;
     const revenge = info && info.rv === pid && pid !== myId;
-    const label = myDecoy ? 'DECOY' : (revenge ? 'REVENGE ' : '') + (p ? p.name : '?')
-      + (isLeader && bty && pid !== myId ? ` $${bty}` : '') + (s.flags & 64 ? ' (reconnecting)' : '');
+    const WS = STRINGS.world;
+    const label = myDecoy ? WS.decoyTag : (p ? p.name : '?') + (isLeader && bty && pid !== myId ? ` $${bty}` : '') + (s.flags & 64 ? ' ' + WS.reconnectingTag : '');
+    const half = ctx.measureText(label).width / 2 + 3;
+    for (let n = 0; n < 6; n++) {
+      const hitBox = tags.find(t => Math.abs(t.x - sx) < t.w + half && Math.abs(t.y - ty) < 19);
+      if (!hitBox) break;
+      ty = hitBox.y - 19;
+    }
+    tags.push({ x: sx, y: ty, w: half });
     ctx.strokeText(label, sx, ty); ctx.fillStyle = revenge ? '#ff5c7a' : color; ctx.fillText(label, sx, ty);
+    if (!myDecoy && revenge) { // red ring marks your revenge target without stacking more text
+      ctx.strokeStyle = '#ff5c7a'; ctx.lineWidth = PIX; ctx.setLineDash([6, 6]); ctx.lineDashOffset = -time * 20;
+      circle(sx, sy, 30 * k + 6); ctx.stroke(); ctx.setLineDash([]);
+    }
+    emoteQueue.push([pid, sx, ty - (isLeader || revenge ? 30 : 12)]);
     if (!myDecoy && (isLeader || revenge)) { // pixel crown / crossed swords above the name
       const ic = isLeader ? 'crown' : 'swords', rows = ICONS[ic], iw = rows[0].length * PIX;
       const ix = Math.round((sx - iw / 2) / PIX) * PIX, iy = Math.round((ty - 14 - rows.length * PIX) / PIX) * PIX;
@@ -325,7 +387,7 @@ function drawFinalDelivery(list) {
   circle(sx, sy, r); ctx.stroke();
   ctx.font = '400 12px "Jersey 10", monospace'; ctx.textAlign = 'center';
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.9)';
-  const t = id === myId ? `YOU HAVE THE FINAL DELIVERY: $${val}. BANK IT!` : `FINAL DELIVERY $${val}`;
+  const t = say(id === myId ? STRINGS.world.fdYou : STRINGS.world.fdOther, { value: val });
   ctx.strokeText(t, sx, sy + r + 16); ctx.fillStyle = '#ffd166'; ctx.fillText(t, sx, sy + r + 16);
 }
 function drawReticle(list, ip) {
@@ -340,7 +402,7 @@ function drawReticle(list, ip) {
   for (let i = 0; i < 4; i++) { ctx.rotate(Math.PI / 2); ctx.beginPath(); ctx.arc(0, 0, r, -0.35, 0.35); ctx.stroke(); }
   ctx.restore();
   ctx.font = '400 10px "Jersey 10", monospace'; ctx.textAlign = 'center'; ctx.fillStyle = col;
-  ctx.fillText(info.w === W_MISSILES ? 'LOCKED' : 'FOCUS', x, y + r + 12);
+  ctx.fillText(info.w === W_MISSILES ? STRINGS.world.locked : STRINGS.world.focus, x, y + r + 12);
 }
 function drawProjectiles(ip) {
   if (!ip) return;
@@ -439,7 +501,7 @@ function drawFreighter(ip) {
     const w = 70; ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(sx - w / 2, sy - 48 * k - 12, w, 5);
     ctx.fillStyle = '#ff9f43'; ctx.fillRect(sx - w / 2, sy - 48 * k - 12, w * b[3] / 100, 5);
     ctx.font = '400 11px "Jersey 10", monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffb36b';
-    ctx.fillText('DERELICT: SHOOT IT OPEN', sx, sy - 48 * k - 18);
+    ctx.fillText(STRINGS.world.derelict, sx, sy - 48 * k - 18);
     return;
   }
   ctx.save(); ctx.translate(sx, sy); ctx.rotate(b[2]);
@@ -469,5 +531,5 @@ function drawCore() {
   ctx.setLineDash([12, 10]); ctx.lineDashOffset = time * 12; circle(sx, sy, r); ctx.stroke(); ctx.setLineDash([]);
   ctx.textAlign = 'center'; ctx.font = '400 12px "Jersey 10", monospace';
   ctx.fillStyle = warn ? '#ff5d5d' : 'rgba(255,170,110,0.6)';
-  if (sy - r - 10 < H - 90 && sy - r - 10 > 60) ctx.fillText(warn ? `SOLAR FLARE IN ${Math.max(1, Math.ceil(coreFlare))}` : 'CORE · RARE ORE', sx, sy - r - 10);
+  if (sy - r - 10 < H - 90 && sy - r - 10 > 60) ctx.fillText(warn ? say(STRINGS.world.flare, { s: Math.max(1, Math.ceil(coreFlare)) }) : STRINGS.world.core, sx, sy - r - 10);
 }
