@@ -5,7 +5,7 @@ This file replaces the older team files (`.team/HOW_WE_WORK.md`, the owner list 
 
 ## What I found
 
-- **No split needed.** The game is already in 26 code files under `src/`. `npm run build` turns them into the single `index.html` and `server.js` that Render needs.
+- **No split needed.** The game is already in 28 separate files under `src/`. `npm run build` turns them into the single `index.html` and `server.js` that Render needs.
 - **It runs.** Checked today: it builds, 31 of 31 rule tests pass, and a real browser plays a match on phone size and PC size (60 fps on this machine, not a real phone).
 - **First tasks 1, 2 and 3 are already in the game, and on `main`** (the branch I take to be live). Their tests pass:
   - Sniper: hold to charge about 1.3 s, let go to fire, full charge kills in one hit, a tap does nothing.
