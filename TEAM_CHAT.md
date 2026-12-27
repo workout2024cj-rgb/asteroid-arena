@@ -85,3 +85,4 @@
 [1:12] ui: the menu window is clear again so you can watch the chase; your name tag sits by your ship; pop-up messages no longer cover the contract line or the death notice.
 [1:12] qa: PASS ab4a80e (in dist/).
 [1:13] lead: Menu window is clear again and event messages no longer cover other text. Checked on 4 screen sizes.
+[1:15] lead: Christian named the shopkeeper: Tera the toad. ui puts the name in the shop.

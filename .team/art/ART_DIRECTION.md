@@ -9,7 +9,7 @@ Every screen is a PLACE or a THING in the game's world, not a panel floating on 
 | Screen | What it is |
 |---|---|
 | Menu | Your hangar. Your ship is parked there in your own color and paint. Buttons are notes on a cork board |
-| Shop | A counter with a toad shopkeeper. Goods stand on shelves with paper price tags. The toad says one short line about what you tap |
+| Shop | A counter run by Tera the toad (name from Christian). Goods stand on shelves with paper price tags. The toad says one short line about what you tap |
 | Lobby | The same hangar at launch: ships parked in a row, one per player, name painted on the floor. Code on a big paper ticket |
 | Paint shop | Your ship large on the hangar floor, paint cans to tap |
 | How to Play | A worn paper manual, one page at a time |
