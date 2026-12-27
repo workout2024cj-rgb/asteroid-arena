@@ -3,7 +3,7 @@ const SHIP_R = 14;
 // Boost bar (safe to tweak; used by both the server and the phone's prediction)
 const BOOST_DRAIN_S = 1.6;   // seconds a full bar lasts while boost is held
 const BOOST_REFILL_S = 4;    // seconds to refill from empty to full
-const BOOST_DELAY_S = 0.5;   // pause after boosting before the bar refills
+const BOOST_DELAY_S = 0.55;  // pause after boosting before the bar refills
 const BOOST_UNLOCK = 0.25;   // after running dry, boost stays locked until the bar is this full
 const BOOST_TAP_S = 0.2;     // a quick tap still gives a dash this long
 const BOOST_KICK = 0.3;      // instant shove when boost starts, as a share of top speed
@@ -21,7 +21,6 @@ function step(s, inp, dt, walls, rocks) {
   const oc = s.oc > 0;
   if (oc) bl = 0;
   let kick = false;
-  if (!inp.b && bt < dt * 0.75) bt = 0; // let go: it stops now, only a tap plays out its short dash
   if (inp.b && !dis && !bl && (bt > 0 || oc || en > 0)) {
     if (bt <= 0) { bt = BOOST_TAP_S; kick = true; }
     bt = Math.max(bt, dt * 1.5); // stays lit for as long as it is held
