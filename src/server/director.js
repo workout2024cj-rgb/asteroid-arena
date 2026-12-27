@@ -11,7 +11,7 @@ function breakDerelict(l, att) {
     l.pickups.push({ id: l.nextId++, x: f.x, y: f.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, kind: 'decoy', expire: l.t + 45 });
   }
   l.fx.push(['x', Math.round(f.x), Math.round(f.y), 5, -1]);
-  l.fx.push(['m', att ? `${att.name} cracked the derelict open! Grab the crates!` : 'The derelict broke apart! Grab the crates!']);
+  l.fx.push(att ? ['m', 'derelictBy', { name: att.name }] : ['m', 'derelict']);
   const e = l.events.find(ev => ev.id === f.ev);
   if (e) e.state = 'done';
   l.freighter = null;
@@ -32,7 +32,7 @@ function damageFreighter(l, amt, att) {
     dropLoot(l, f.x, f.y, units, value, 4, att ? att.team : null, 'npc', 8);
     l.pickups.push({ id: l.nextId++, x: f.x, y: f.y, vx: rand(-80, 80), vy: rand(-80, 80), kind: 'decoy', expire: l.t + 45 });
     l.fx.push(['x', Math.round(f.x), Math.round(f.y), 5, -1]);
-    l.fx.push(['m', `${att ? att.name : 'Someone'} destroyed the freighter!`]);
+    l.fx.push(att ? ['m', 'freighterDown', { name: att.name }] : ['m', 'freighterDownAnon']);
     const e = l.events.find(ev => ev.id === f.ev);
     if (e) e.state = 'done';
     l.freighter = null;
@@ -45,7 +45,7 @@ function bossKilled(l, att) {
   const f = l.freighter;
   l.fx.push(['x', Math.round(f.x), Math.round(f.y), 5, -1], ['x', Math.round(f.x + 50), Math.round(f.y - 30), 5, -1], ['x', Math.round(f.x - 45), Math.round(f.y + 35), 5, -1]);
   if (typeof bossDown === 'function') bossDown(l, f, att); // rewards (combat.js)
-  l.fx.push(['m', `${att ? att.name : 'Someone'} destroyed the mothership!`]);
+  l.fx.push(att ? ['m', 'bossDown', { name: att.name }] : ['m', 'The mothership is down!']);
   const e = l.events.find(ev => ev.id === f.ev);
   if (e) e.state = 'done';
   l.freighter = null;
@@ -72,7 +72,7 @@ function updateSupply(l, e) {
   if (e.prog < 100) return;
   const p = l.players.get(e.holder) || holder;
   if (typeof giveSupply === 'function') giveSupply(l, p);
-  l.fx.push(['pk', p.id, 2], ['x', Math.round(e.x), Math.round(e.y), 3, -1], ['m', `${p.name} cracked the supply pod!`]);
+  l.fx.push(['pk', p.id, 2], ['x', Math.round(e.x), Math.round(e.y), 3, -1], ['m', 'supplyCracked', { name: p.name }]);
   endEvent(l, e);
 }
 
@@ -210,10 +210,10 @@ function updateEvents(l) {
   }
   // Final Delivery: in the last 30s the richest unbanked cargo is revealed
   if (left <= FINAL_DELIVERY_S && l.tick % 10 === 0) {
-    if (!l.fdStarted) { l.fdStarted = true; l.fx.push(['m', 'FINAL DELIVERY: the richest cargo is marked. Stop it or bank it!']); }
+    if (!l.fdStarted) { l.fdStarted = true; l.fx.push(['m', 'fdStart']); }
     let best = null;
     for (const p of l.players.values()) if (p.alive && p.cargo.value >= 60 && (!best || p.cargo.value > best.cargo.value)) best = p;
-    if (best && best.id !== l.fdId) l.fx.push(['m', `${best.name} is carrying $${Math.round(best.cargo.value)}: stop them!`]);
+    if (best && best.id !== l.fdId) l.fx.push(['m', 'fdCarry', { name: best.name, cash: Math.round(best.cargo.value) }]);
     l.fdId = best ? best.id : 0; l.fdVal = best ? Math.round(best.cargo.value) : 0;
   }
   for (const e of l.events) {
@@ -223,7 +223,7 @@ function updateEvents(l) {
       const f = l.freighter;
       f.x += f.vx * DT; f.y += f.vy * DT;
       e.x = f.x; e.y = f.y;
-      if (Math.hypot(f.x - e.ex, f.y - e.ey) < 60) { l.fx.push(['m', 'The freighter escaped.']); endEvent(l, e); }
+      if (Math.hypot(f.x - e.ex, f.y - e.ey) < 60) { l.fx.push(['m', 'freighterEscaped']); endEvent(l, e); }
     }
     if ((e.type === 'shower' || e.type === 'giant') && !e.ast.some(id => l.world.asteroids.has(id))) endEvent(l, e);
     if (e.type === 'supply') updateSupply(l, e);
@@ -231,7 +231,7 @@ function updateEvents(l) {
       const f = l.freighter;
       f.x += f.vx * DT; f.y += f.vy * DT; e.x = f.x; e.y = f.y;
       if (typeof bossTick === 'function') bossTick(l, f, e); // its attacks (combat.js)
-      if (Math.hypot(f.x - e.ex, f.y - e.ey) < 60 || l.t >= e.endsAt) { l.fx.push(['m', 'The mothership got away.']); endEvent(l, e); }
+      if (Math.hypot(f.x - e.ex, f.y - e.ey) < 60 || l.t >= e.endsAt) { l.fx.push(['m', 'bossEscaped']); endEvent(l, e); }
     }
     if (e.state !== 'active') continue;
     if (e.type === 'derelict' && l.freighter && l.freighter.ev === e.id && l.t >= e.breakAt) breakDerelict(l, null);

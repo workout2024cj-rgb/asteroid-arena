@@ -251,7 +251,7 @@ function handle(ws, m) {
     case 'create': {
       if (l) return;
       const code = newCode();
-      if (!code) return send(ws, { t: 'error', msg: 'Server is busy, try again.' });
+      if (!code) return send(ws, { t: 'error', k: 'serverBusy', msg: 'Server is busy, try again.' });
       const lobby = { code, players: new Map(), hostId: null, state: 'lobby', mode: 'ffa', emptySince: null, bases: new Map(), dur: MATCH_SECONDS, twistPick: 'none', re: new Set() };
       lobbies.set(code, lobby);
       addHuman(ws, lobby, m.name);
@@ -269,10 +269,10 @@ function handle(ws, m) {
       if (l) return;
       const code = str(m.code).replace(/\D/g, '');
       const lobby = lobbies.get(code);
-      if (!lobby) return send(ws, { t: 'error', msg: 'No lobby with that code.' });
+      if (!lobby) return send(ws, { t: 'error', k: 'noLobby', msg: 'No lobby with that code.' });
       if (lobby.players.size >= MAX_SHIPS) {
         const bot = [...lobby.players.values()].find(q => q.bot);
-        if (!bot) return send(ws, { t: 'error', msg: 'That lobby is full (8 ships).' });
+        if (!bot) return send(ws, { t: 'error', k: 'lobbyFull', msg: 'That lobby is full (8 ships).' });
         removePlayer(lobby, bot);
       }
       addHuman(ws, lobby, m.name);

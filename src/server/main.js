@@ -108,7 +108,7 @@ function tickMatch(l) {
             const v = p.cargo.value;
             const fd = l.fdId === p.id ? 1.5 : 1; // banking the final delivery pays extra
             const pts = v * (golden ? 2 : 1) * (rush ? 1.5 : 1) * p.catchup * fd, cash = v * (rush ? 1.5 : 1) * p.catchup * (l.cashMul || 1);
-            if (fd > 1) { l.fx.push(['m', `${p.name} banked the final delivery! +${Math.round(pts)} pts`]); l.fdId = 0; }
+            if (fd > 1) { l.fx.push(['m', 'fdBanked', { name: p.name, pts: Math.round(pts) }]); l.fdId = 0; }
             p.score += pts; p.cash += cash;
             l.fx.push(['d', Math.round(p.x), Math.round(p.y), Math.round(pts), p.id]);
             p.cargo = { units: 0, value: 0, ti: 0 };
@@ -185,19 +185,19 @@ function endMatch(l) {
   let winner;
   if (l.mode === 'team') winner = ts[0] === ts[1] ? 'Draw' : TEAM_NAMES[ts[0] > ts[1] ? 0 : 1];
   else winner = list[0] ? list[0].name : '';
-  const top = (key, fmt) => {
+  const top = key => { // [name, number]; the phone writes the words around it (STRINGS.awards)
     const p = list.slice().sort((a, b) => b[key] - a[key])[0];
-    return p && p[key] > 0 ? [p.name, fmt(p[key])] : ['-', ''];
+    return p && p[key] > 0 ? [p.name, Math.round(p[key])] : ['-', null];
   };
   const surv = list.filter(p => p.score > 0).sort((a, b) => a.deaths - b.deaths || b.score - a.score)[0];
   l.results = {
     mode: l.mode, winner,
     teams: l.mode === 'team' ? ts.map(Math.round) : null,
-    standings: list.map(p => [p.id, p.name, p.color, p.teamIdx, Math.round(p.score), p.kills, p.deaths, p.bot ? 1 : 0]),
+    standings: list.map(p => [p.id, p.name, p.color, p.teamIdx, Math.round(p.score), p.kills, p.deaths, p.bot ? 1 : 0, Math.round(p.mined)]),
     awards: [
-      ['Top Miner', ...top('mined', v => `${Math.round(v)} ore mined`)],
-      ['Pirate', ...top('stolen', v => `${Math.round(v)} value stolen`)],
-      ['Survivor', surv ? surv.name : '-', surv ? `${surv.deaths} death${surv.deaths === 1 ? '' : 's'}` : ''],
+      ['topMiner', ...top('mined')],
+      ['pirate', ...top('stolen')],
+      ['survivor', surv ? surv.name : '-', surv ? surv.deaths : null],
     ],
   };
   l.state = 'ended';
