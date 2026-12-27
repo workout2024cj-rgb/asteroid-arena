@@ -46,18 +46,18 @@ const ORE = {
   volatile: { value: 0, mine: 0, min: 30, max: 30, count: 6, zone: [500, 1500] },
 };
 const CORE_R = 420;              // the rich core
-const KILL_LOSS_TOP = 0.1, KILL_LOSS_LAST = 0.03; // share of points a killed player loses, by rank
-const CATCHUP_MAX = 0.25;       // last place earns +25% per delivery
+const KILL_LOSS_TOP = 0.1, KILL_LOSS_LAST = 0.045; // share of points a killed player loses, by rank
+const CATCHUP_MAX = 0.15;       // last place earns +15% per delivery
 const FINAL_SECONDS = 180;      // final phase: deliveries score double + big core events
 const UPGRADES = ['cargo', 'mining', 'engines', 'shields', 'hull', 'dmg', 'sys'];
 const UPGRADE_COST = [150, 300, 550, 900, 1400];
 const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'sniper', 'drones', 'gravity', 'chain', 'mines', 'ricochet', 'harpoon'];
 const WEAPONS = {
-  pulse:    { price: 0,    cd: 0.19, dmg: 14,  speed: 1200, range: 800 },
+  pulse:    { price: 0,    cd: 0.2,  dmg: 14,  speed: 1200, range: 800 },
   scatter:  { price: 1200, cd: 0.6,  dmg: 11,  speed: 880,  range: 420, pellets: 6, spread: 0.32 },
   // Heat Laser: damage climbs the longer the beam stays on a target (heatUp s to max), cools off fast when it slips
-  laser:    { price: 1400, dps: 100, range: 400, cold: 0.6, hot: 3.0, heatUp: 1.2, coolDown: 1.6 },
-  missiles: { price: 1800, cd: 1.7,  dmg: 18,  speed: 650,  range: 1300, count: 3, turn: 3.8 },
+  laser:    { price: 1400, dps: 92, range: 400, cold: 0.6, hot: 3.0, heatUp: 1.2, coolDown: 1.6 },
+  missiles: { price: 1800, cd: 1.7,  dmg: 17,  speed: 650,  range: 1300, count: 3, turn: 3.8 },
   drones:   { price: 2000, cd: 0.55, dmg: 7,   speed: 1250, range: 500, focusRange: 680, orbit: 46 },
   // Chain Lightning: lock cone = coneBase + coneGrow x distance on each side of your aim; asteroids/walls block the lock
   chain:    { price: 2200, cd: 0.75, dmg: 22,  range: 450, jump: 250, jumps: 3, falloff: 0.75, coneBase: 40, coneGrow: 0.12 },
@@ -67,17 +67,17 @@ const WEAPONS = {
   // a FULL charge destroys any ship (bubble shield blocks it) and does fullDmg to the freighter and drones.
   // cd = wait after a full shot (partial shots wait less). slow = your top speed while charging.
   sniper:   { price: 2600, charge: 1.4, minCharge: 0.15, minDmg: 25, maxDmg: 90, fullDmg: 160, cd: 3.0, slow: 0.6, range: 1200 },
-  ion:      { price: 2800, cd: 1.3,  dmg: 38,  speed: 1400, range: 900, drain: 50, disable: 1 },
+  ion:      { price: 2800, cd: 1.35, dmg: 33,  speed: 1400, range: 900, drain: 50, disable: 1 },
 };
 // Mine Layer: drops behind you, arms after `arm` s, lights a short fuse when a ship gets within `trigger`, then blasts.
 // Shooting a mine destroys it harmlessly. At most `max` of yours at once.
 WEAPONS.mines = { price: 1500, cd: 0.9, dmg: 65, max: 5, arm: 0.7, trigger: 95, fuse: 0.3, blast: 150, life: 30 };
 // Ricochet Disc: bounces off rocks and walls up to `bounces` times, each bounce multiplies its damage by `grow`.
 // Range is long (speed x life) so trick shots around cover have room to work.
-WEAPONS.ricochet = { price: 1900, cd: 0.55, dmg: 24, speed: 800, range: 1400, bounces: 4, grow: 1.25, r: 9 };
+WEAPONS.ricochet = { price: 1900, cd: 0.55, dmg: 25, speed: 900, range: 1400, bounces: 4, grow: 1.25, r: 9 };
 // Harpoon: hooks a ship, reels it in and drains its cargo into yours for up to `hold` s. Low damage, big piracy.
 // The line snaps if the victim boosts for `breakBoost` s, gets a rock between you, or gets `snap` away. cd starts on firing.
-WEAPONS.harpoon = { price: 2300, cd: 2.8, dmg: 30, dps: 28, speed: 1100, range: 560, hold: 2.5, pull: 900, siphon: 9, breakBoost: 0.3, snap: 750 };
+WEAPONS.harpoon = { price: 2300, cd: 2.8, dmg: 30, dps: 28, speed: 1100, range: 560, hold: 2.5, pull: 900, siphon: 13, breakBoost: 0.3, snap: 750 };
 const MISSILE_LOCK_RANGE = 1000;
 const MISSILE_BREAK_S = 0.4;   // boost this long without a break to shake missiles off (a quick tap is not enough)
 // Boost bar numbers live at the top of src/shared/step.js (the phone needs them too).
@@ -102,7 +102,7 @@ function matchEconomy(sec) {
   return sec <= 360 ? { start: 800, mult: 1.8 } : sec <= 660 ? { start: 300, mult: 1.3 } : { start: 0, mult: 1 };
 }
 // Mothership attacks: warns, then either aimed bursts or a slow ring of shots with a gap to slip through
-const BOSS_HULL = 0.75;       // mothership toughness (also scales with match length and number of ships)
+const BOSS_HULL = 1.15;       // mothership toughness (also scales with match length and number of ships)
 const BOSS_ATK = { every: 5.5, warn: 1.1, range: 950, dmg: 16, bursts: 3, volleySpeed: 430, ringSlots: 14, ringGap: 3, ringSpeed: 250 };
 // Mothership reward: cash and points split by share of damage; the last shot also gets a bubble + overcharge
 const BOSS_PRIZE = { cash: 1800, points: 1000, minShare: 0.03 };
@@ -120,7 +120,7 @@ const WARP = { price: 350, charge: 2 };
 const GUN_ORDER = ['scatter', 'missiles', 'drones', 'chain', 'gravity', 'laser', 'ion', 'harpoon', 'ricochet', 'mines', 'sniper', 'pulse'];
 const GUN_LEVEL = 2, GUN_RESPAWN_S = 2;
 const GUN_BOOST = { harpoon: 1.6, mines: 1.5 };
-const FINAL_STEAL = 1.5;   // final phase: kills move this many times more points (still never more than the victim has)
+const FINAL_STEAL = 1.25;  // final phase: kills move this many times more points (still never more than the victim has)
 const DISABLE_IMMUNE_S = 2; // after an ion stall wears off you cannot be stalled again this long
 // Match twists the host can pick
 const TWIST = {

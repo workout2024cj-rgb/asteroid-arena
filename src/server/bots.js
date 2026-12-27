@@ -74,7 +74,8 @@ function chooseGoal(l, p) {
   const attacker = l.players.get(p.lastHitBy);
   if (attacker && attacker.alive && l.t - p.lastHitAt < 3 && dist(p, attacker) < sk.chase) { ai.goal = 'fight'; ai.tgt = attacker.id; return; }
   if (p.diff >= 1) {
-    const huntR = p.diff === 2 ? 900 : 350, huntF = p.diff === 2 ? 0.45 : 0.6;
+    const harp = p.weapon === 'harpoon'; // pirates go looking for full holds
+    const huntR = harp ? 1400 : p.diff === 2 ? 900 : 350, huntF = harp ? 0.15 : p.diff === 2 ? 0.45 : 0.6;
     for (const q of l.players.values()) {
       if (!enemyOf(p.team, q) || q.prot > 0 || dogpile(l, p, q)) continue;
       if (dist(p, q) < huntR && q.cargo.units / q.cap > huntF) { ai.goal = 'fight'; ai.tgt = q.id; return; }
@@ -83,7 +84,7 @@ function chooseGoal(l, p) {
     if (l.freighter && dist(p, l.freighter) < (big ? 2600 : 1300) && (!big || hullF > 0.3)) { ai.goal = 'fight'; ai.tgt = -1; return; }
   }
   ai.hunt = false;
-  if (p.diff >= 1 && l.t > l.dur - l.fin && cargoF < 0.7 && hullF > 0.4) { // finale: go after whoever is worth it
+  if (p.diff >= 1 && l.t > l.dur - l.fin && p.id % 3 === 0 && cargoF < 0.55 && hullF > 0.4) { // finale: go after whoever is worth it
     let prey = null, worth = 0;
     for (const q of l.players.values()) {
       if (!enemyOf(p.team, q) || q.prot > 0 || dogpile(l, p, q)) continue;

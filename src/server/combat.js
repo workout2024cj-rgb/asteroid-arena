@@ -124,7 +124,7 @@ function bossShot(l, f, a, speed, life) {
 function bossTick(l, f) {
   const c = BOSS_ATK;
   if (!f.atk) { // first tick: size the hull for this match
-    const k = Math.max(0.3, Math.min(1, l.dur / 900)) * BOSS_HULL * (0.55 + 0.45 * l.players.size / 8);
+    const k = (0.45 + 0.35 * Math.min(1.33, l.dur / 900)) * BOSS_HULL * (0.55 + 0.45 * l.players.size / 8);
     f.hull *= k; f.max *= k;
   }
   if (!f.atk) f.atk = { wait: 3, kind: 1, warn: 0, left: 0, gap: 0, angle: 0 };
