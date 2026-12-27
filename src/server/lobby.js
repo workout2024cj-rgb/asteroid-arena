@@ -84,7 +84,7 @@ function removePlayer(l, p) {
     for (const q of l.players.values()) if (q.killerId === p.id) q.killerId = 0;
   }
   if (l.hostId === p.id) {
-    const h = humans(l)[0];
+    const h = humans(l).find(q => q.ws) || humans(l)[0]; // someone who is actually there, if possible
     l.hostId = h ? h.id : null;
   }
   if (humans(l).length === 0) {
@@ -112,7 +112,7 @@ function dropped(ws) {
     const h = humans(l).find(q => q.ws);
     if (h) l.hostId = h.id;
   }
-  broadcastLobby(l);
+  if (!rematchIfReady(l)) broadcastLobby(l); // on the end screen they may have been the last one still undecided
 }
 function resume(ws, code, tok) {
   const l = lobbies.get(str(code));
@@ -124,7 +124,8 @@ function resume(ws, code, tok) {
   }
   p.ws = ws; p.awayAt = 0; p.queue = []; p.lastSeq = 0;
   ws.player = p; ws.lobby = l;
-  if (l.hostId === null || !l.players.has(l.hostId)) l.hostId = p.id;
+  const host = l.players.get(l.hostId);
+  if (!host || !host.ws) l.hostId = p.id; // never leave the buttons with someone who isn't there
   send(ws, { t: 'welcome', id: p.id, code: l.code, tok: p.tok, resumed: 1 });
   broadcastLobby(l);
   if (l.state === 'playing') sendWorld(l, p);

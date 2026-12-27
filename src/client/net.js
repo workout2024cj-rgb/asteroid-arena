@@ -52,14 +52,25 @@ function connect() {
   ws.onerror = () => {};
 }
 function sendMsg(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+// A phone that switched from wifi to mobile keeps a socket that looks open but is dead, and closing it politely can
+// take minutes: walk away from it and start a new one (the ship is kept for 30 s).
+function abandon() {
+  const sock = ws, closed = sock && sock.onclose;
+  if (!closed) return;
+  sock.onopen = sock.onmessage = sock.onclose = null;
+  try { sock.close(); } catch (_) {}
+  closed();
+}
 setInterval(() => {
+  // the server answers a ping every second, so 5 silent seconds mean the connection is gone
+  if (connected && document.visibilityState === 'visible' && Date.now() - lastMsgAt > 5000) abandon();
   if (connected) sendMsg({ t: 'p', c: performance.now() });
   if (connected && phase !== 'menu') saveSess();
   if (droppedAt) { if (Date.now() - droppedAt > REJOIN_MS) giveUp(STRINGS.menu.lostLobby); else showReconn(true); }
 }, 1000);
 // Phones freeze the page in the background; a socket that went quiet is replaced right away on return
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && ws && connected && Date.now() - lastMsgAt > 3000) { try { ws.close(); } catch (_) {} }
+  if (document.visibilityState === 'visible' && connected && Date.now() - lastMsgAt > 3000) abandon();
 });
 
 function onMsg(m) {
