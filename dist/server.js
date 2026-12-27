@@ -50,7 +50,7 @@ const CATCHUP_MAX = 0.4;        // last place earns +40% per delivery
 const FINAL_SECONDS = 180;      // final phase: deliveries score double + big core events
 const UPGRADES = ['cargo', 'mining', 'engines', 'shields', 'hull', 'dmg', 'sys'];
 const UPGRADE_COST = [150, 300, 550, 900, 1400];
-const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'sniper', 'drones', 'gravity', 'chain'];
+const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'sniper', 'drones', 'gravity', 'chain', 'mines'];
 const WEAPONS = {
   pulse:    { price: 0,    cd: 0.18, dmg: 15,  speed: 1200, range: 800 },
   scatter:  { price: 1200, cd: 0.6,  dmg: 11,  speed: 880,  range: 420, pellets: 6, spread: 0.32 },
@@ -65,9 +65,12 @@ const WEAPONS = {
   // Sniper: hold to charge (seconds), let go to fire. Below minCharge = nothing. Damage grows from minDmg to maxDmg;
   // a FULL charge destroys any ship (bubble shield blocks it) and does fullDmg to the freighter and drones.
   // cd = wait after a full shot (partial shots wait less). slow = your top speed while charging.
-  sniper:   { price: 2600, charge: 1.4, minCharge: 0.15, minDmg: 25, maxDmg: 90, fullDmg: 160, cd: 2.6, slow: 0.6, range: 1200 },
+  sniper:   { price: 2600, charge: 1.4, minCharge: 0.15, minDmg: 25, maxDmg: 90, fullDmg: 160, cd: 3.0, slow: 0.6, range: 1200 },
   ion:      { price: 2800, cd: 1.3,  dmg: 38,  speed: 1400, range: 900, drain: 50, disable: 1 },
 };
+// Mine Layer: drops behind you, arms after `arm` s, lights a short fuse when a ship gets within `trigger`, then blasts.
+// Shooting a mine destroys it harmlessly. At most `max` of yours at once.
+WEAPONS.mines = { price: 1500, cd: 0.9, dmg: 65, max: 5, arm: 0.7, trigger: 95, fuse: 0.3, blast: 150, life: 30 };
 const MISSILE_LOCK_RANGE = 1000;
 const MISSILE_BREAK_S = 0.4;   // boost this long without a break to shake missiles off (a quick tap is not enough)
 // Boost bar numbers live at the top of src/shared/step.js (the phone needs them too).
@@ -104,8 +107,8 @@ const FFA_COLORS = ['#4fc3ff', '#ff6b6b', '#ffd166', '#06d6a0', '#c77dff', '#ff9
 const TEAM_COLORS = ['#4fc3ff', '#ff6b6b'];
 const TEAM_NAMES = ['Blue Team', 'Red Team'];
 const BOT_NAMES = ['Nova', 'Rook', 'Vega', 'Orion', 'Juno', 'Kestrel', 'Rigel', 'Talon', 'Lyra', 'Cobalt', 'Halley', 'Ember'];
-const PROJ_KINDS = ['p', 's', 'm', 'i', 't', 'g', 'd'];
-const KIND_WEAPON = { p: 'pulse', s: 'scatter', m: 'missiles', i: 'ion', t: 'turret', g: 'gravity', d: 'drones' };
+const PROJ_KINDS = ['p', 's', 'm', 'i', 't', 'g', 'd', 'n'];
+const KIND_WEAPON = { p: 'pulse', s: 'scatter', m: 'missiles', i: 'ion', t: 'turret', g: 'gravity', d: 'drones', n: 'mines' };
 // ===== Shared physics: this is the only copy, the build puts it in both client and server =====
 const SHIP_R = 14;
 // Boost bar (safe to tweak; used by both the server and the phone's prediction)
@@ -395,6 +398,8 @@ function sendSnapshots(l) {
     if (!p.bot && !p.ws) flags |= 64; // reconnecting
     if (p.bub > 0) flags |= 128;
     if (p.oc > 0) flags |= 256;
+    if (p.streak >= 5) flags |= 1024; // wanted
+    else if (p.streak >= 3) flags |= 512; // on fire
     if (l.world.nebulae.some(n => Math.hypot(n.x - p.x, n.y - p.y) < n.r)) flags |= 16;
     return [p.id, Math.round(p.x), Math.round(p.y), Math.round(p.vx), Math.round(p.vy), r2(p.angle), r2(p.aim), flags, Math.round(p.beamLen),
       p.mineTarget || 0, Math.round(100 * Math.max(0, p.hull) / p.maxHull), Math.round(100 * p.shield / p.maxShield),
@@ -432,9 +437,9 @@ function sendSnapshots(l) {
     const sh = coarse.map((s, j) => j === i ? JSON.stringify(own) : s).concat(extra).join(',');
     let cx = p.x, cy = p.y;
     if (!p.alive) { const k = l.players.get(p.killerId); if (k && k.alive) { cx = k.x; cy = k.y; } }
-    const pj = [];
+    const pj = [], mn = []; // mines sit still for a long time, so they travel apart from the flying shots
     for (const b of l.proj) {
-      if (Math.abs(b.x - cx) < VIEW_R && Math.abs(b.y - cy) < VIEW_R) pj.push([b.id, PROJ_KINDS.indexOf(b.kind), Math.round(b.x), Math.round(b.y), b.owner]);
+      if (Math.abs(b.x - cx) < VIEW_R && Math.abs(b.y - cy) < VIEW_R) (b.kind === 'n' ? mn : pj).push([b.id, PROJ_KINDS.indexOf(b.kind), Math.round(b.x), Math.round(b.y), b.owner]);
     }
     const lt = [];
     for (const c of l.loot) {
@@ -453,7 +458,7 @@ function sendSnapshots(l) {
       al: p.alive ? 1 : 0, rs: p.alive ? 0 : Math.max(0, Math.ceil(p.respawnAt - l.t)), k: p.killerId, dk: p.dock ? 1 : 0,
       own: [...p.owned].map(x => WEAPON_IDS.indexOf(x)), cm: r2(p.catchup), stk: p.streak, dc: p.decoys,
       w: WEAPON_IDS.indexOf(p.weapon), sl: p.slots.map(x => x ? WEAPON_IDS.indexOf(x) : -1), act: p.active, lk: p.lockId, u: UPGRADES.map(k => p.upg[k]), mr: Math.round(p.mineRange), tm: p.team,
-      rv: p.revengeOn || 0, ud: p.underdog || 0,
+      rv: p.revengeOn || 0, ud: p.underdog || 0, ct: p.ct || 0, // ct = contract [key, have, need, reward]
     };
     let out = `"t":"s","a":${p.lastSeq},"sh":[${sh}],${common}`;
     let diff = '';
@@ -463,7 +468,7 @@ function sendSnapshots(l) {
     }
     if (diff) out += `,"me":{${diff}}`;
     if (full) out += ',"full":1';
-    for (const [k, v] of [['bs', bases], ['lt', JSON.stringify(lt)], ['pk', JSON.stringify(pk)], ['fr', fr], ['pj', JSON.stringify(pj)]]) {
+    for (const [k, v] of [['bs', bases], ['lt', JSON.stringify(lt)], ['pk', JSON.stringify(pk)], ['fr', fr], ['pj', JSON.stringify(pj)], ['mn', JSON.stringify(mn)]]) {
       if (sent[k] !== v) { sent[k] = v; out += `,"${k}":${v}`; }
     }
     send(p.ws, `{${out}}`);
@@ -479,7 +484,7 @@ function handle(ws, m) {
     case 'create': {
       if (l) return;
       const code = newCode();
-      if (!code) return send(ws, { t: 'error', msg: 'Server is busy, try again.' });
+      if (!code) return send(ws, { t: 'error', k: 'serverBusy', msg: 'Server is busy, try again.' });
       const lobby = { code, players: new Map(), hostId: null, state: 'lobby', mode: 'ffa', emptySince: null, bases: new Map(), dur: MATCH_SECONDS, twistPick: 'none', re: new Set() };
       lobbies.set(code, lobby);
       addHuman(ws, lobby, m.name);
@@ -497,10 +502,10 @@ function handle(ws, m) {
       if (l) return;
       const code = str(m.code).replace(/\D/g, '');
       const lobby = lobbies.get(code);
-      if (!lobby) return send(ws, { t: 'error', msg: 'No lobby with that code.' });
+      if (!lobby) return send(ws, { t: 'error', k: 'noLobby', msg: 'No lobby with that code.' });
       if (lobby.players.size >= MAX_SHIPS) {
         const bot = [...lobby.players.values()].find(q => q.bot);
-        if (!bot) return send(ws, { t: 'error', msg: 'That lobby is full (8 ships).' });
+        if (!bot) return send(ws, { t: 'error', k: 'lobbyFull', msg: 'That lobby is full (8 ships).' });
         removePlayer(lobby, bot);
       }
       addHuman(ws, lobby, m.name);
@@ -1274,6 +1279,12 @@ function fireWeapons(l, p) {
       const ang = a + (i - 1) * 0.25;
       addProj(l, { ...base, kind: 'm', vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life, r: 5, target, turn: w.turn });
     }
+  } else if (p.weapon === 'mines') {
+    const mine = l.proj.filter(b => b.kind === 'n' && b.owner === p.id && !b.gone);
+    if (mine.length >= w.max) mine[0].gone = true; // the oldest one fizzles out
+    const back = p.angle + Math.PI;
+    addProj(l, { ...base, kind: 'n', x: p.x + Math.cos(back) * 30, y: p.y + Math.sin(back) * 30,
+      vx: 0, vy: 0, life: w.life, age: 0, fuse: 0, r: 12 });
   } else if (p.weapon === 'ion') {
     addProj(l, { ...base, kind: 'i', vx: dx * spd, vy: dy * spd, life, r: 7, ion: { drain: w.drain, dis: w.disable } });
   }
@@ -1306,6 +1317,7 @@ function sniperShot(l, p, aim) {
   p.fireCd = w.cd * (0.35 + 0.65 * c) * p.cdMul;
   const r = castRay(l, p, dx, dy, w.range);
   dronesOnLine(l, p.team, p.x, p.y, dx, dy, r.dist, 3, (q, i) => hurtDrone(l, q, i, dmg, p));
+  shootMines(l, p.team, p.x, p.y, dx, dy, r.dist, 3);
   if (r.hit === 'f') damageFreighter(l, dmg, p);
   else if (r.hit) damage(l, r.hit, dmg, p, { w: 'sniper', kill: full });
   const ex = p.x + dx * r.dist, ey = p.y + dy * r.dist;
@@ -1367,13 +1379,50 @@ function laserTick(l, p, dx, dy, w) {
   else p.charge = Math.max(0, p.charge - DT * w.coolDown);
   const amt = w.dps * (w.cold + (w.hot - w.cold) * p.charge * p.charge) * p.dmgMul * (p.oc > 0 ? SUPPLY.fireRate : 1) * DT;
   dronesOnLine(l, p.team, p.x, p.y, dx, dy, best, 2, (q, i) => hurtDrone(l, q, i, amt, p));
+  shootMines(l, p.team, p.x, p.y, dx, dy, best, 2);
   if (hit === 'f') damageFreighter(l, amt, p);
   else if (hit) damage(l, hit, amt, p, { w: 'laser' });
   if (hit && l.tick % 3 === 0) l.fx.push(['h', Math.round(p.x + dx * best), Math.round(p.y + dy * best)]);
 }
+// ---- Mines ----
+function mineTick(l, b) { // returns false once the mine is finished
+  const w = WEAPONS.mines;
+  b.age += DT; b.life -= DT;
+  if (b.fuse > 0) {
+    b.fuse -= DT;
+    if (b.fuse > 0) return true;
+    mineBlast(l, b); return false;
+  }
+  if (b.age >= w.arm) for (const q of combatants(l)) {
+    if (!enemyOf(b.team, q) || q.prot > 0 || Math.hypot(q.x - b.x, q.y - b.y) > w.trigger) continue;
+    b.fuse = w.fuse; l.fx.push(['mnt', Math.round(b.x), Math.round(b.y)]);
+    break;
+  }
+  return b.life > 0;
+}
+function mineBlast(l, b) {
+  const w = WEAPONS.mines, att = l.players.get(b.owner) || null;
+  for (const q of combatants(l)) {
+    if (!enemyOf(b.team, q) || q.prot > 0) continue;
+    const d = Math.hypot(q.x - b.x, q.y - b.y);
+    if (d < w.blast) damage(l, q, b.dmg * (1 - 0.5 * d / w.blast), att, { w: 'mines' });
+  }
+  if (l.freighter && Math.hypot(l.freighter.x - b.x, l.freighter.y - b.y) < w.blast + (l.freighter.r || 42)) damageFreighter(l, b.dmg, att);
+  l.fx.push(['mx', Math.round(b.x), Math.round(b.y), b.owner]);
+}
+// Shots and beams destroy enemy mines in their path (no blast)
+function shootMines(l, team, x, y, dx, dy, len, rad) {
+  for (const b of l.proj) {
+    if (b.kind !== 'n' || b.gone || b.team === team) continue;
+    if (rayCircle(x, y, dx, dy, len, b.x, b.y, b.r + rad) > len) continue;
+    b.gone = true; l.fx.push(['dk', Math.round(b.x), Math.round(b.y), b.owner]);
+  }
+}
 function updateProjectiles(l) {
   const keep = [];
   for (const b of l.proj) {
+    if (b.gone) continue;
+    if (b.kind === 'n') { if (mineTick(l, b)) keep.push(b); continue; }
     if (b.kind === 'm' && b.target) {
       const tg = findTarget(l, b.target);
       // Counterplay: a real burst of boost, or an asteroid between missile and target, breaks the lock
@@ -1439,6 +1488,7 @@ function updateProjectiles(l) {
         if (b.droneHits.has(key)) return;
         b.droneHits.add(key); hurtDrone(l, q, i, b.dmg, att);
       });
+      shootMines(l, b.team, b.x, b.y, dx, dy, best, b.r);
     }
     if (hit && b.kind === 'g') { b.x += dx * best; b.y += dy * best; gravityBlast(l, b); continue; }
     if (hit) {
@@ -1454,7 +1504,7 @@ function updateProjectiles(l) {
     if (b.kind === 'g' && b.life <= 0) { gravityBlast(l, b); continue; }
     if (b.life > 0 && Math.hypot(b.x, b.y) < MAP_R + 100) keep.push(b);
   }
-  l.proj = keep;
+  l.proj = keep.filter(b => !b.gone);
 }
 // ---------- Freighter ----------
 function breakDerelict(l, att) {
@@ -1469,7 +1519,7 @@ function breakDerelict(l, att) {
     l.pickups.push({ id: l.nextId++, x: f.x, y: f.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, kind: 'decoy', expire: l.t + 45 });
   }
   l.fx.push(['x', Math.round(f.x), Math.round(f.y), 5, -1]);
-  l.fx.push(['m', att ? `${att.name} cracked the derelict open! Grab the crates!` : 'The derelict broke apart! Grab the crates!']);
+  l.fx.push(att ? ['m', 'derelictBy', { name: att.name }] : ['m', 'derelict']);
   const e = l.events.find(ev => ev.id === f.ev);
   if (e) e.state = 'done';
   l.freighter = null;
@@ -1490,7 +1540,7 @@ function damageFreighter(l, amt, att) {
     dropLoot(l, f.x, f.y, units, value, 4, att ? att.team : null, 'npc', 8);
     l.pickups.push({ id: l.nextId++, x: f.x, y: f.y, vx: rand(-80, 80), vy: rand(-80, 80), kind: 'decoy', expire: l.t + 45 });
     l.fx.push(['x', Math.round(f.x), Math.round(f.y), 5, -1]);
-    l.fx.push(['m', `${att ? att.name : 'Someone'} destroyed the freighter!`]);
+    l.fx.push(att ? ['m', 'freighterDown', { name: att.name }] : ['m', 'freighterDownAnon']);
     const e = l.events.find(ev => ev.id === f.ev);
     if (e) e.state = 'done';
     l.freighter = null;
@@ -1503,7 +1553,7 @@ function bossKilled(l, att) {
   const f = l.freighter;
   l.fx.push(['x', Math.round(f.x), Math.round(f.y), 5, -1], ['x', Math.round(f.x + 50), Math.round(f.y - 30), 5, -1], ['x', Math.round(f.x - 45), Math.round(f.y + 35), 5, -1]);
   if (typeof bossDown === 'function') bossDown(l, f, att); // rewards (combat.js)
-  l.fx.push(['m', `${att ? att.name : 'Someone'} destroyed the mothership!`]);
+  l.fx.push(att ? ['m', 'bossDown', { name: att.name }] : ['m', 'The mothership is down!']);
   const e = l.events.find(ev => ev.id === f.ev);
   if (e) e.state = 'done';
   l.freighter = null;
@@ -1530,7 +1580,7 @@ function updateSupply(l, e) {
   if (e.prog < 100) return;
   const p = l.players.get(e.holder) || holder;
   if (typeof giveSupply === 'function') giveSupply(l, p);
-  l.fx.push(['pk', p.id, 2], ['x', Math.round(e.x), Math.round(e.y), 3, -1], ['m', `${p.name} cracked the supply pod!`]);
+  l.fx.push(['pk', p.id, 2], ['x', Math.round(e.x), Math.round(e.y), 3, -1], ['m', 'supplyCracked', { name: p.name }]);
   endEvent(l, e);
 }
 
@@ -1668,10 +1718,10 @@ function updateEvents(l) {
   }
   // Final Delivery: in the last 30s the richest unbanked cargo is revealed
   if (left <= FINAL_DELIVERY_S && l.tick % 10 === 0) {
-    if (!l.fdStarted) { l.fdStarted = true; l.fx.push(['m', 'FINAL DELIVERY: the richest cargo is marked. Stop it or bank it!']); }
+    if (!l.fdStarted) { l.fdStarted = true; l.fx.push(['m', 'fdStart']); }
     let best = null;
     for (const p of l.players.values()) if (p.alive && p.cargo.value >= 60 && (!best || p.cargo.value > best.cargo.value)) best = p;
-    if (best && best.id !== l.fdId) l.fx.push(['m', `${best.name} is carrying $${Math.round(best.cargo.value)}: stop them!`]);
+    if (best && best.id !== l.fdId) l.fx.push(['m', 'fdCarry', { name: best.name, cash: Math.round(best.cargo.value) }]);
     l.fdId = best ? best.id : 0; l.fdVal = best ? Math.round(best.cargo.value) : 0;
   }
   for (const e of l.events) {
@@ -1681,7 +1731,7 @@ function updateEvents(l) {
       const f = l.freighter;
       f.x += f.vx * DT; f.y += f.vy * DT;
       e.x = f.x; e.y = f.y;
-      if (Math.hypot(f.x - e.ex, f.y - e.ey) < 60) { l.fx.push(['m', 'The freighter escaped.']); endEvent(l, e); }
+      if (Math.hypot(f.x - e.ex, f.y - e.ey) < 60) { l.fx.push(['m', 'freighterEscaped']); endEvent(l, e); }
     }
     if ((e.type === 'shower' || e.type === 'giant') && !e.ast.some(id => l.world.asteroids.has(id))) endEvent(l, e);
     if (e.type === 'supply') updateSupply(l, e);
@@ -1689,7 +1739,7 @@ function updateEvents(l) {
       const f = l.freighter;
       f.x += f.vx * DT; f.y += f.vy * DT; e.x = f.x; e.y = f.y;
       if (typeof bossTick === 'function') bossTick(l, f, e); // its attacks (combat.js)
-      if (Math.hypot(f.x - e.ex, f.y - e.ey) < 60 || l.t >= e.endsAt) { l.fx.push(['m', 'The mothership got away.']); endEvent(l, e); }
+      if (Math.hypot(f.x - e.ex, f.y - e.ey) < 60 || l.t >= e.endsAt) { l.fx.push(['m', 'bossEscaped']); endEvent(l, e); }
     }
     if (e.state !== 'active') continue;
     if (e.type === 'derelict' && l.freighter && l.freighter.ev === e.id && l.t >= e.breakAt) breakDerelict(l, null);
@@ -1716,7 +1766,7 @@ const BOT_SKILL = [
 function botWishlist(diff) {
   const core = ['cargo', 'mining', 'engines', 'shields', 'cargo', 'dmg', 'mining', 'hull', 'sys', 'shields', 'cargo', 'engines', 'dmg', 'mining', 'hull', 'sys'];
   const list = core.slice();
-  if (diff === 2) { list.splice(3, 0, 'w:' + pick(['missiles', 'drones', 'chain', 'gravity'])); list.splice(10, 0, 'w:' + pick(['laser', 'scatter', 'sniper'])); }
+  if (diff === 2) { list.splice(3, 0, 'w:' + pick(['missiles', 'drones', 'chain', 'gravity'])); list.splice(10, 0, 'w:' + pick(['laser', 'scatter', 'sniper', 'mines'])); }
   if (diff === 1) list.splice(5, 0, 'w:' + pick(['scatter', 'drones', 'chain']));
   return list;
 }
@@ -1740,7 +1790,7 @@ function bestAsteroid(l, p, near) {
   return best;
 }
 // The range each bot likes to fight at, per weapon
-const BOT_RANGE = { laser: 200, scatter: 200, pulse: 360, missiles: 450, ion: 480, sniper: 700, drones: 170, chain: 280, gravity: 380 };
+const BOT_RANGE = { laser: 200, scatter: 200, pulse: 360, missiles: 450, ion: 480, sniper: 700, drones: 170, chain: 280, gravity: 380, mines: 30 };
 // With only one person in the match (practice), do not let every bot jump them at once
 function dogpile(l, p, q) {
   if (q.bot) return false;
@@ -1848,6 +1898,19 @@ function dodgeSniper(l, p, inp) {
     return;
   }
 }
+// Steer clear of enemy mines (easy bots blunder into them)
+function avoidMines(l, p, inp) {
+  if (p.diff < 1) return;
+  const near = p.diff === 2 ? 150 : 115;
+  for (const b of l.proj) {
+    if (b.kind !== 'n' || b.team === p.team || Math.abs(b.x - p.x) > near || Math.abs(b.y - p.y) > near) continue;
+    const dx = p.x - b.x, dy = p.y - b.y, d = Math.hypot(dx, dy) || 1;
+    if (d > near) continue;
+    inp.mx = dx / d; inp.my = dy / d;
+    if (b.fuse > 0 && p.diff === 2) inp.b = 1;
+    return;
+  }
+}
 function botThink(l, p) {
   const ai = p.ai, sk = BOT_SKILL[p.diff];
   const inp = { mx: 0, my: 0, ax: 0, ay: 0, b: 0 };
@@ -1896,7 +1959,11 @@ function botThink(l, p) {
         const other = p.slots[1 - p.active];
         if (Math.abs(BOT_RANGE[other] - d) + 80 < Math.abs(BOT_RANGE[p.weapon] - d)) { swapWeapon(p); ai.swapCd = 2.5; }
       }
-      const want = BOT_RANGE[p.weapon];
+      let want = BOT_RANGE[p.weapon];
+      if (p.weapon === 'mines') { // rush in past them, then run so they chase you across the mines
+        ai.minePhase = ((ai.minePhase || 0) + DT) % 4;
+        want = ai.minePhase < 1.5 ? 30 : 420;
+      }
       const dx = (tg.x - p.x) / (d || 1), dy = (tg.y - p.y) / (d || 1);
       ai.strafeT -= DT;
       if (ai.strafeT <= 0) { ai.strafeT = rand(1.5, 3); ai.strafe = Math.random() < 0.5 ? -1 : 1; }
@@ -1920,6 +1987,7 @@ function botThink(l, p) {
       const range = WEAPONS[p.weapon].range;
       inp.ax = ai.aimX; inp.ay = ai.aimY;
       if (p.weapon === 'sniper') botSniper(l, p, tg, d, inp);
+      else if (p.weapon === 'mines') { if (d > 480) { inp.ax *= 0.5; inp.ay *= 0.5; } } // lay them while weaving close
       else if (d > range * 1.05) { inp.ax *= 0.5; inp.ay *= 0.5; }
     }
   }
@@ -1940,6 +2008,11 @@ function botThink(l, p) {
     if (d < 330) { inp.mx = (p.x - bh.x) / d; inp.my = (p.y - bh.y) / d; if (d < 200) inp.b = 1; }
   }
   dodgeSniper(l, p, inp);
+  avoidMines(l, p, inp);
+  // mine layers also drop them on anyone chasing
+  if (p.weapon === 'mines' && inp.ax === 0 && inp.ay === 0) for (const q of l.players.values()) {
+    if (enemyOf(p.team, q) && dist(p, q) < 300) { inp.ax = 1; break; }
+  }
   // unstick
   const thrust = Math.hypot(inp.mx, inp.my), sp = Math.hypot(p.vx, p.vy);
   if (ai.jitterT > 0) { ai.jitterT -= DT; inp.mx = ai.jx; inp.my = ai.jy; }
@@ -2112,7 +2185,7 @@ function tickMatch(l) {
             const v = p.cargo.value;
             const fd = l.fdId === p.id ? 1.5 : 1; // banking the final delivery pays extra
             const pts = v * (golden ? 2 : 1) * (rush ? 1.5 : 1) * p.catchup * fd, cash = v * (rush ? 1.5 : 1) * p.catchup * (l.cashMul || 1);
-            if (fd > 1) { l.fx.push(['m', `${p.name} banked the final delivery! +${Math.round(pts)} pts`]); l.fdId = 0; }
+            if (fd > 1) { l.fx.push(['m', 'fdBanked', { name: p.name, pts: Math.round(pts) }]); l.fdId = 0; }
             p.score += pts; p.cash += cash;
             l.fx.push(['d', Math.round(p.x), Math.round(p.y), Math.round(pts), p.id]);
             p.cargo = { units: 0, value: 0, ti: 0 };
@@ -2189,19 +2262,19 @@ function endMatch(l) {
   let winner;
   if (l.mode === 'team') winner = ts[0] === ts[1] ? 'Draw' : TEAM_NAMES[ts[0] > ts[1] ? 0 : 1];
   else winner = list[0] ? list[0].name : '';
-  const top = (key, fmt) => {
+  const top = key => { // [name, number]; the phone writes the words around it (STRINGS.awards)
     const p = list.slice().sort((a, b) => b[key] - a[key])[0];
-    return p && p[key] > 0 ? [p.name, fmt(p[key])] : ['-', ''];
+    return p && p[key] > 0 ? [p.name, Math.round(p[key])] : ['-', null];
   };
   const surv = list.filter(p => p.score > 0).sort((a, b) => a.deaths - b.deaths || b.score - a.score)[0];
   l.results = {
     mode: l.mode, winner,
     teams: l.mode === 'team' ? ts.map(Math.round) : null,
-    standings: list.map(p => [p.id, p.name, p.color, p.teamIdx, Math.round(p.score), p.kills, p.deaths, p.bot ? 1 : 0]),
+    standings: list.map(p => [p.id, p.name, p.color, p.teamIdx, Math.round(p.score), p.kills, p.deaths, p.bot ? 1 : 0, Math.round(p.mined)]),
     awards: [
-      ['Top Miner', ...top('mined', v => `${Math.round(v)} ore mined`)],
-      ['Pirate', ...top('stolen', v => `${Math.round(v)} value stolen`)],
-      ['Survivor', surv ? surv.name : '-', surv ? `${surv.deaths} death${surv.deaths === 1 ? '' : 's'}` : ''],
+      ['topMiner', ...top('mined')],
+      ['pirate', ...top('stolen')],
+      ['survivor', surv ? surv.name : '-', surv ? surv.deaths : null],
     ],
   };
   l.state = 'ended';
