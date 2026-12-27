@@ -11,6 +11,19 @@ const SND = (() => {
   const lastAt = {};
   const GAP = { pulse: 0.06, scatter: 0.08, missile: 0.07, ion: 0.08, turret: 0.07, drone: 0.07, laser: 0.16, charge: 0.11, aimed: 0.45, bigshot: 0.1, mineTick: 0.45, disc: 0.06, bounce: 0.04, heist: 0.8,
     hit: 0.06, hm: 0.04, hmHull: 0.04, rock: 0.06, rockBig: 0.08, droneDown: 0.05, chain: 0.1, boom: 0.08, mine: 0.3, blip: 0.1, click: 0.05, coin: 0.1, hurt: 0.08 };
+  // Measured levels (each sound at its real pitch and volume): explosions are turned down,
+  // warnings and hit feedback up, so nothing is painful and nothing important gets lost.
+  const TRIM = { boom: 0.65, mineBoom: 0.65, gblast: 0.7, bigshot: 0.75, sniper: 0.85, meteor: 0.85, death: 0.9,
+    aimed: 2.5, mineTick: 2, lock: 1.8, hm: 2, hit: 2.2, bubblePop: 1.8, pop: 1.8, mineDrop: 1.8, mine: 2, droneDown: 1.6,
+    charge: 1.6, snap: 1.5, laser: 1.3, blip: 1.6, click: 1.8, emote: 2 };
+  // soft ceiling for big fights: untouched below 0.7, then eases toward 0.98 instead of crackling
+  function ceiling() {
+    const w = ac.createWaveShaper(), c = new Float32Array(2049);
+    for (let i = 0; i < 2049; i++) { const y = (i - 1024) / 512, a = Math.abs(y); c[i] = a < 0.7 ? y : Math.sign(y) * (0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28)); }
+    w.curve = c; w.connect(ac.destination);
+    const pre = ac.createGain(); pre.gain.value = 0.5; pre.connect(w);
+    return pre;
+  }
   function silentUrl() { // tiny silent wav, used to unlock audio and keep iPhone audio awake
     const n = 4000, b = new ArrayBuffer(44 + n), v = new DataView(b), w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
     w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
@@ -33,7 +46,8 @@ const SND = (() => {
     ac = new AC();
     const comp = ac.createDynamicsCompressor(); // glues the mix and keeps stacked explosions from clipping
     comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.15;
-    comp.connect(ac.destination);
+    const out = ac.createGain(); out.gain.value = 0.65; // the compressor adds its own boost; take it back
+    comp.connect(out); out.connect(ceiling());
     sfx = ac.createGain(); sfx.connect(comp);
     applyLevel();
     loadSprite();
@@ -75,7 +89,7 @@ const SND = (() => {
     const m = SFX_MAP[key];
     if (!sprite || !m) return;
     const src = ac.createBufferSource(), g = ac.createGain();
-    src.buffer = sprite; src.playbackRate.value = rate; g.gain.value = Math.min(1.5, v);
+    src.buffer = sprite; src.playbackRate.value = rate; g.gain.value = Math.min(1.5, v) * (TRIM[name] || 1);
     src.connect(g); g.connect(sfx); src.start(0, m[0], m[1] + 0.02);
   }
 
