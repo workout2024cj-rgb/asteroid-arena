@@ -45,8 +45,8 @@ const ORE = {
   void:   { value: 40, mine: 0.45, min: 12, max: 20, count: 3, zone: [40, 250] },
 };
 const CORE_R = 420;              // the rich core
-const KILL_LOSS_TOP = 0.12, KILL_LOSS_LAST = 0.03; // share of points a killed player loses, by rank
-const CATCHUP_MAX = 0.4;        // last place earns +40% per delivery
+const KILL_LOSS_TOP = 0.1, KILL_LOSS_LAST = 0.03; // share of points a killed player loses, by rank
+const CATCHUP_MAX = 0.25;       // last place earns +25% per delivery
 const FINAL_SECONDS = 180;      // final phase: deliveries score double + big core events
 const UPGRADES = ['cargo', 'mining', 'engines', 'shields', 'hull', 'dmg', 'sys'];
 const UPGRADE_COST = [150, 300, 550, 900, 1400];
@@ -76,7 +76,7 @@ WEAPONS.mines = { price: 1500, cd: 0.9, dmg: 65, max: 5, arm: 0.7, trigger: 95, 
 WEAPONS.ricochet = { price: 1900, cd: 0.6, dmg: 20, speed: 800, range: 1400, bounces: 4, grow: 1.25, r: 9 };
 // Harpoon: hooks a ship, reels it in and drains its cargo into yours for up to `hold` s. Low damage, big piracy.
 // The line snaps if the victim boosts for `breakBoost` s, gets a rock between you, or gets `snap` away. cd starts on firing.
-WEAPONS.harpoon = { price: 2300, cd: 3.0, dmg: 22, dps: 20, speed: 1100, range: 560, hold: 2.5, pull: 900, siphon: 9, breakBoost: 0.3, snap: 750 };
+WEAPONS.harpoon = { price: 2300, cd: 2.8, dmg: 26, dps: 23, speed: 1100, range: 560, hold: 2.5, pull: 900, siphon: 9, breakBoost: 0.3, snap: 750 };
 const MISSILE_LOCK_RANGE = 1000;
 const MISSILE_BREAK_S = 0.4;   // boost this long without a break to shake missiles off (a quick tap is not enough)
 // Boost bar numbers live at the top of src/shared/step.js (the phone needs them too).
@@ -103,7 +103,7 @@ function matchEconomy(sec) {
 // Mothership attacks: warns, then either aimed bursts or a slow ring of shots with a gap to slip through
 const BOSS_ATK = { every: 5.5, warn: 1.1, range: 950, dmg: 16, bursts: 3, volleySpeed: 430, ringSlots: 14, ringGap: 3, ringSpeed: 250 };
 // Mothership reward: cash and points split by share of damage; the last shot also gets a bubble + overcharge
-const BOSS_PRIZE = { cash: 1800, points: 1500, minShare: 0.03 };
+const BOSS_PRIZE = { cash: 1800, points: 1000, minShare: 0.03 };
 // Base robbery: stand in an enemy base for `hold` s while the owner is away (the turret wakes at 3 s)
 const HEIST = { hold: 4, share: 0.04, cash: 150, again: 60 };
 // Streaks: kills without dying. WANTED players are worth a bounty. Streaks never make you stronger.
@@ -403,6 +403,12 @@ function supplyState(l) {
   const e = l.events.find(ev => ev.type === 'supply' && ev.state !== 'done');
   return e ? [Math.round(e.x), Math.round(e.y), e.r, Math.round(e.prog), e.holder] : 0;
 }
+// Gun Game: [my step, how many steps, the weapon after this one]
+function gunState(l, p) {
+  if (l.mode !== 'gun' || typeof GUN_ORDER === 'undefined') return 0;
+  const step = p.gunStep || 0;
+  return [step, GUN_ORDER.length, WEAPON_IDS.indexOf(GUN_ORDER[step + 1])];
+}
 // Bandwidth: a player's snapshot only carries what changed since the one before (TCP keeps them in order).
 // sendWorld() clears p.sent, so a new match, a late joiner or a rejoin gets everything once.
 function sendSnapshots(l) {
@@ -480,6 +486,8 @@ function sendSnapshots(l) {
       own: [...p.owned].map(x => WEAPON_IDS.indexOf(x)), cm: r2(p.catchup), stk: p.streak, dc: p.decoys,
       w: WEAPON_IDS.indexOf(p.weapon), sl: p.slots.map(x => x ? WEAPON_IDS.indexOf(x) : -1), act: p.active, lk: p.lockId, u: UPGRADES.map(k => p.upg[k]), mr: Math.round(p.mineRange), tm: p.team,
       rv: p.revengeOn || 0, ud: p.underdog || 0, ct: p.ct || 0, // ct = contract [key, have, need, reward]
+      hs: p.heist ? Math.round(100 * p.heist.t / HEIST.hold) : 0, // robbery progress
+      ins: p.ins ? 1 : 0, wh: p.wh ? 1 : 0, wt: p.wt > 0 ? r2(p.wt) : 0, gs: gunState(l, p),
     };
     let out = `"t":"s","a":${p.lastSeq},"sh":[${sh}],${common}`;
     let diff = '';
@@ -509,7 +517,7 @@ function handle(ws, m) {
       if (!code) return send(ws, { t: 'error', k: 'serverBusy', msg: 'Server is busy, try again.' });
       const lobby = { code, players: new Map(), hostId: null, state: 'lobby', mode: 'ffa', emptySince: null, bases: new Map(), dur: MATCH_SECONDS, twistPick: 'none', re: new Set() };
       lobbies.set(code, lobby);
-      addHuman(ws, lobby, m.name);
+      addHuman(ws, lobby, m.name, m.sk);
       if (m.practice) { // practice: three easy bots, start right away
         for (let i = 0; i < 3; i++) addBot(lobby, 0);
         startMatch(lobby);
@@ -530,12 +538,13 @@ function handle(ws, m) {
         if (!bot) return send(ws, { t: 'error', k: 'lobbyFull', msg: 'That lobby is full (8 ships).' });
         removePlayer(lobby, bot);
       }
-      addHuman(ws, lobby, m.name);
+      addHuman(ws, lobby, m.name, m.sk);
       break;
     }
     case 'mode':
       if (!isHost || l.state !== 'lobby') return;
-      l.mode = m.m === 'team' ? 'team' : 'ffa';
+      l.mode = m.m === 'team' ? 'team' : m.m === 'gun' ? 'gun' : 'ffa';
+      if (!l.lenPicked) l.dur = l.mode === 'gun' ? Math.min(600, MATCH_SECONDS) : MATCH_SECONDS; // Gun Game is shorter
       if (l.mode === 'team') { let i = 0; for (const q of l.players.values()) q.teamIdx = i++ % 2; }
       recolor(l); broadcastLobby(l);
       break;
@@ -543,7 +552,7 @@ function handle(ws, m) {
       if (!isHost || l.state !== 'lobby') return;
       const min = Number(str(m.m));
       if (!MATCH_MINUTES.includes(min)) return;
-      l.dur = min * 60; broadcastLobby(l);
+      l.dur = min * 60; l.lenPicked = true; broadcastLobby(l);
       break;
     }
     case 'twist': {
@@ -607,7 +616,7 @@ function handle(ws, m) {
       const id = Number(str(m.id)) | 0;
       if (!id) { p.mineTarget = 0; return; }
       const a = l.world.asteroids.get(id);
-      if (a && !a.dead && dist(p, a) < p.mineRange + astRadius(a) + 60) p.mineTarget = id;
+      if (a && !a.dead && a.type !== 'volatile' && dist(p, a) < p.mineRange + astRadius(a) + 60) p.mineTarget = id;
       break;
     }
     case 'dc': // deploy a holo decoy
@@ -617,10 +626,15 @@ function handle(ws, m) {
       break;
     case 'buy':
       if (!l || l.state !== 'playing') return;
+      if (m.i) { if (typeof buyInsurance === 'function') buyInsurance(p); return; }
+      if (m.h) { if (typeof buyWarp === 'function') buyWarp(p); return; }
       if (m.b) { if (typeof buyBubble === 'function') buyBubble(p); return; }
       if (m.d) { if (p.dock && p.alive && p.decoys < DECOY.max && p.cash >= DECOY.price) { p.cash -= DECOY.price; p.decoys++; } return; }
       if (m.u) buyUpgrade(p, str(m.u));
       else if (m.w) buyWeapon(p, str(m.w));
+      break;
+    case 'wh': // use Warp Home
+      if (l && l.state === 'playing' && p.alive && typeof startWarp === 'function') startWarp(l, p);
       break;
     case 'sw':
       if (l && l.state === 'playing') swapWeapon(p);
@@ -667,7 +681,7 @@ function lobbyMsg(l) {
     t: 'lobby', code: l.code, hostId: l.hostId, state: l.state, mode: l.mode,
     len: (l.dur || MATCH_SECONDS) / 60, tw: l.twistPick || 'none', re: l.state === 'ended' && l.re ? [...l.re] : [],
     players: [...l.players.values()].map(p => ({
-      id: p.id, name: p.name, color: p.color, slot: p.slot, ti: p.teamIdx, bot: p.bot ? 1 : 0, diff: p.diff, away: !p.bot && !p.ws ? 1 : 0,
+      id: p.id, name: p.name, sk: p.sk, color: p.color, slot: p.slot, ti: p.teamIdx, bot: p.bot ? 1 : 0, diff: p.diff, away: !p.bot && !p.ws ? 1 : 0,
     })),
     results: l.state === 'ended' ? l.results : null,
   });
@@ -696,7 +710,7 @@ function makePlayer(l, name, ws, bot, diff) {
     name = base + i;
   }
   const p = {
-    id: nextPlayerId++, name, ws, bot: !!bot, tok: bot ? null : newToken(), awayAt: 0, diff: diff || 0, slot: freeSlot(l), teamIdx: 0,
+    id: nextPlayerId++, name, sk: [0, 0], ws, bot: !!bot, tok: bot ? null : newToken(), awayAt: 0, diff: diff || 0, slot: freeSlot(l), teamIdx: 0,
     queue: [], lastSeq: 0, lastInput: { mx: 0, my: 0, ax: 0, ay: 0, b: 0 }, lastInputAt: 0,
   };
   p.teamIdx = smallerTeam(l, p);
@@ -705,8 +719,14 @@ function makePlayer(l, name, ws, bot, diff) {
   resetForMatch(p);
   return p;
 }
-function addHuman(ws, l, rawName) {
+// ship look chosen on the phone: [paint 0-7, trail 0-5]; looks only, so anything odd is just the plain ship
+function cleanLook(v) {
+  const n = (x, max) => Number.isInteger(x) && x >= 0 && x <= max ? x : 0;
+  return Array.isArray(v) ? [n(v[0], 7), n(v[1], 5)] : [0, 0];
+}
+function addHuman(ws, l, rawName, look) {
   const p = makePlayer(l, cleanName(rawName), ws, false, 0);
+  p.sk = cleanLook(look);
   l.emptySince = null;
   if (l.hostId === null) l.hostId = p.id;
   ws.player = p; ws.lobby = l;
@@ -787,7 +807,7 @@ function resetForMatch(p) {
   p.x = 0; p.y = 0; p.vx = 0; p.vy = 0; p.angle = 0; p.aim = 0;
   p.boostT = 0; p.boostCd = 0; p.en = 1; p.bl = 0; p.bd = 0; p.oc = 0; p.rg = 1; p.hv = 0; p.bub = 0; p.charge = 0; p.dis = 0;
   p.alive = true; p.respawnAt = 0; p.prot = SPAWN_PROT_S; p.killerId = 0;
-  p.shieldDelay = 0; p.fireCd = 0; p.emAt = 0; p.beamLen = 0; p.mineTarget = 0;
+  p.shieldDelay = 0; p.fireCd = 0; p.emAt = 0; p.gunStep = 0; p.ins = 0; p.wh = 0; p.wt = 0; p.heist = null; p.beamLen = 0; p.mineTarget = 0;
   p.dock = false; p.warpCd = 0; p.grief = new Map(); p.griefProt = false;
   p.lastHitBy = 0; p.lastHitAt = -99; p.queue = [];
   p.ai = { think: Math.random() * 0.5, goal: 'mine', tgt: null, react: 0, aimX: 0, aimY: 0, strafe: 1, strafeT: 0,
@@ -870,7 +890,7 @@ function spawnAsteroid(l, type, opts = {}) {
   const a = {
     id: l.nextId++, type, ti: ORE_TYPES.indexOf(type), x: 0, y: 0, amount: max, max,
     r: opts.r || Math.round(16 + Math.sqrt(max) * 4.5), value: (opts.value || o.value) * (l.twist === 'rich' ? TWIST.richValue : 1), mineMul: opts.mineMul || 1,
-    event: opts.event || 0, dead: false, respawnAt: 0,
+    event: opts.event || 0, dead: false, respawnAt: 0, hp: ROCK.hp, fuse: 0, by: 0,
   };
   l.world.asteroids.set(a.id, a);
   placeAsteroid(l, a, opts.x, opts.y, opts.spread || 0);
@@ -881,7 +901,7 @@ function respawnAsteroid(l, a) {
   const o = ORE[a.type];
   a.max = Math.round(rand(o.min, o.max)); a.amount = a.max;
   a.r = Math.round(16 + Math.sqrt(a.max) * 4.5);
-  a.dead = false;
+  a.dead = false; a.hp = ROCK.hp; a.fuse = 0; a.by = 0;
   placeAsteroid(l, a);
   l.astChanged.add(a.id);
 }
@@ -890,8 +910,37 @@ function depleteAsteroid(l, a) {
   l.fx.push(['x', Math.round(a.x), Math.round(a.y), 1, a.ti]);
   for (const p of l.players.values()) if (p.mineTarget === a.id) p.mineTarget = 0;
   if (a.event) l.world.asteroids.delete(a.id);
-  else a.respawnAt = l.t + rand(60, 120);
+  else a.respawnAt = l.t + (a.type === 'volatile' ? ROCK.back : rand(60, 120));
   l.astChanged.add(a.id);
+}
+// Volatile rocks: shoot one and it blows up, hurting every ship nearby and setting off its neighbours.
+const ROCK = { hp: 40, radius: 170, dmg: 70, chain: 0.3, back: 40 };
+function hitRock(l, a, dmg, att) {
+  if (!a || a.dead || a.type !== 'volatile') return;
+  if (att) a.by = att.id;
+  if ((a.hp -= dmg) <= 0) explodeRock(l, a);
+}
+function explodeRock(l, a) {
+  const x = a.x, y = a.y, att = l.players.get(a.by) || null;
+  a.dead = true; a.amount = 0; a.fuse = 0; a.respawnAt = l.t + ROCK.back;
+  for (const p of l.players.values()) if (p.mineTarget === a.id) p.mineTarget = 0;
+  l.astChanged.add(a.id);
+  l.fx.push(['vx', Math.round(x), Math.round(y), ROCK.radius]);
+  for (const o of l.world.asteroids.values()) { // neighbours light a short fuse, so a chain can be seen (and fled)
+    if (o.type !== 'volatile' || o.dead || o.fuse || Math.hypot(o.x - x, o.y - y) > ROCK.radius + o.r) continue;
+    o.fuse = l.t + ROCK.chain; o.by = a.by;
+    l.fx.push(['vf', Math.round(o.x), Math.round(o.y), ROCK.chain]);
+  }
+  if (typeof detonateMinesAt === 'function') detonateMinesAt(l, x, y, ROCK.radius);
+  for (const v of combatants(l)) {
+    const d = Math.hypot(v.x - x, v.y - y);
+    // everyone gets hurt; only hurting an enemy counts for whoever set it off
+    if (d < ROCK.radius + SHIP_R) damage(l, v, ROCK.dmg * (1 - 0.5 * Math.min(1, d / ROCK.radius)), att && att.id !== v.id && att.team !== v.team ? att : null, { w: 'rock' });
+  }
+  dropLoot(l, x, y, 12, 12 * ORE.gold.value, ORE_TYPES.indexOf('gold'), null, 'npc', 3, { speed: [70, 180] });
+}
+function updateRocks(l) {
+  for (const a of l.world.asteroids.values()) if (a.fuse && !a.dead && l.t >= a.fuse) explodeRock(l, a);
 }
 function astArr(a) { return [a.id, a.ti, Math.round(a.x), Math.round(a.y), a.r, a.dead ? 0 : r1(a.amount), a.max]; }
 
@@ -900,14 +949,16 @@ function makeBase(l, team, color, name, x, y, r) {
   l.bases.set(team, b);
   return b;
 }
+const baseRing = l => l.mode === 'gun' ? 1000 : BASE_RING; // Gun Game spawns closer in: straight to the fight
 function ffaBaseSpot(l, preferAngle) {
+  const ring = baseRing(l);
   for (let i = 0; i < 60; i++) {
     const a = i === 0 && preferAngle !== undefined ? preferAngle : Math.random() * Math.PI * 2;
-    const x = Math.cos(a) * BASE_RING, y = Math.sin(a) * BASE_RING;
+    const x = Math.cos(a) * ring, y = Math.sin(a) * ring;
     if (farFromBases(l, x, y, 500)) return { x, y };
   }
   const a = Math.random() * Math.PI * 2;
-  return { x: Math.cos(a) * BASE_RING, y: Math.sin(a) * BASE_RING };
+  return { x: Math.cos(a) * ring, y: Math.sin(a) * ring };
 }
 function makeBases(l) {
   l.bases = new Map();
@@ -922,11 +973,11 @@ function makeBases(l) {
   }
 }
 function relocateBase(l, p) {
-  const b = l.bases.get(p.team);
+  const b = l.bases.get(p.team), ring = baseRing(l);
   if (!b) return;
   for (let i = 0; i < 60; i++) {
     const a = Math.random() * Math.PI * 2;
-    const x = Math.cos(a) * BASE_RING, y = Math.sin(a) * BASE_RING;
+    const x = Math.cos(a) * ring, y = Math.sin(a) * ring;
     if (Math.hypot(x - b.x, y - b.y) < 1200) continue;
     let ok = true;
     for (const o of l.bases.values()) if (o !== b && Math.hypot(o.x - x, o.y - y) < 450) ok = false;
@@ -941,7 +992,7 @@ function spawnAtBase(l, p) {
   p.x = (b ? b.x : 0) + Math.cos(a) * 40; p.y = (b ? b.y : 0) + Math.sin(a) * 40;
   p.vx = 0; p.vy = 0;
   p.angle = Math.atan2(-p.y, -p.x); p.aim = p.angle;
-  p.en = 1; p.bl = 0; p.bd = 0; p.oc = 0; p.bub = 0; // fresh boost bar; bubble and overcharge are lost on death
+  p.wt = 0; p.en = 1; p.bl = 0; p.bd = 0; p.oc = 0; p.bub = 0; // fresh boost bar; bubble and overcharge are lost on death
 }
 function joinMidMatch(l, p) {
   recolor(l);
@@ -952,6 +1003,7 @@ function joinMidMatch(l, p) {
     makeBase(l, p.team, p.color, p.name, s.x, s.y, 95);
   }
   spawnAtBase(l, p);
+  if (l.mode === 'gun' && typeof gunSetup === 'function') gunSetup(l, p);
 }
 
 function startMatch(l) {
@@ -960,7 +1012,7 @@ function startMatch(l) {
   l.proj = []; l.loot = []; l.events = []; l.fx = []; l.astChanged = new Set(); l.astMined = new Set();
   l.lastEvent = null; l.goldenStarted = false; l.finalGiant = false; l.freighter = null;
   l.decoys = []; l.pickups = []; l.fdId = 0; l.fdVal = 0; l.fdStarted = false; l.phase = 0; l.rocks = [];
-  l.results = null; l.re = new Set();
+  l.results = null; l.re = new Set(); l.gunWinner = 0;
   // length, final phase (last 3 minutes, or the last fifth of a short match), head start for short matches, twist
   l.dur = l.dur || MATCH_SECONDS;
   l.fin = Math.min(FINAL_SECONDS, l.dur * 0.2);
@@ -968,7 +1020,7 @@ function startMatch(l) {
   l.startCash = eco.start; l.cashMul = eco.mult;
   l.twist = l.twistPick === 'random' ? pick(TWISTS) : l.twistPick || 'none';
   l.nextEventAt = 60 * l.dur / 900;
-  l.schedule = [['supply', 0.25], ['boss', 0.55], ['supply', 0.7]].filter(([t]) => EVENT_TYPES.includes(t))
+  l.schedule = [['supply', 0.25], ['boss', 0.55], ['supply', 0.7]].filter(([t]) => EVENT_TYPES.includes(t) && !(l.mode === 'gun' && t === 'boss'))
     .map(([type, at]) => ({ type, at: l.dur * at - 10, done: false }));
   l.bubbleAt = 0;
   recolor(l);
@@ -976,7 +1028,7 @@ function startMatch(l) {
   makeBases(l);
   makeWorld(l);
   for (const t of ORE_TYPES) for (let i = 0; i < ORE[t].count; i++) spawnAsteroid(l, t);
-  for (const p of l.players.values()) spawnAtBase(l, p);
+  for (const p of l.players.values()) { spawnAtBase(l, p); if (l.mode === 'gun' && typeof gunSetup === 'function') gunSetup(l, p); }
   broadcastLobby(l);
   for (const p of l.players.values()) sendWorld(l, p);
 }
@@ -1165,7 +1217,7 @@ function heistTick(l, p) {
   p.heist = null; base.robbedAt = l.t;
   victim.score -= pts; p.score += pts; p.cash += Math.round(HEIST.cash * (l.cashMul || 1));
   if (p.ct && p.ct[0] === 'rob') p.ct[1] = 1;
-  l.fx.push(['ht', p.id, victim.id, pts], ['m', 'heist', { name: p.name, victim: victim.name }]);
+  l.fx.push(['ht', p.id, victim.id, pts]);
 }
 function contractTick(l, p) {
   const prev = p.ctPrev, now = p.ctPrev = { mined: p.mined, score: p.score, cu: p.cargo.units, kills: p.kills, boss: (l.freighter && l.freighter.dmg && l.freighter.dmg.get(p.id)) || 0 };
@@ -1839,6 +1891,7 @@ function meteorImpact(l, x, y) {
   for (const p of l.players.values()) if (p.alive && Math.hypot(p.x - x, p.y - y) < METEOR.radius) damage(l, p, METEOR.dmg, null);
   for (const a of l.world.asteroids.values()) {
     if (a.dead || Math.hypot(a.x - x, a.y - y) > astRadius(a) + 45) continue;
+    if (a.type === 'volatile') { hitRock(l, a, 999, null); continue; }
     // the meteor smashes the asteroid open: its ore spills out as loose loot
     const units = Math.min(a.amount, 30);
     dropLoot(l, a.x, a.y, units, units * a.value, a.ti, null, 'npc', 3, { speed: [60, 160] });
@@ -1864,12 +1917,14 @@ function updateEvents(l) {
   // fixed appointments: two supply drops and one mothership per match, whatever its length
   for (const s of l.schedule) if (!s.done && l.t >= s.at) { s.done = true; addEvent(l, s.type); }
   if (l.twist === 'storm' && left > 20 && !l.events.some(e => e.type === 'meteor')) { const was = l.lastEvent; addEvent(l, 'meteor').storm = true; l.lastEvent = was; }
-  if (!l.goldenStarted && left <= l.fin) {
+  // Gun Game is about kills: no golden phase, no final delivery, and only the events that are a hazard
+  const gun = l.mode === 'gun';
+  if (!gun && !l.goldenStarted && left <= l.fin) {
     l.goldenStarted = true;
     addEvent(l, 'golden');
     // a huge rare shower lands in the core
     addEvent(l, 'shower', { x: 0, y: 0, r: 330, big: true });
-  } else if (!l.finalGiant && left <= l.fin / 2) {
+  } else if (!gun && !l.finalGiant && left <= l.fin / 2) {
     l.finalGiant = true;
     addEvent(l, 'giant', { x: 0, y: 0 });
   } else if (l.t >= l.nextEventAt && left > l.fin + l.dur / 30) {
@@ -1877,12 +1932,12 @@ function updateEvents(l) {
     l.phase = directorPhase(l);
     const ph = DIRECTOR[l.phase], sc = l.dur / 900, often = l.twist === 'rich' ? 0.7 : 1;
     const busy = l.events.some(e => LOCATION_EVENTS.has(e.type) && e.state !== 'done' && !e.storm && e.type !== 'supply');
-    const options = Object.entries(ph.pool).filter(([t]) => t !== l.lastEvent && !(busy && LOCATION_EVENTS.has(t)) && !(l.twist === 'storm' && t === 'meteor') && !(t === 'rush' && activeEvent(l, 'rush')));
+    const options = Object.entries(ph.pool).filter(([t]) => t !== l.lastEvent && !(busy && LOCATION_EVENTS.has(t)) && !(l.twist === 'storm' && t === 'meteor') && !(t === 'rush' && activeEvent(l, 'rush')) && !(gun && t !== 'meteor' && t !== 'blackhole'));
     if (options.length) { addEvent(l, pickWeighted(options)); l.nextEventAt = l.t + rand(ph.gap[0], ph.gap[1]) * sc * often; }
     else l.nextEventAt = l.t + 15 * sc;
   }
   // Final Delivery: in the last 30s the richest unbanked cargo is revealed
-  if (left <= FINAL_DELIVERY_S && l.tick % 10 === 0) {
+  if (!gun && left <= FINAL_DELIVERY_S && l.tick % 10 === 0) {
     if (!l.fdStarted) { l.fdStarted = true; l.fx.push(['m', 'fdStart']); }
     let best = null;
     for (const p of l.players.values()) if (p.alive && p.cargo.value >= 60 && (!best || p.cargo.value > best.cargo.value)) best = p;
@@ -2246,6 +2301,7 @@ function swapWeapon(p) {
 function tickMatch(l) {
   l.t += DT; l.tick++;
   updateEvents(l);
+  updateRocks(l);
   const walls = l.world.walls;
   const rocks = [];
   for (const a of l.world.asteroids.values()) if (!a.dead && a.amount > 0) rocks.push({ x: a.x, y: a.y, r: astRadius(a) });
@@ -2315,7 +2371,7 @@ function tickMatch(l) {
   for (const p of l.players.values()) {
     if (!p.alive || !p.mineTarget) continue;
     const a = l.world.asteroids.get(p.mineTarget);
-    if (!a || a.dead || dist(p, a) > p.mineRange + astRadius(a) + 10) { p.mineTarget = 0; continue; }
+    if (!a || a.dead || a.type === 'volatile' || dist(p, a) > p.mineRange + astRadius(a) + 10) { p.mineTarget = 0; continue; }
     const free = p.cap - p.cargo.units;
     if (free <= 0.01) continue;
     const mult = z && Math.hypot(a.x - z.x, a.y - z.y) < z.r ? 2 : 1;
@@ -2343,6 +2399,7 @@ function tickMatch(l) {
   const golden = activeEvent(l, 'golden'), rush = activeEvent(l, 'rush');
   for (const p of l.players.values()) p.dock = false;
   for (const b of l.bases.values()) {
+    if (l.mode === 'gun') break; // Gun Game: bases are only where you appear (no banking, repairs or turrets)
     b.alarm = 0;
     let target = null, best = 0;
     for (const p of l.players.values()) {
@@ -2421,12 +2478,12 @@ function tickMatch(l) {
   // asteroid respawns
   for (const a of l.world.asteroids.values()) if (a.dead && !a.event && l.t >= a.respawnAt) respawnAsteroid(l, a);
 
-  if (l.t >= l.dur) endMatch(l);
+  if (l.t >= l.dur || l.gunWinner) endMatch(l);
   else sendSnapshots(l);
 }
 
 function endMatch(l) {
-  const list = [...l.players.values()].sort((a, b) => b.score - a.score);
+  const list = [...l.players.values()].sort((a, b) => (b.id === l.gunWinner) - (a.id === l.gunWinner) || b.score - a.score || b.kills - a.kills);
   const ts = [0, 0];
   for (const p of list) ts[p.teamIdx] += p.score;
   let winner;
