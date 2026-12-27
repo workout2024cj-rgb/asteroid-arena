@@ -39,7 +39,7 @@ const problems = new Set(), bad = m => problems.add(m);
       if (r < 0.35) { // fly and shoot
         if (cdp) { const x = w * 0.75, y = h * 0.6, a = R() * 6.28; await T('touchStart', [{ x: w * 0.15, y: h * 0.7, id: 1 }]); await T('touchStart', [{ x: w * 0.15, y: h * 0.7, id: 1 }, { x, y, id: 2 }]); await T('touchMove', [{ x: w * 0.15 + Math.cos(a) * 50, y: h * 0.7 + Math.sin(a) * 50, id: 1 }, { x: x + Math.cos(a) * 60, y: y + Math.sin(a) * 60, id: 2 }]); await sleep(200 + R() * 900); if (R() < 0.3) await hit(c, '#swapBtn'); await T('touchEnd', []); }
         else { await c.pg.mouse.move(R() * w, R() * h); const k = pick(['w', 'a', 's', 'd']); await c.pg.keyboard.down(k); await c.pg.mouse.down(); await sleep(200 + R() * 900); if (R() < 0.3) await c.pg.keyboard.press('q'); await c.pg.mouse.up(); await c.pg.keyboard.up(k); }
-      } else if (r < 0.6) await hit(c, pick(['#shopBtn', '#shopBtn', '#tabUp', '#tabWp', '#tabIt', '#shopClose', '#shopList button:not([disabled])', '#shopList button:not([disabled])']));
+      } else if (r < 0.6) await hit(c, pick(['#shopBtn', '#shopBtn', '#tabUp', '#tabWp', '#tabIt', '#shopClose', '#shopList .good', '#shopBuy']));
       else if (r < 0.72) await hit(c, pick(['#boostBtn', '#decoyBtn', '#swapBtn', '#warpBtn', '#emBtn', '#emotes button', '#lbBtn', '#boardClose', '#muteBtn']));
       else if (r < 0.78 && !c.touch) await c.pg.keyboard.press(pick([' ', 'e', 'q', 'r', 'b', 'h', 'Tab', 'Escape', '1', '2']));
       else if (r < 0.84) await c.pg.mouse.click(R() * w, R() * h).catch(() => {});
