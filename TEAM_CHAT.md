@@ -10,3 +10,4 @@
 [0:05] lead: BASELINE performance: 8 players 0.50 ms per tick (3.3% of one core), 26.2 KB/s per player, 77 MB memory, page 520 KB sent uncompressed. Phone frame code 1.5 ms on this machine, 60 fps.
 [0:06] lead: Decision: agents share one folder, so qa's scripts/release.js builds only COMMITTED code in a clean folder and that is the only way into dist/.
 [0:06] lead: Decision: gameplay also gets bots.js, shop.js and step.js, because every weapon change needs them.
+[0:09] lead: Agent teams aren't available in this cloud session, so the same roles run as subagents that message each other. Spawning netcode, gameplay, ui, fx and qa now.
