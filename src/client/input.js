@@ -72,10 +72,12 @@ window.addEventListener('keydown', e => {
     if (k === 'e' && !e.repeat) lockNearest();
     if (k === 'q' && !e.repeat) sendMsg({ t: 'sw' });
     if (k === 'r' && !e.repeat) sendMsg({ t: 'dc' });
+    if (k === 't' && !e.repeat) toggleEmotes();
+    if (k >= '1' && k <= '6' && !$('emotes').classList.contains('hidden')) $('emotes').children[k - 1].click();
     if (k === 'tab') { boardOpen = !boardOpen; e.preventDefault(); }
     if (k === 'b' && info && info.dk) { if ($('shop').classList.contains('hidden')) $('shopBtn').click(); else shopDismissed = true; }
     if (k === 'f') { if (fsElement()) (document.exitFullscreen || document.webkitExitFullscreen || (() => {})).call(document); else goFullscreen(); }
-    if (k === 'escape') { boardOpen = false; shopDismissed = true; if (tutStep >= 0) showTut(-1); }
+    if (k === 'escape') { $('emotes').classList.add('hidden'); boardOpen = false; shopDismissed = true; if (tutStep >= 0) showTut(-1); }
     if (k.startsWith('arrow')) e.preventDefault();
   }
 });

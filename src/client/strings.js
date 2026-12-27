@@ -103,6 +103,9 @@ const STRINGS = {
     hullCritical: 'HULL CRITICAL · REPAIR AT BASE',
     turretLock: 'TURRET LOCKING ON!',
     enemyBase: 'ENEMY BASE',
+    intruder: 'INTRUDER AT YOUR BASE!',
+    youWanted: 'YOU ARE WANTED',
+    youOnFire: 'ON FIRE',
     tooFar: 'Too far',
     space: 'Space',          // who "killed" you when it was the map
     turret: 'Turret',
@@ -176,6 +179,17 @@ const STRINGS = {
     fdStart: 'FINAL DELIVERY: the richest cargo is marked. Stop it or bank it!',
     fdCarry: '{name} is carrying ${cash}: stop them!',
     freighterEscaped: 'The freighter escaped.',
+    // streaks, mothership, base robbery, contracts
+    onFire: '{name} is ON FIRE!',
+    wanted: '{name} is WANTED: +${cash} bounty',
+    wantedDown: '{name} claimed the bounty on {victim}!',
+    bossDown: 'The mothership is down! {name} got the last shot',
+    bossEscaped: 'The mothership got away.',
+    supplyCracked: '{name} cracked the supply pod!',
+    heistYou: '{name} robbed your base! -{n} pts',
+    heistMe: 'Heist! You stole {n} pts',
+    heist: '{name} robbed {victim}',
+    contractDone: 'Contract done! +${reward}',
     fdBanked: '{name} banked the final delivery! +{pts} pts',
   },
 
@@ -213,16 +227,31 @@ const STRINGS = {
     dmg: ['Weapon Damage', '+12% damage'],
     sys: ['Weapon Systems', '−10% cooldown'],
   },
-  weapons: { // name, description, short name on the swap button
+  weapons: { // name, description (keep it short, it sits on a small card), short name on the swap button
     pulse: ['Pulse Cannon', 'Reliable all-rounder', 'PULSE'],
-    laser: ['Heat Laser', 'Beam heats up the longer you hold it on a target', 'HEAT'],
+    laser: ['Heat Laser', 'Burns hotter the longer it holds', 'HEAT'],
     scatter: ['Scatter Gun', 'Shotgun blast up close', 'SCAT'],
     missiles: ['Swarm Missiles', 'Lock on to who you aim at', 'MSL'],
     ion: ['Ion Lance', 'Drains shields, stalls engines', 'ION'],
-    sniper: ['Sniper Beam', 'Hold to charge, release to fire. Full charge kills', 'SNIPE'],
+    sniper: ['Sniper Beam', 'Hold, then let go. Full charge kills', 'SNIPE'],
     drones: ['Combat Drones', 'Orbit you and auto-shoot', 'DRONE'],
-    gravity: ['Gravity Well', 'Sucks ships into grinding debris, then explodes', 'GRAV'],
-    chain: ['Chain Lightning', 'Arcs between nearby enemies', 'ZAP'],
+    gravity: ['Gravity Well', 'Sucks ships in, then explodes', 'GRAV'],
+    chain: ['Chain Lightning', 'Jumps between nearby enemies', 'ZAP'],
+    mines: ['Mine Layer', 'Drop mines behind you. Run!', 'MINE'],
+    ricochet: ['Ricochet Disc', 'Bounces off rocks, hits harder', 'DISC'],
+    harpoon: ['Harpoon', 'Hook a ship and steal its cargo', 'HOOK'],
+  },
+
+  // ---- Contracts: small side missions that pay cash. {need} is the target number ----
+  contracts: {
+    title: 'CONTRACT',
+    mine: 'Mine {need} ore',
+    bank: 'Bank {need} points in one trip',
+    kill: 'Destroy a ship',
+    kill2: 'Kill with your 2nd weapon',
+    rob: 'Rob an enemy base',
+    hits: 'Land {need} hits in a row',
+    boss: 'Damage the mothership',
   },
 
   // ---- Quick chat bubbles over your ship ----

@@ -39,6 +39,27 @@ function drawBoost() {
     if (locked) ctx.fillRect(x + Math.round(w * BOOST_UNLOCK), y - 3, 2, 10); // boost comes back at this mark
   }
 }
+// 9x7 pixel icon for each weapon, used in the shop, on the swap button and in the kill feed
+const WEAPON_ICONS = {
+  pulse: ['.........', '##..##...', '.........', '....##.##', '.........', '##..##...', '.........'],
+  laser: ['.........', '##.......', '####.....', '#########', '####.....', '##.......', '.........'],
+  scatter: ['......##.', '....##...', '..##...##', '####.##..', '..##...##', '....##...', '......##.'],
+  missiles: ['.........', '##.......', '.######..', '########.', '.######..', '##.......', '.........'],
+  ion: ['....##...', '...##....', '..##.....', '.#######.', '.....##..', '....##...', '...##....'],
+  sniper: ['...###...', '..#.#.#..', '.#..#..#.', '####.####', '.#..#..#.', '..#.#.#..', '...###...'],
+  drones: ['##.....##', '##.....##', '...###...', '...###...', '...###...', '##.....##', '##.....##'],
+  gravity: ['..#####..', '.#.....#.', '#..###..#', '#.#.#.#.#', '#..###..#', '.#.....#.', '..#####..'],
+  chain: ['###......', '...##....', '..##.....', '.######..', '.....##..', '....##...', '......###'],
+  mines: ['....#....', '.#.###.#.', '..#####..', '####.####', '..#####..', '.#.###.#.', '....#....'],
+  ricochet: ['..####...', '.######..', '###..###.', '###..###.', '.######..', '..####..#', '.......##'],
+  harpoon: ['......###', '.......##', '......#.#', '.....#...', '....#....', '#.#......', '##.......'],
+};
+const weaponIcon = i => i < 0 ? ICONS.skull : WEAPON_ICONS[WEAPONS[i] && WEAPONS[i][0]] || WEAPON_ICONS.pulse;
+function bitsSVG(rows, px) {
+  let r = '';
+  rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '#') r += `<rect x="${x}" y="${y}" width="1" height="1"/>`; });
+  return `<svg class="pxi" viewBox="0 0 ${rows[0].length} ${rows.length}" width="${rows[0].length * px}" height="${rows.length * px}" fill="currentColor" shape-rendering="crispEdges">${r}</svg>`;
+}
 const BUBBLE_BITS = ['..###..', '.#...#.', '#.....#', '#.....#', '#.....#', '.#...#.', '..###..'];
 function drawBits(rows, x, y, px, color) {
   ctx.fillStyle = color;
@@ -62,6 +83,15 @@ function drawChargeBar(cx, y, c) {
   else if (snipeShots < 3) stickLabel(STRINGS.hud.charging, cx, y - 9, '#ffd166', 11);
 }
 
+// ---------- Contract: shown for a few seconds when it is new or moves on (always in the leaderboard) ----------
+let ctSeen = '', ctAt = 0;
+function drawContract(x) {
+  const ct = info.ct;
+  if (!ct) return;
+  const look = ct[0] + ':' + ct[2] + ':' + Math.floor(4 * ct[1] / ct[2]);
+  if (look !== ctSeen) { ctSeen = look; ctAt = time; }
+  if (time - ctAt < 6) { ctx.font = '400 13px "Jersey 10", monospace'; ctx.textAlign = 'left'; shadowText(`${STRINGS.contracts.title}: ${contractText(ct)}`, x, 64, '#ffd166'); }
+}
 function drawHud(shipList) {
   const x0 = SAL + 14;
   ctx.textAlign = 'left';
@@ -81,20 +111,21 @@ function drawHud(shipList) {
     if (info.oc > 0) tags.push(`${STRINGS.hud.overchargeTag} ${Math.ceil(info.oc)}s`);
     if (info.al) tags.push(weaponText(info.w)[0].toUpperCase());
     ctx.fillText(tags.filter(Boolean).join(' · '), x0, 47);
+    drawContract(x0);
   }
   // kill feed
   const nowMs = performance.now();
   killfeed = killfeed.filter(k => nowMs - k.t < 5000);
-  ctx.font = '400 12px "Jersey 10", monospace';
+  ctx.font = '400 15px "Jersey 10", monospace';
   killfeed.forEach((k, i) => {
-    const y = (info && !info.al ? 124 : 108) + i * 17;
-    const kn = k.k ? pname(k.k) : STRINGS.hud.space, vn = pname(k.v);
-    const kw = ctx.measureText(kn).width, mid = '  >  ', mw = ctx.measureText(mid).width, vw = ctx.measureText(vn).width;
-    let x = W / 2 - (kw + mw + vw) / 2;
+    const y = 84 + i * 19; // top left, clear of the alerts and kill banners in the middle
+    const kn = k.k ? pname(k.k) : k.w === -2 ? STRINGS.hud.turret : STRINGS.hud.space, vn = pname(k.v);
+    const kw = ctx.measureText(kn).width, mw = 30, vw = ctx.measureText(vn).width;
+    let x = x0;
     ctx.textAlign = 'left';
-    ctx.fillStyle = k.k ? pcolor(k.k) : '#8a97b8'; ctx.fillText(kn, x, y); x += kw;
-    ctx.fillStyle = '#8a97b8'; ctx.fillText(mid, x, y); x += mw;
-    ctx.fillStyle = pcolor(k.v); ctx.fillText(vn, x, y);
+    shadowText(kn, x, y, k.k ? pcolor(k.k) : '#8a97b8'); x += kw;
+    drawBits(weaponIcon(k.w === undefined ? 0 : k.w), x + 6, y - 11, 2, '#d6f9ff'); x += mw;
+    shadowText(vn, x, y, pcolor(k.v));
   });
   if (!info || !info.al) return;
   // bottom bars
@@ -116,6 +147,17 @@ function drawHud(shipList) {
     }
   }
   drawBoost();
+  const mineArr = myShipArr(), fl = mineArr ? mineArr[7] : 0, blink = Math.sin(time * 9) > 0;
+  ctx.textAlign = 'center';
+  if (fl & 1536) { // streaks: everybody can see you, so you should know too
+    ctx.font = '700 13px "Silkscreen", monospace';
+    shadowText(fl & 1024 ? STRINGS.hud.youWanted : STRINGS.hud.youOnFire, W / 2, by - 62, fl & 1024 && blink ? '#ff5c7a' : '#ffb15a');
+  }
+  const homeBase = bases.find(b => b[0] === info.tm);
+  if (homeBase && homeBase[4]) {
+    ctx.font = '700 14px "Silkscreen", monospace';
+    shadowText(STRINGS.hud.intruder, W / 2, H / 2 - 70, blink ? '#ff5c7a' : '#ffd166');
+  }
   if (info.bb) { // bubble shield is up: it takes the next hit for you
     drawBits(BUBBLE_BITS, bx - 40, by - 22, 4, '#7df9ff');
     ctx.fillStyle = '#c4fdff'; ctx.fillRect(bx - 32, by - 14, 4, 4);
@@ -123,7 +165,7 @@ function drawHud(shipList) {
   // edge arrows
   const targets = [];
   const home = bases.find(b => b[0] === info.tm);
-  if (home) targets.push([home[1], home[2], home[5], 'H']);
+  if (home) targets.push([home[1], home[2], home[4] ? '#ff5c7a' : home[5], 'H']);
   if (global && global.fd && global.fd[0] !== myId) {
     const c = shipList.find(s => s.id === global.fd[0] && (s.flags & 1));
     if (c) targets.push([c.x, c.y, '#ffd166', '$']);
@@ -169,12 +211,13 @@ function drawMinimap(shipList) {
     if (!(s.flags & 1) || s.id === myId) continue;
     const pid = s.owner || s.id, p = players.get(pid);
     const ally = mode === 'team' && p && p.ti === myTeamIdx;
-    if ((s.flags & 16) && !ally && pid !== leader) continue; // hidden in a nebula
+    if ((s.flags & 16) && !ally && pid !== leader && !(s.flags & 1024)) continue; // hidden in a nebula
     ctx.fillStyle = p ? p.color : '#fff';
     ctx.globalAlpha = s.owner === myId ? 0.4 : 1;
     circle(cx + s.x * f, cy + s.y * f, 2.4); ctx.fill();
     ctx.globalAlpha = 1;
     if (global && global.fd && global.fd[0] === pid && !s.owner) { ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; circle(cx + s.x * f, cy + s.y * f, 6 + 2 * Math.sin(time * 8)); ctx.stroke(); }
+    if (s.flags & 1024 && !s.owner) { const q = 6 + 2 * Math.sin(time * 9); ctx.strokeStyle = '#ff5c7a'; ctx.lineWidth = 2; ctx.strokeRect(cx + s.x * f - q, cy + s.y * f - q, q * 2, q * 2); }
     if (pid === leader) { ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 1.5; circle(cx + s.x * f, cy + s.y * f, 5); ctx.stroke(); }
   }
   if (renderMe) { ctx.fillStyle = '#fff'; circle(cx + renderMe.x * f, cy + renderMe.y * f, 3); ctx.fill(); }

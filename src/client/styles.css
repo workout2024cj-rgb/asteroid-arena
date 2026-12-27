@@ -385,3 +385,23 @@
     #lobby #botBox { margin-top: 6px; }
   }
   @media (orientation: landscape) and (max-height: 500px) { #lobby #modeFfa, #lobby #modeTeam { font-size: 10px; white-space: nowrap; letter-spacing: 0; } }
+
+  /* quick chat */
+  #emBtn { position: absolute; top: 12px; right: calc(var(--sar) + 250px); width: 36px; height: 36px; margin: 0; padding: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(26, 23, 69, .78); color: var(--accent); border: 3px solid var(--line-hi); }
+  #emBtn::after { content: ''; position: absolute; inset: -9px -3px; } /* bigger touch area than it looks */
+  #emotes { position: absolute; top: 56px; right: calc(var(--sar) + 130px); display: grid; grid-template-columns: repeat(3, 108px); gap: 6px; z-index: 7; }
+  #emotes button { margin: 0; min-height: 46px; padding: 8px 4px 11px; font-size: 12px; }
+  #boardContract { font-size: 15px; color: var(--gold); margin-top: 4px; }
+  /* weapon cards */
+  .item .nm .pxi { margin-right: 6px; vertical-align: baseline; }
+  .item.wp { cursor: pointer; }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #shop .list { gap: 5px; }
+    #shop .note { display: none; }
+    #shop .item.wp { padding: 6px 6px 5px; gap: 2px; }
+    #shop .item.wp .nm { font-size: 9px; letter-spacing: 0; white-space: nowrap; }
+    #shop .item.wp .ds { font-size: 13px; line-height: 1; min-height: 26px; }
+    #shop .item.wp button { min-height: 36px; padding: 6px 4px 9px; }
+  }
+  @media (orientation: landscape) and (max-height: 380px) { #shop .list { gap: 3px; margin-top: 5px; } #shop .item.wp .ds { min-height: 0; } #shop .item.wp { padding-top: 4px; padding-bottom: 4px; } }

@@ -22,6 +22,8 @@
   <button id="lbBtn" aria-label="Leaderboard"></button>
   <button id="fsBtn" aria-label="Full screen" class="hidden"></button>
   <button id="shopBtn" class="hidden"><span data-s="hud.shop"></span> <span class="key pcOnly hidden">(B)</span></button>
+  <button id="emBtn" aria-label="Quick chat"></button>
+  <div id="emotes" class="hidden"></div>
   <div id="tut" class="hidden">
     <div class="step" id="tutStep"></div>
     <div class="txt" id="tutText"></div>
@@ -45,6 +47,7 @@
     <div class="head" style="display:flex;justify-content:space-between;align-items:center;font-weight:700">
       <span><span data-s="board.title"></span> <small id="boardCode" style="color:var(--dim);font-family:'Press Start 2P',monospace;font-size:9px;margin-left:6px"></small></span><button class="x" id="boardClose"></button>
     </div>
+    <div id="boardContract"></div>
     <div id="boardTeams" class="teams hidden"></div>
     <div id="boardRows" style="margin-top:6px"></div>
     <div class="split"><button class="ghost" id="howBtn" data-s="board.howTo"></button><button class="ghost" id="quitBtn" data-s="board.leave"></button></div>

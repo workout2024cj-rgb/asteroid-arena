@@ -31,7 +31,8 @@ function showLobby() {
 }
 function enterGame() {
   phase = 'playing'; resetGame(); hideAll();
-  gameStartAt = performance.now();
+  gameStartAt = performance.now(); twistShown = false; ctSeen = ''; ctAt = 0;
+  $('emotes').classList.add('hidden');
   document.body.classList.add('playing');
   $('ui').classList.remove('hidden');
   let seenTut = false;
@@ -243,7 +244,7 @@ document.addEventListener('pointerdown', e => {
 }, true);
 updateMuteBtn();
 $('lbBtn').innerHTML = iconSVG('board', 3); $('fsBtn').innerHTML = iconSVG('full', 3);
-$('swapIcon').innerHTML = iconSVG('swap', 2); $('boardClose').innerHTML = iconSVG('close', 2); $('shareIcon').innerHTML = iconSVG('up', 2);
+$('boardClose').innerHTML = iconSVG('close', 2); $('shareIcon').innerHTML = iconSVG('up', 2);
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('button') && e.target.id !== 'muteBtn' && !e.target.closest('#boostBtn')) SND.play('click'); });
 $('shopClose').onclick = () => { shopDismissed = true; };
 $('shopBtn').onclick = () => { shopDismissed = false; shopForced = true; shopKey = ''; };
@@ -254,8 +255,25 @@ try { $('nameInput').value = localStorage.getItem('aa_name') || ''; } catch (_) 
 const urlCode = new URLSearchParams(location.search).get('code');
 if (urlCode) $('codeInput').value = urlCode.replace(/\D/g, '').slice(0, 6);
 
+// ---------- Quick chat ----------
+ICONS.chat = ['#########', '#.......#', '#.#.#.#.#', '#.......#', '#########', '..##.....', '..#......'];
+let emoteAt = 0;
+$('emBtn').innerHTML = iconSVG('chat', 3);
+STRINGS.emotes.forEach((text, e) => {
+  const b = el('button', 'ghost', text);
+  b.onclick = () => {
+    $('emotes').classList.add('hidden');
+    if (performance.now() - emoteAt < 2000) return;
+    emoteAt = performance.now(); sendMsg({ t: 'em', e });
+  };
+  $('emotes').append(b);
+});
+const toggleEmotes = () => { if (phase === 'playing') $('emotes').classList.toggle('hidden'); };
+$('emBtn').onclick = toggleEmotes;
+canvas.addEventListener('pointerdown', () => $('emotes').classList.add('hidden'));
+
 // ---------- HTML panels (updated a few times a second) ----------
-let shopKey = '', boardKey = '';
+let shopKey = '', boardKey = '', swapShown = -1, twistShown = false;
 function updatePanels() {
   $('boardCode').textContent = lobbyCode ? say(STRINGS.board.code, { code: lobbyCode }) + (rtt ? say(STRINGS.board.ms, { n: Math.round(rtt) }) : '') : '';
   if (phase !== 'playing' || !info) return;
@@ -266,6 +284,11 @@ function updatePanels() {
     $('deathT1').textContent = info.k ? say(STRINGS.death.by, { name: pname(info.k).toUpperCase() }) : STRINGS.death.title;
     $('deathT2').textContent = (lostPts ? say(STRINGS.death.lost, { n: lostPts.toLocaleString() }) : '') + say(STRINGS.death.respawn, { s: info.rs });
   } else lostPts = 0;
+  // tell everyone which twist this match has
+  if (!twistShown && matchTw !== 'none' && STRINGS.twists[matchTw] && tutStep < 0) {
+    twistShown = true;
+    banner(STRINGS.lobby.twist, STRINGS.twists[matchTw][0].toUpperCase(), STRINGS.twists[matchTw][1]);
+  }
   // shop
   if (!info.dk) { shopDismissed = false; shopForced = false; }
   const showShop = info.al && info.dk && !shopDismissed && tutStep < 0 && (shopForced || info.c >= 150);
@@ -278,7 +301,11 @@ function updatePanels() {
   if (hasDecoy) $('decoyCount').textContent = '\u00D7' + info.dc;
   const two = info.al && info.sl && info.sl[1] >= 0;
   $('swapBtn').classList.toggle('hidden', !two || !!showShop);
-  if (two) $('swapName').textContent = weaponText(info.sl[1 - info.act])[2];
+  if (two) {
+    const w = info.sl[1 - info.act];
+    $('swapName').textContent = weaponText(w)[2];
+    if (swapShown !== w) { swapShown = w; $('swapIcon').innerHTML = bitsSVG(weaponIcon(w), 3); }
+  }
   if (showShop) {
     const key = [shopTab, info.c, info.w, info.dc, info.bb, info.sl.join(','), info.own.join(','), info.u.join('')].join('|');
     if (key !== shopKey) { shopKey = key; renderShop(); }
@@ -290,7 +317,7 @@ function updatePanels() {
   $('board').classList.toggle('hidden', !boardOpen);
   $('board').classList.toggle('side', dead);
   if (boardOpen && global) {
-    const key = JSON.stringify(global.lb) + JSON.stringify(global.ts);
+    const key = JSON.stringify(global.lb) + JSON.stringify(global.ts) + JSON.stringify(info.ct);
     if (key !== boardKey) { boardKey = key; renderBoard(); }
   }
 }
@@ -334,9 +361,11 @@ function renderShop() {
     const order = WEAPONS.map((w, i) => i).sort((a, b) => WEAPONS[a][3] - WEAPONS[b][3]);
     for (const i of order) {
       const [k, , , price] = WEAPONS[i], [name, desc] = weaponText(i);
-      const row = el('div', 'item');
-      const left = el('div');
-      left.append(el('div', 'nm', name), el('div', 'ds', desc));
+      const row = el('div', 'item wp');
+      const left = el('div'), head = el('div', 'nm');
+      head.innerHTML = bitsSVG(weaponIcon(i), 2);
+      head.append(el('span', '', name));
+      left.append(head, el('div', 'ds', desc));
       const slot = info.sl.indexOf(i), owned = info.own.includes(i);
       let btn;
       if (slot >= 0) { btn = el('button', 'own', info.act === slot ? STRINGS.shop.inHand : STRINGS.shop.equipped); btn.disabled = true; }
@@ -348,11 +377,14 @@ function renderShop() {
         btn.onclick = () => sendMsg({ t: 'buy', w: k });
       }
       row.append(left, btn);
+      if (!btn.disabled) row.onclick = e => { if (e.target !== btn) btn.click(); }; // the whole card is the button
       list.append(row);
     }
   }
 }
+const contractText = ct => `${say(STRINGS.contracts[ct[0]] || ct[0], { need: ct[2] })} (${Math.floor(ct[1])}/${ct[2]}) · $${ct[3]}`;
 function renderBoard() {
+  $('boardContract').textContent = info.ct ? `${STRINGS.contracts.title}: ${contractText(info.ct)}` : '';
   const t = $('boardTeams');
   t.classList.toggle('hidden', !global.ts);
   t.innerHTML = '';
