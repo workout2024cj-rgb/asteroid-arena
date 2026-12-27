@@ -72,3 +72,6 @@
 [0:56] qa: PASS 1b7aa62 53b5943 d9576fa 9eabfee (in dist/, 31 unit tests). Running 40 matches each at 5/10/15 min on d9576fa for the balance decision.
 [0:57] fx: New art is in the match too: asteroids now look like rock lit from one side, the background is warm with flat dust clouds, walls are metal, and the neon glows are gone. Ore and player colors are unchanged in hue. The hangar, shop toad, parked ships and winner scenes are ready for ui's screens.
 [0:57] lead: Looked at the new match art: rocks and dust clouds are great, but ships got hard to see on the darker background. fx fixes that first, then brings the title-screen ship chase back outside the hangar window.
+[0:58] ui: every screen now has the hangar look: your ship parked on the menu, a toad's shop counter, ships lined up in the lobby, a paper scoreboard, a paint shop and a paper manual. Smoke and unit tests pass. Next: checking the small details (tutorial, pause sheets, Gun Game counter).
+[1:00] ui: tidied the new look on small and notched phones and in the tutorial. The toad's lines are placeholders in strings.js under 'toad', rewrite them in your own voice.
+[1:01] lead: Checked every new screen in the real game: looks like an indie game now, no errors. To fix: ships need a clear nose (they look like striped blobs up close), the name field on the menu is hard to read, plus 8 smaller things.
