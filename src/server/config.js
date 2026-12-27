@@ -7,6 +7,11 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 
 // ===================== TUNING (safe to edit) =====================
+// Change a number, save, run `npm run build`. Where things are, top to bottom:
+//   match and map | comebacks | ore | points and upgrades | WEAPONS | turret and events | items and shields
+//   mothership, robbery, streaks, contracts | Gun Game | twists | names and colors
+// Elsewhere: boost bar (src/shared/step.js), volatile rock blast (ROCK in world.js), mothership hull (BOSS_SHIP in director.js).
+// cd = seconds between shots, dmg = damage per hit, dps = damage per second, range and speed are in map units.
 const PORT = process.env.PORT || 3000;
 const MATCH_SECONDS = Number(process.env.MATCH_SECONDS) || 15 * 60;
 const TICK_HZ = 20;
@@ -33,6 +38,7 @@ function leaderBounty(l) {
 const VIEW_R = 1400;        // bullets/loot are only sent to phones within this range
 const SIM_SPEED = Number(process.env.SIM_SPEED) || 1; // testing only: runs the game faster
 
+// ---- Ore: value per unit, mining speed, rock size, how many, and how far from the center (zone) ----
 const ORE_TYPES = ['iron', 'copper', 'ice', 'gold', 'plasma', 'void', 'volatile'];
 const ORE = {
   iron:   { value: 2,  mine: 1.2, min: 40, max: 70, count: 34, zone: [1250, 1950] },
@@ -49,8 +55,10 @@ const CORE_R = 420;              // the rich core
 const KILL_LOSS_TOP = 0.1, KILL_LOSS_LAST = 0.045; // share of points a killed player loses, by rank
 const CATCHUP_MAX = 0.15;       // last place earns +15% per delivery
 const FINAL_SECONDS = 180;      // final phase: deliveries score double + big core events
+// ---- Upgrades (price of each of the 5 levels) ----
 const UPGRADES = ['cargo', 'mining', 'engines', 'shields', 'hull', 'dmg', 'sys'];
 const UPGRADE_COST = [150, 300, 550, 900, 1400];
+// ---- Weapons ----
 const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'sniper', 'drones', 'gravity', 'chain', 'mines', 'ricochet', 'harpoon'];
 const WEAPONS = {
   pulse:    { price: 0,    cd: 0.2,  dmg: 14,  speed: 1200, range: 800 },
@@ -68,19 +76,20 @@ const WEAPONS = {
   // cd = wait after a full shot (partial shots wait less). slow = your top speed while charging.
   sniper:   { price: 2600, charge: 1.4, minCharge: 0.15, minDmg: 25, maxDmg: 90, fullDmg: 160, cd: 3.0, slow: 0.6, range: 1200 },
   ion:      { price: 2800, cd: 1.35, dmg: 33,  speed: 1400, range: 900, drain: 50, disable: 1 },
+  // Mine Layer: drops behind you, arms after `arm` s, lights a short fuse when a ship gets within `trigger`, then blasts.
+  // Shooting a mine destroys it harmlessly. At most `max` of yours at once.
+  mines: { price: 1500, cd: 0.9, dmg: 65, max: 5, arm: 0.7, trigger: 95, fuse: 0.3, blast: 150, life: 30 },
+  // Ricochet Disc: bounces off rocks and walls up to `bounces` times, each bounce multiplies its damage by `grow`.
+  // Range is long (speed x life) so trick shots around cover have room to work.
+  ricochet: { price: 1900, cd: 0.55, dmg: 25, speed: 900, range: 1400, bounces: 4, grow: 1.25, r: 9 },
+  // Harpoon: hooks a ship, reels it in and drains its cargo into yours for up to `hold` s. Low damage, big piracy.
+  // The line snaps if the victim boosts for `breakBoost` s, gets a rock between you, or gets `snap` away. cd starts on firing.
+  harpoon: { price: 2300, cd: 2.8, dmg: 30, dps: 28, speed: 1100, range: 560, hold: 2.5, pull: 900, siphon: 13, breakBoost: 0.3, snap: 750 },
 };
-// Mine Layer: drops behind you, arms after `arm` s, lights a short fuse when a ship gets within `trigger`, then blasts.
-// Shooting a mine destroys it harmlessly. At most `max` of yours at once.
-WEAPONS.mines = { price: 1500, cd: 0.9, dmg: 65, max: 5, arm: 0.7, trigger: 95, fuse: 0.3, blast: 150, life: 30 };
-// Ricochet Disc: bounces off rocks and walls up to `bounces` times, each bounce multiplies its damage by `grow`.
-// Range is long (speed x life) so trick shots around cover have room to work.
-WEAPONS.ricochet = { price: 1900, cd: 0.55, dmg: 25, speed: 900, range: 1400, bounces: 4, grow: 1.25, r: 9 };
-// Harpoon: hooks a ship, reels it in and drains its cargo into yours for up to `hold` s. Low damage, big piracy.
-// The line snaps if the victim boosts for `breakBoost` s, gets a rock between you, or gets `snap` away. cd starts on firing.
-WEAPONS.harpoon = { price: 2300, cd: 2.8, dmg: 30, dps: 28, speed: 1100, range: 560, hold: 2.5, pull: 900, siphon: 13, breakBoost: 0.3, snap: 750 };
 const MISSILE_LOCK_RANGE = 1000;
 const MISSILE_BREAK_S = 0.4;   // boost this long without a break to shake missiles off (a quick tap is not enough)
 // Boost bar numbers live at the top of src/shared/step.js (the phone needs them too).
+// ---- Turrets and map events ----
 const TURRET = { dmg: 30, speed: 520, cdSolo: 1.2, cdTeam: 0.6, warnS: 3 };
 const EVENT_TYPES = ['ore2x', 'shower', 'giant', 'rush', 'freighter', 'blackhole', 'golden', 'derelict', 'meteor', 'supply', 'boss'];
 const LOCATION_EVENTS = new Set(['ore2x', 'shower', 'giant', 'freighter', 'blackhole', 'derelict', 'meteor', 'supply', 'boss']);
@@ -116,10 +125,15 @@ const CONTRACT_FIRST_S = 20, CONTRACT_NEXT_S = 8;
 // Items: insurance pays out half your cargo when you die; warp home = stand still `charge` s, a hit cancels it
 const INSURANCE = { price: 250, share: 0.5 };
 const WARP = { price: 350, charge: 2 };
-// Gun Game: the weapon order (every kill moves you one on), the free ship level, and extra damage for slow killers
+// ---- Gun Game ----
+// the weapon order (every kill moves you one on), the free ship level, and extra damage for slow killers
 const GUN_ORDER = ['scatter', 'missiles', 'drones', 'chain', 'gravity', 'laser', 'ion', 'harpoon', 'ricochet', 'mines', 'sniper', 'pulse'];
 const GUN_LEVEL = 2, GUN_RESPAWN_S = 2;
+// Kills needed to move to the next weapon: 6+ ships need 2, 4-5 ships need 2 on every other weapon, 2-3 ships need 1.
+// This keeps a game at about 6 to 10 minutes.
+const gunNeed = (ships, step) => ships >= 6 || (ships >= 4 && step % 2 === 0) ? 2 : 1;
 const GUN_BOOST = { harpoon: 1.6, mines: 1.5 };
+// ---- Other fight rules ----
 const FINAL_STEAL = 1.25;  // final phase: kills move this many times more points (still never more than the victim has)
 const DISABLE_IMMUNE_S = 2; // after an ion stall wears off you cannot be stalled again this long
 // Match twists the host can pick
@@ -131,6 +145,7 @@ const TWIST = {
 };
 const DECOY_BASE = 100000;     // decoy ids start here so they never clash with player ids
 const METEOR = { every: 0.3, warn: 1.4, radius: 75, dmg: 28 };
+// ---- Names and colors ----
 const FFA_COLORS = ['#4fc3ff', '#ff6b6b', '#ffd166', '#06d6a0', '#c77dff', '#ff9f1c', '#f15bb5', '#9ef01a'];
 const TEAM_COLORS = ['#4fc3ff', '#ff6b6b'];
 const TEAM_NAMES = ['Blue Team', 'Red Team'];

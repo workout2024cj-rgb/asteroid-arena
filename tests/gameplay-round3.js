@@ -33,7 +33,7 @@ const run = (l, p, s) => { p.lastInput = { mx: 0, my: 0, ax: 0, ay: 0, b: 0 }; f
 { // gun game
   const { l, a, v } = setup('gun');
   ok(a.weapon === S.GUN_ORDER[0] && a.upg.hull === 2, 'gun game: same first weapon, level 2 ship');
-  S.killPlayer(l, v, a); ok(a.weapon === S.GUN_ORDER[1] && a.score === 1, 'a kill gives the next weapon');
+  S.killPlayer(l, v, a); ok(a.weapon === S.GUN_ORDER[1] && a.score === 1, 'a kill gives the next weapon (2-3 ships)');
   S.respawn(l, v); v.prot = 0; S.killPlayer(l, a, v); ok(v.gunStep === 1 && a.gunStep === 0, 'losing to last place sends you back a step');
   S.respawn(l, a); a.prot = v.prot = 0; a.gunStep = S.GUN_ORDER.length - 1; S.killPlayer(l, v, a); ok(l.gunWinner === a.id, 'the last kill wins');
 }

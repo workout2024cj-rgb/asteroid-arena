@@ -75,7 +75,8 @@ function chooseGoal(l, p) {
   if (attacker && attacker.alive && l.t - p.lastHitAt < 3 && dist(p, attacker) < sk.chase) { ai.goal = 'fight'; ai.tgt = attacker.id; return; }
   if (p.diff >= 1) {
     const harp = p.weapon === 'harpoon'; // pirates go looking for full holds
-    const huntR = harp ? 1400 : p.diff === 2 ? 900 : 350, huntF = harp ? 0.15 : p.diff === 2 ? 0.45 : 0.6;
+    const team = l.mode === 'team'; // teams start far apart, so they go looking for each other
+    const huntR = harp || team ? 1400 : p.diff === 2 ? 650 : 350, huntF = harp ? 0.15 : team ? 0.15 : p.diff === 2 ? 0.55 : 0.6;
     for (const q of l.players.values()) {
       if (!enemyOf(p.team, q) || q.prot > 0 || dogpile(l, p, q)) continue;
       if (dist(p, q) < huntR && q.cargo.units / q.cap > huntF) { ai.goal = 'fight'; ai.tgt = q.id; return; }
@@ -313,6 +314,7 @@ function botThink(l, p) {
     ai.shopT -= DT;
     if (ai.shopT <= 0) { ai.shopT = 0.6; botShop(l, p); }
   }
+  if (p.diff === 0) { inp.mx *= 0.75; inp.my *= 0.75; } // easy bots dawdle, so a new player can keep up
   inp.mx = r2(Math.max(-1, Math.min(1, inp.mx))); inp.my = r2(Math.max(-1, Math.min(1, inp.my)));
   inp.ax = r2(inp.ax); inp.ay = r2(inp.ay);
   return inp;

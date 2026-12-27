@@ -230,6 +230,7 @@ function gunArm(p) { // hand the ship the weapon of its current step
   p.charge = 0; p.fireCd = 0.3; p.hook = null; p.score = p.gunStep || 0;
 }
 function gunSetup(l, p) { // full loadout at match start, late join and respawn
+  if (l.t <= 0 || p.gunMatch !== l.world) { p.gunMatch = l.world; p.gunKills = 0; }
   for (const k of UPGRADES) p.upg[k] = GUN_LEVEL;
   applyStats(p, true);
   p.cash = 0; fullDrones(p); gunArm(p);
@@ -237,10 +238,13 @@ function gunSetup(l, p) { // full loadout at match start, late join and respawn
 function gunKill(l, k, v) {
   k.kills++; k.streak++;
   // being beaten by whoever is in last place sends you back a step
-  const low = Math.min(...[...l.players.values()].map(q => q.gunStep || 0));
-  if ((k.gunStep || 0) === low && (v.gunStep || 0) > low) { v.gunStep--; v.score = v.gunStep; }
-  k.gunStep = (k.gunStep || 0) + 1; k.score = k.gunStep;
+  const alone = [...l.players.values()].every(q => q === k || (q.gunStep || 0) > (k.gunStep || 0)); // alone in last place
+  if (alone && (v.gunStep || 0) > 0) { v.gunStep--; v.score = v.gunStep; v.gunKills = 0; }
+  k.gunKills = (k.gunKills || 0) + 1;
+  const up = k.gunKills >= gunNeed(l.players.size, k.gunStep || 0);
+  if (up) { k.gunKills = 0; k.gunStep = (k.gunStep || 0) + 1; k.score = k.gunStep; }
   l.fx.push(['kb', k.id, v.id, 0, 0, 0, k.streak]);
+  if (!up) return;
   if (k.gunStep >= GUN_ORDER.length) l.gunWinner = k.id;
   else gunArm(k);
 }
