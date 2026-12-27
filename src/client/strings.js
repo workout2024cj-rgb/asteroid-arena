@@ -236,9 +236,10 @@ const STRINGS = {
     level: 'level {n}/5',
     stats: ['DMG', 'RANGE', 'SPEED'], // the little bars for each gun
   },
-  // ---- What the shopkeeper says (placeholder lines, rewrite in your own voice) ----
+  // ---- What Tera says. Placeholder lines: swap any one for your own, each stands alone ----
   toad: {
-    hello: 'What are you after?',
+    name: 'Tera', // the shopkeeper's name: {name} below (and in the tutorial and How to Play) shows this
+    meet: '{name}. I sell things that go boom.', // said once, on your first visit
     poor: 'Come back with more.',
     sold: 'Good pick. No refunds.',
     upgrades: 'Bolted on while you wait.',
@@ -358,7 +359,7 @@ const STRINGS = {
         ['swap', 'WEAPONS', 'You hold two. Tap <b>swap</b> to change.', 'You hold two. <b>Q</b> or scroll to swap.'],
       ] },
       { name: 'Shop', boxes: [
-        ['cash', 'SHOP', 'Open it at your base. Buy ship upgrades and 12 weapons.', 'Press <b>B</b> at your base. Ship upgrades and 12 weapons.'],
+        ['cash', 'SHOP', 'Visit {name} at your base. She sells ship upgrades and 12 weapons.', 'Press <b>B</b> at your base. {name} is in: she sells upgrades and 12 weapons.'],
         ['bubble', 'BUBBLE · DECOY', 'A bubble blocks one hit. A decoy is a fake you.', 'A bubble blocks one hit. <b>R</b> drops a fake you.'],
         ['warp', 'WARP HOME', 'Hold still 2 s and you jump to base with your cargo.', 'Press <b>H</b>, hold still 2 s, jump to base with your cargo.'],
         ['shield', 'INSURANCE', 'Die with cargo and you still get paid for half of it.'],
@@ -375,7 +376,7 @@ const STRINGS = {
   // ---- First match: learn by doing. One thing at a time, it moves on when you do it ----
   tutorial: {
     step: 'FIRST FLIGHT · {n}/{total}', skip: 'Skip', next: 'Next', good: 'Nice!',
-    shopHint: 'This is your shop. Buy something, or press Leave.', ready: 'You are ready. Good hunting!',
+    shopHint: '{name} here. Buy something, or press Leave.', ready: 'You are ready. Good hunting!',
     touch: [
       '<b>FLY:</b> drag with your <b>left thumb</b>.',
       '<b>SHOOT:</b> drag your <b>right thumb</b> all the way to the edge.',

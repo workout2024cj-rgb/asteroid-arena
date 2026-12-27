@@ -266,7 +266,7 @@ function renderHow(i) {
   const box = $('howPage'); box.innerHTML = '';
   for (const [key, head, touch, pc] of pages[howAt].boxes) {
     const tile = el('div', 'howBox'), words = el('div'), p = el('p');
-    p.innerHTML = inputMode === 'pc' && pc ? pc : touch; // our own strings only
+    p.innerHTML = say(inputMode === 'pc' && pc ? pc : touch, { name: STRINGS.toad.name }); // our own strings only
     words.append(el('h3', '', head), p); tile.append(howPicture(key), words); box.append(tile);
   }
   $('howPrev').disabled = howAt === 0; $('howNext').disabled = howAt === pages.length - 1;
@@ -554,7 +554,7 @@ function statBars(k) {
   });
   return box;
 }
-let shopHoldUntil = 0, shopSel = {}, shopL = null, toadText = '', toadSold = 0;
+let shopHoldUntil = 0, shopSel = {}, shopL = null, toadText = '', toadSold = 0, meeting = false;
 // ---------- The shop: goods on the toad's shelves. Tap one to look, Buy is on the counter ----------
 function shopGoods() {
   const S = STRINGS.shop, cash = info.c, money = n => '$' + n.toLocaleString();
@@ -603,6 +603,7 @@ function renderShop() {
     if (g.sub && g.state !== 'max' && g.state !== 'full') tag.append(el('small', '', g.sub.replace(/^\D+/, '')));
     b.append(artCanvas(ART.good(g.id), scale), tag);
     b.onclick = () => {
+      meeting = false;
       const again = shopSel[shopTab] === g.id;
       shopSel[shopTab] = g.id; shopKey = '';
       if (again && (g.state === 'buy' || g.state === 'equip')) buy(g); // second tap on the same thing takes it
@@ -620,10 +621,15 @@ function renderShop() {
     : { max: S.max, full: S.full, equip: S.equip, equipped: S.equipped, hand: S.inHand }[sel.state];
   btn.disabled = sel.state !== 'buy' && sel.state !== 'equip';
   btn.onclick = () => buy(sel);
-  toadSays(tutStep === 4 ? STRINGS.tutorial.shopHint : performance.now() < toadSold ? STRINGS.toad.sold : sel.state === 'poor' ? STRINGS.toad.poor : sel.say);
+  // the name plate sits on the apron
+  const tag = $('toadName'), who = { name: STRINGS.toad.name };
+  tag.textContent = who.name;
+  tag.style.left = Math.round(L.bubble.x + ART.keeper().w * L.S / 2) + 'px'; tag.style.top = Math.round(L.counterY - 26) + 'px';
+  toadSays(tutStep === 4 ? say(STRINGS.tutorial.shopHint, who) : meeting ? say(STRINGS.toad.meet, who) : performance.now() < toadSold ? STRINGS.toad.sold : sel.state === 'poor' ? STRINGS.toad.poor : sel.say);
 }
 function buy(g) { sendMsg(g.msg); if (g.state === 'buy') toadSold = performance.now() + 2000; SND.play('coin'); }
 function openShopScene() {
+  meeting = !pref('aa_toad'); pref('aa_toad', '1'); // first visit ever: an introduction
   shopL = ART.show($('shop'), 'shop', {});
   shopL.onresize = l => { shopL = l; shopKey = ''; };
 }

@@ -391,3 +391,6 @@ body:not(.playing) #crt, body:has(#shop:not(.hidden)) #crt, body:has(#board:not(
 #ui:has(#death:not(.hidden)) #toast { top: calc(14% + 68px); }
 #ui:has(#death:not(.hidden)):has(#board.side:not(.hidden)) #toast { left: max(66%, 470px); max-width: calc(100% - 340px); }
 #pilot .nametag.row1 .career .cfoot { display: none; }
+
+/* the shopkeeper's name plate, pinned to the apron */
+#toadName { position: absolute; transform: translateX(-50%); font-size: 20px; line-height: 1; padding: 3px 9px 2px; color: var(--k); background: var(--y); box-shadow: 0 0 0 3px var(--k), inset 0 -3px 0 var(--o); pointer-events: none; }
