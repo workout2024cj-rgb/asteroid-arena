@@ -161,6 +161,12 @@ function fireWeapons(l, p) {
       const ang = a + (i - 1) * 0.25;
       addProj(l, { ...base, kind: 'm', vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life, r: 5, target, turn: w.turn });
     }
+  } else if (p.weapon === 'mines') {
+    const mine = l.proj.filter(b => b.kind === 'n' && b.owner === p.id && !b.gone);
+    if (mine.length >= w.max) mine[0].gone = true; // the oldest one fizzles out
+    const back = p.angle + Math.PI;
+    addProj(l, { ...base, kind: 'n', x: p.x + Math.cos(back) * 30, y: p.y + Math.sin(back) * 30,
+      vx: 0, vy: 0, life: w.life, age: 0, fuse: 0, r: 12 });
   } else if (p.weapon === 'ion') {
     addProj(l, { ...base, kind: 'i', vx: dx * spd, vy: dy * spd, life, r: 7, ion: { drain: w.drain, dis: w.disable } });
   }
@@ -193,6 +199,7 @@ function sniperShot(l, p, aim) {
   p.fireCd = w.cd * (0.35 + 0.65 * c) * p.cdMul;
   const r = castRay(l, p, dx, dy, w.range);
   dronesOnLine(l, p.team, p.x, p.y, dx, dy, r.dist, 3, (q, i) => hurtDrone(l, q, i, dmg, p));
+  shootMines(l, p.team, p.x, p.y, dx, dy, r.dist, 3);
   if (r.hit === 'f') damageFreighter(l, dmg, p);
   else if (r.hit) damage(l, r.hit, dmg, p, { w: 'sniper', kill: full });
   const ex = p.x + dx * r.dist, ey = p.y + dy * r.dist;
@@ -254,13 +261,50 @@ function laserTick(l, p, dx, dy, w) {
   else p.charge = Math.max(0, p.charge - DT * w.coolDown);
   const amt = w.dps * (w.cold + (w.hot - w.cold) * p.charge * p.charge) * p.dmgMul * (p.oc > 0 ? SUPPLY.fireRate : 1) * DT;
   dronesOnLine(l, p.team, p.x, p.y, dx, dy, best, 2, (q, i) => hurtDrone(l, q, i, amt, p));
+  shootMines(l, p.team, p.x, p.y, dx, dy, best, 2);
   if (hit === 'f') damageFreighter(l, amt, p);
   else if (hit) damage(l, hit, amt, p, { w: 'laser' });
   if (hit && l.tick % 3 === 0) l.fx.push(['h', Math.round(p.x + dx * best), Math.round(p.y + dy * best)]);
 }
+// ---- Mines ----
+function mineTick(l, b) { // returns false once the mine is finished
+  const w = WEAPONS.mines;
+  b.age += DT; b.life -= DT;
+  if (b.fuse > 0) {
+    b.fuse -= DT;
+    if (b.fuse > 0) return true;
+    mineBlast(l, b); return false;
+  }
+  if (b.age >= w.arm) for (const q of combatants(l)) {
+    if (!enemyOf(b.team, q) || q.prot > 0 || Math.hypot(q.x - b.x, q.y - b.y) > w.trigger) continue;
+    b.fuse = w.fuse; l.fx.push(['mnt', Math.round(b.x), Math.round(b.y)]);
+    break;
+  }
+  return b.life > 0;
+}
+function mineBlast(l, b) {
+  const w = WEAPONS.mines, att = l.players.get(b.owner) || null;
+  for (const q of combatants(l)) {
+    if (!enemyOf(b.team, q) || q.prot > 0) continue;
+    const d = Math.hypot(q.x - b.x, q.y - b.y);
+    if (d < w.blast) damage(l, q, b.dmg * (1 - 0.5 * d / w.blast), att, { w: 'mines' });
+  }
+  if (l.freighter && Math.hypot(l.freighter.x - b.x, l.freighter.y - b.y) < w.blast + (l.freighter.r || 42)) damageFreighter(l, b.dmg, att);
+  l.fx.push(['mx', Math.round(b.x), Math.round(b.y), b.owner]);
+}
+// Shots and beams destroy enemy mines in their path (no blast)
+function shootMines(l, team, x, y, dx, dy, len, rad) {
+  for (const b of l.proj) {
+    if (b.kind !== 'n' || b.gone || b.team === team) continue;
+    if (rayCircle(x, y, dx, dy, len, b.x, b.y, b.r + rad) > len) continue;
+    b.gone = true; l.fx.push(['dk', Math.round(b.x), Math.round(b.y), b.owner]);
+  }
+}
 function updateProjectiles(l) {
   const keep = [];
   for (const b of l.proj) {
+    if (b.gone) continue;
+    if (b.kind === 'n') { if (mineTick(l, b)) keep.push(b); continue; }
     if (b.kind === 'm' && b.target) {
       const tg = findTarget(l, b.target);
       // Counterplay: a real burst of boost, or an asteroid between missile and target, breaks the lock
@@ -326,6 +370,7 @@ function updateProjectiles(l) {
         if (b.droneHits.has(key)) return;
         b.droneHits.add(key); hurtDrone(l, q, i, b.dmg, att);
       });
+      shootMines(l, b.team, b.x, b.y, dx, dy, best, b.r);
     }
     if (hit && b.kind === 'g') { b.x += dx * best; b.y += dy * best; gravityBlast(l, b); continue; }
     if (hit) {
@@ -341,6 +386,6 @@ function updateProjectiles(l) {
     if (b.kind === 'g' && b.life <= 0) { gravityBlast(l, b); continue; }
     if (b.life > 0 && Math.hypot(b.x, b.y) < MAP_R + 100) keep.push(b);
   }
-  l.proj = keep;
+  l.proj = keep.filter(b => !b.gone);
 }
 

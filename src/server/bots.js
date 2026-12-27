@@ -7,7 +7,7 @@ const BOT_SKILL = [
 function botWishlist(diff) {
   const core = ['cargo', 'mining', 'engines', 'shields', 'cargo', 'dmg', 'mining', 'hull', 'sys', 'shields', 'cargo', 'engines', 'dmg', 'mining', 'hull', 'sys'];
   const list = core.slice();
-  if (diff === 2) { list.splice(3, 0, 'w:' + pick(['missiles', 'drones', 'chain', 'gravity'])); list.splice(10, 0, 'w:' + pick(['laser', 'scatter', 'sniper'])); }
+  if (diff === 2) { list.splice(3, 0, 'w:' + pick(['missiles', 'drones', 'chain', 'gravity'])); list.splice(10, 0, 'w:' + pick(['laser', 'scatter', 'sniper', 'mines'])); }
   if (diff === 1) list.splice(5, 0, 'w:' + pick(['scatter', 'drones', 'chain']));
   return list;
 }
@@ -31,7 +31,7 @@ function bestAsteroid(l, p, near) {
   return best;
 }
 // The range each bot likes to fight at, per weapon
-const BOT_RANGE = { laser: 200, scatter: 200, pulse: 360, missiles: 450, ion: 480, sniper: 700, drones: 170, chain: 280, gravity: 380 };
+const BOT_RANGE = { laser: 200, scatter: 200, pulse: 360, missiles: 450, ion: 480, sniper: 700, drones: 170, chain: 280, gravity: 380, mines: 30 };
 // With only one person in the match (practice), do not let every bot jump them at once
 function dogpile(l, p, q) {
   if (q.bot) return false;
@@ -139,6 +139,19 @@ function dodgeSniper(l, p, inp) {
     return;
   }
 }
+// Steer clear of enemy mines (easy bots blunder into them)
+function avoidMines(l, p, inp) {
+  if (p.diff < 1) return;
+  const near = p.diff === 2 ? 150 : 115;
+  for (const b of l.proj) {
+    if (b.kind !== 'n' || b.team === p.team || Math.abs(b.x - p.x) > near || Math.abs(b.y - p.y) > near) continue;
+    const dx = p.x - b.x, dy = p.y - b.y, d = Math.hypot(dx, dy) || 1;
+    if (d > near) continue;
+    inp.mx = dx / d; inp.my = dy / d;
+    if (b.fuse > 0 && p.diff === 2) inp.b = 1;
+    return;
+  }
+}
 function botThink(l, p) {
   const ai = p.ai, sk = BOT_SKILL[p.diff];
   const inp = { mx: 0, my: 0, ax: 0, ay: 0, b: 0 };
@@ -187,7 +200,11 @@ function botThink(l, p) {
         const other = p.slots[1 - p.active];
         if (Math.abs(BOT_RANGE[other] - d) + 80 < Math.abs(BOT_RANGE[p.weapon] - d)) { swapWeapon(p); ai.swapCd = 2.5; }
       }
-      const want = BOT_RANGE[p.weapon];
+      let want = BOT_RANGE[p.weapon];
+      if (p.weapon === 'mines') { // rush in past them, then run so they chase you across the mines
+        ai.minePhase = ((ai.minePhase || 0) + DT) % 4;
+        want = ai.minePhase < 1.5 ? 30 : 420;
+      }
       const dx = (tg.x - p.x) / (d || 1), dy = (tg.y - p.y) / (d || 1);
       ai.strafeT -= DT;
       if (ai.strafeT <= 0) { ai.strafeT = rand(1.5, 3); ai.strafe = Math.random() < 0.5 ? -1 : 1; }
@@ -211,6 +228,7 @@ function botThink(l, p) {
       const range = WEAPONS[p.weapon].range;
       inp.ax = ai.aimX; inp.ay = ai.aimY;
       if (p.weapon === 'sniper') botSniper(l, p, tg, d, inp);
+      else if (p.weapon === 'mines') { if (d > 480) { inp.ax *= 0.5; inp.ay *= 0.5; } } // lay them while weaving close
       else if (d > range * 1.05) { inp.ax *= 0.5; inp.ay *= 0.5; }
     }
   }
@@ -231,6 +249,11 @@ function botThink(l, p) {
     if (d < 330) { inp.mx = (p.x - bh.x) / d; inp.my = (p.y - bh.y) / d; if (d < 200) inp.b = 1; }
   }
   dodgeSniper(l, p, inp);
+  avoidMines(l, p, inp);
+  // mine layers also drop them on anyone chasing
+  if (p.weapon === 'mines' && inp.ax === 0 && inp.ay === 0) for (const q of l.players.values()) {
+    if (enemyOf(p.team, q) && dist(p, q) < 300) { inp.ax = 1; break; }
+  }
   // unstick
   const thrust = Math.hypot(inp.mx, inp.my), sp = Math.hypot(p.vx, p.vy);
   if (ai.jitterT > 0) { ai.jitterT -= DT; inp.mx = ai.jx; inp.my = ai.jy; }

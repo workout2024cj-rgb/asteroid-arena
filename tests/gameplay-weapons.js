@@ -1,0 +1,33 @@
+// New weapon checks: mines, ricochet, harpoon. node tests/gameplay-weapons.js [--file path/server.js]
+const path = require('path'), { loadServer, newLobby } = require('../scripts/lib/headless');
+const i = process.argv.indexOf('--file'), S = loadServer(i > 0 ? process.argv[i + 1] : path.join(__dirname, '../dist/server.js'));
+let bad = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) bad++; };
+const DT = 0.05;
+const setup = weapon => {
+  const l = newLobby(S); S.addBot(l, 1); S.addBot(l, 1); S.startMatch(l);
+  const [a, v] = [...l.players.values()];
+  l.world.walls = []; l.world.asteroids.clear(); l.rocks = []; l.bases.clear(); l.events = [];
+  a.x = -150; v.x = 150; a.y = v.y = 0; a.vx = a.vy = v.vx = v.vy = 0; a.prot = v.prot = 0; a.angle = a.aim = 0; a.weapon = weapon; l.t = 10; l.fx = [];
+  return { l, a, v };
+};
+const run = (l, p, secs, fire) => { p.lastInput = { mx: 0, my: 0, ax: fire ? 1 : 0, ay: 0, b: 0 }; for (let t = 0; t < secs - 1e-9; t += DT) { l.t += DT; S.fireWeapons(l, p); S.updateProjectiles(l); } };
+const fx = (l, k) => l.fx.filter(f => f[0] === k);
+const mines = l => l.proj.filter(b => b.kind === 'n');
+
+{ // mines
+  let { l, a, v } = setup('mines');
+  run(l, a, 10, true); ok(mines(l).length === S.WEAPONS.mines.max, `mines are capped (${mines(l).length})`);
+  ok(mines(l).every(b => b.x < a.x), 'mines drop behind the ship');
+  ({ l, a, v } = setup('mines')); run(l, a, DT, true); run(l, a, 1.2, false);
+  const m = mines(l)[0], hp = v.shield + v.hull; v.x = m.x + 60; v.y = m.y; run(l, a, 0.1, false);
+  ok(fx(l, 'mnt').length === 1 && v.shield + v.hull === hp, 'an armed mine warns before it blows');
+  run(l, a, 0.5, false); ok(fx(l, 'mx').length === 1 && v.shield + v.hull < hp, `blast hurts (${Math.round(hp - v.shield - v.hull)} damage)`);
+  ({ l, a, v } = setup('mines')); run(l, a, DT, true); run(l, a, 1.2, false);
+  const n = mines(l)[0], h2 = v.shield + v.hull; v.x = n.x + 60; v.y = n.y; run(l, a, 0.1, false); v.x = n.x + 200; run(l, a, 0.6, false);
+  ok(v.shield + v.hull === h2, 'a fast pilot can get out during the fuse');
+  ({ l, a, v } = setup('mines')); run(l, a, DT, true); run(l, a, 1.2, false);
+  const q = mines(l)[0]; a.y = 600; v.weapon = 'pulse'; v.x = q.x + 200; v.y = q.y; v.aim = Math.PI; v.lastInput = { mx: 0, my: 0, ax: -1, ay: 0, b: 0 };
+  for (let t = 0; t < 0.5; t += DT) { l.t += DT; S.fireWeapons(l, v); S.updateProjectiles(l); }
+  ok(!mines(l).length && fx(l, 'mx').length === 0, 'shooting a mine destroys it safely');
+}
+process.exit(bad ? 1 : 0);

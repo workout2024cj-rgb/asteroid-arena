@@ -49,7 +49,7 @@ const CATCHUP_MAX = 0.4;        // last place earns +40% per delivery
 const FINAL_SECONDS = 180;      // final phase: deliveries score double + big core events
 const UPGRADES = ['cargo', 'mining', 'engines', 'shields', 'hull', 'dmg', 'sys'];
 const UPGRADE_COST = [150, 300, 550, 900, 1400];
-const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'sniper', 'drones', 'gravity', 'chain'];
+const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'sniper', 'drones', 'gravity', 'chain', 'mines'];
 const WEAPONS = {
   pulse:    { price: 0,    cd: 0.18, dmg: 15,  speed: 1200, range: 800 },
   scatter:  { price: 1200, cd: 0.6,  dmg: 11,  speed: 880,  range: 420, pellets: 6, spread: 0.32 },
@@ -64,9 +64,12 @@ const WEAPONS = {
   // Sniper: hold to charge (seconds), let go to fire. Below minCharge = nothing. Damage grows from minDmg to maxDmg;
   // a FULL charge destroys any ship (bubble shield blocks it) and does fullDmg to the freighter and drones.
   // cd = wait after a full shot (partial shots wait less). slow = your top speed while charging.
-  sniper:   { price: 2600, charge: 1.4, minCharge: 0.15, minDmg: 25, maxDmg: 90, fullDmg: 160, cd: 2.6, slow: 0.6, range: 1200 },
+  sniper:   { price: 2600, charge: 1.4, minCharge: 0.15, minDmg: 25, maxDmg: 90, fullDmg: 160, cd: 3.0, slow: 0.6, range: 1200 },
   ion:      { price: 2800, cd: 1.3,  dmg: 38,  speed: 1400, range: 900, drain: 50, disable: 1 },
 };
+// Mine Layer: drops behind you, arms after `arm` s, lights a short fuse when a ship gets within `trigger`, then blasts.
+// Shooting a mine destroys it harmlessly. At most `max` of yours at once.
+WEAPONS.mines = { price: 1500, cd: 0.9, dmg: 65, max: 5, arm: 0.7, trigger: 95, fuse: 0.3, blast: 150, life: 30 };
 const MISSILE_LOCK_RANGE = 1000;
 const MISSILE_BREAK_S = 0.4;   // boost this long without a break to shake missiles off (a quick tap is not enough)
 // Boost bar numbers live at the top of src/shared/step.js (the phone needs them too).
@@ -103,6 +106,6 @@ const FFA_COLORS = ['#4fc3ff', '#ff6b6b', '#ffd166', '#06d6a0', '#c77dff', '#ff9
 const TEAM_COLORS = ['#4fc3ff', '#ff6b6b'];
 const TEAM_NAMES = ['Blue Team', 'Red Team'];
 const BOT_NAMES = ['Nova', 'Rook', 'Vega', 'Orion', 'Juno', 'Kestrel', 'Rigel', 'Talon', 'Lyra', 'Cobalt', 'Halley', 'Ember'];
-const PROJ_KINDS = ['p', 's', 'm', 'i', 't', 'g', 'd'];
-const KIND_WEAPON = { p: 'pulse', s: 'scatter', m: 'missiles', i: 'ion', t: 'turret', g: 'gravity', d: 'drones' };
+const PROJ_KINDS = ['p', 's', 'm', 'i', 't', 'g', 'd', 'n'];
+const KIND_WEAPON = { p: 'pulse', s: 'scatter', m: 'missiles', i: 'ion', t: 'turret', g: 'gravity', d: 'drones', n: 'mines' };
 
