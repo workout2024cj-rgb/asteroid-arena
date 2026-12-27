@@ -382,11 +382,11 @@ function drawShip(s, isMe) {
     const revenge = info && info.rv === pid && pid !== myId;
     const WS = STRINGS.world;
     const label = myDecoy ? WS.decoyTag : (p ? p.name : '?') + (isLeader && bty && pid !== myId && mode !== 'gun' ? ` $${bty}` : '') + (s.flags & 64 ? ' ' + WS.reconnectingTag : '');
-    const half = ctx.measureText(label).width / 2 + 3;
+    const z = typeof HZ === 'number' ? HZ : 1, half = (ctx.measureText(label).width / 2 + 3) * z; // the text is drawn z times bigger
     for (let n = 0; n < 6; n++) {
-      const hitBox = tags.find(t => Math.abs(t.x - sx) < t.w + half && Math.abs(t.y - ty) < 19);
+      const hitBox = tags.find(t => Math.abs(t.x - sx) < t.w + half && Math.abs(t.y - ty) < 19 * z);
       if (!hitBox) break;
-      ty = hitBox.y - 19;
+      ty = hitBox.y - 19 * z;
     }
     tags.push({ x: sx, y: ty, w: half });
     ctx.strokeText(label, sx, ty); ctx.fillStyle = revenge ? '#ff5c7a' : color; ctx.fillText(label, sx, ty);

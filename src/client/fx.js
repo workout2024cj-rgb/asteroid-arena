@@ -514,20 +514,21 @@ function drawEmote(id, sx, sy) {
   if (!text) return;
   const pop = Math.min(1, (2.6 - (m.until - time)) * 9);
   ctx.font = '400 14px "Jersey 10", monospace';
-  const w = ctx.measureText(text).width + 14, h = 20 * pop, x = Math.round(sx - w / 2);
+  const w = ctx.measureText(text).width + 14, h = 20 * pop, x = Math.round(sx - w / 2), z = typeof HZ === 'number' ? HZ : 1;
   let base = sy;
   for (let n = 0; n < 6; n++) {
-    const t = tags.find(o => Math.abs(o.x - sx) < o.w + w / 2 && o.y - 12 < base - 3 && o.y + 6 > base - h - 8);
+    const t = tags.find(o => Math.abs(o.x - sx) < o.w + w / 2 * z && o.y - 12 * z < base - 3 && o.y + 6 * z > base - (h + 8) * z);
     if (!t) break;
-    base = t.y - 14;
+    base = t.y - 14 * z;
   }
   const y = Math.round(base - h - 8);
-  tags.push({ x: sx, y: y + 16, w: w / 2 });
+  tags.push({ x: sx, y: base - (h - 8) * z, w: w / 2 * z });
+  ctx.save(); ctx.translate(sx, base); ctx.scale(z, z); ctx.translate(-sx, -base); // the whole bubble grows together
   ctx.globalAlpha = Math.min(1, (m.until - time) * 3);
   ctx.fillStyle = '#0c0a26'; ctx.fillRect(x - 2, y, w + 4, h); ctx.fillRect(x, y - 2, w, h + 4);
   ctx.fillStyle = '#f2fdff'; ctx.fillRect(x, y, w, h); ctx.fillRect(sx - 4, y + h, 8, 3); ctx.fillRect(sx - 2, y + h + 3, 4, 3);
   if (pop >= 1) { ctx.fillStyle = '#0c0a26'; ctx.textAlign = 'center'; ctx.fillText(text, sx, y + 15); }
-  ctx.globalAlpha = 1;
+  ctx.restore(); // also resets the alpha
 }
 // skull popping up where your victim died
 function drawKillMarks(dt) {

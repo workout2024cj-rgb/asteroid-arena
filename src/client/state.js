@@ -180,10 +180,12 @@ for (const fn of ['fillText', 'strokeText']) {
   };
 }
 function flushWorldText() {
-  const c = mainCtx;
+  const c = mainCtx, z = typeof HZ === 'number' ? HZ : 1; // computers with room draw the HUD bigger; small world text grows with it
   for (const t of worldText) {
     c.save();
     c.setTransform(t.m.a * PIX * DPR, t.m.b * PIX * DPR, t.m.c * PIX * DPR, t.m.d * PIX * DPR, t.m.e * PIX * DPR, t.m.f * PIX * DPR);
+    const px = z > 1 && Math.abs(t.m.a * PIX - 1) < 0.01 && !t.m.b && /(\d+(?:\.\d+)?)px/.exec(t.font), k = px && px[1] <= 20 ? z : 1; // grown around the text's own anchor point
+    if (k > 1) { c.translate(t.x, t.y); c.scale(k, k); c.translate(-t.x, -t.y); }
     c.font = t.font; c.textAlign = t.align; c.textBaseline = t.base; c.globalAlpha = t.alpha; c.lineJoin = t.join;
     if (t.fn === 'fillText') { c.fillStyle = t.fill; c.fillText(t.text, t.x, t.y, t.maxW); }
     else { c.strokeStyle = t.stroke; c.lineWidth = t.lw; c.strokeText(t.text, t.x, t.y, t.maxW); }
