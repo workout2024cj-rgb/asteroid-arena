@@ -157,7 +157,7 @@ function supplyState(l) {
 function gunState(l, p) {
   if (l.mode !== 'gun' || typeof GUN_ORDER === 'undefined') return 0;
   const step = p.gunStep || 0;
-  return [step, GUN_ORDER.length, WEAPON_IDS.indexOf(GUN_ORDER[step + 1])];
+  return [step, GUN_ORDER.length, WEAPON_IDS.indexOf(GUN_ORDER[step + 1]), p.gunKills || 0, gunNeed(l.players.size, step)];
 }
 // Bandwidth: a player's snapshot only carries what changed since the one before (TCP keeps them in order).
 // sendWorld() clears p.sent, so a new match, a late joiner or a rejoin gets everything once.
