@@ -198,9 +198,11 @@ function sendSnapshots(l) {
     const lb = [...l.players.values()].map(p => [p.id, Math.round(p.score), p.kills, p.deaths]);
     const ev = l.events.map(e => [e.id, EVENT_TYPES.indexOf(e.type), Math.round(e.x), Math.round(e.y), e.r,
       Math.max(0, Math.ceil((e.state === 'warn' ? e.startsAt : e.endsAt) - l.t)), e.state === 'warn' ? 1 : 0]);
-    g = `,"g":${JSON.stringify({ tl: Math.max(0, Math.ceil(l.dur - l.t)), lb, ev, ts: l.mode === 'team' ? ts.map(Math.round) : 0, fin: l.fin, fd: l.fdId ? [l.fdId, l.fdVal] : 0, sp: supplyState(l), bty: leaderBounty(l) })}`;
+    g = `,"g":${JSON.stringify({ tl: Math.max(0, Math.ceil(l.dur - l.t)), lb, ev, ts: l.mode === 'team' ? ts.map(Math.round) : 0, fin: l.fin, fd: l.fdId ? [l.fdId, l.fdVal] : 0, sp: supplyState(l), bty: leaderBounty(l),
+      vt: l.party && typeof voteState === 'function' ? voteState(l) || undefined : undefined })}`;
   }
   const common = `"st":${r2(l.t)},${mt.length ? `"mt":${JSON.stringify(mt)},` : ''}"ad":${JSON.stringify(ad)},"fx":${JSON.stringify(l.fx)}${g}`;
+  if (l.viewers && l.viewers.size) viewerSnapshots(l, coarse.concat(extra).join(','), mt, ad, g, bases, fr);
   l.fx = [];
   for (let i = 0; i < list.length; i++) {
     const p = list[i];
@@ -255,19 +257,72 @@ function sendSnapshots(l) {
   }
 }
 
+// A TV gets 10 snapshots a second (every other one) with everything on the map in them. Effects and rock changes of
+// the skipped ones wait for the next. No `me`, no cash, no items: only what may be shown to the whole room.
+function viewerSnapshots(l, sh, mt, ad, g, bases, fr) {
+  l.tvTurn = !l.tvTurn;
+  const due = [];
+  for (const v of viewers(l)) {
+    if (!v.ws) continue;
+    if (v.ws.bufferedAmount > 40000) { v.lagging = true; continue; }
+    if (v.lagging) { v.lagging = false; sendWorld(l, v); } // the new world already holds this tick's rocks
+    v.fx.push(...l.fx); v.ad.push(...ad);
+    if (g) v.g = g;
+    if (l.tvTurn) due.push(v);
+  }
+  l.tvLast = `"sh":[${sh}],"st":${r2(l.t)}`;
+  if (!due.length) return;
+  const pj = [], mn = [];
+  for (const b of l.proj) (b.kind === 'n' ? mn : pj).push([b.id, PROJ_KINDS.indexOf(b.kind), Math.round(b.x), Math.round(b.y), b.owner]);
+  const lt = l.loot.map(c => [c.id, Math.round(c.x), Math.round(c.y), Math.max(1, Math.round(c.units)), c.ti, 1, c.crate ? 1 : 0]);
+  const pk = l.pickups.map(k => [k.id, Math.round(k.x), Math.round(k.y), Math.max(0, PICKUP_KINDS.indexOf(k.kind))]);
+  const parts = [['bs', bases], ['lt', JSON.stringify(lt)], ['pk', JSON.stringify(pk)], ['fr', fr], ['pj', JSON.stringify(pj)], ['mn', JSON.stringify(mn)]];
+  let rows = '';
+  for (const v of due) {
+    const full = !v.sent, sent = v.sent || (v.sent = {});
+    let out = `"t":"s","a":0,${l.tvLast},${mt.length ? `"mt":${JSON.stringify(mt)},` : ''}"ad":${JSON.stringify(v.ad)},"fx":${JSON.stringify(v.fx)}`;
+    if (v.g) out += v.g + (rows = rows || `,"v":${JSON.stringify([...l.players.values()].map(viewerRow, l))}`);
+    if (full) out += ',"full":1';
+    for (const [k, s] of parts) if (sent[k] !== s) { sent[k] = s; out += `,"${k}":${s}`; }
+    v.fx = []; v.ad = []; v.g = '';
+    send(v.ws, `{${out}}`);
+  }
+}
+// [id, cargo value, heist %, docked, respawn s, revenge target, underdog, slot, slot, upgrades, damage dealt, best trip, best streak]
+function viewerRow(p) {
+  const w = i => p.slots[i] ? WEAPON_IDS.indexOf(p.slots[i]) : -1, n = x => Math.round(x || 0);
+  return [p.id, n(p.cargo.value), p.heist ? n(100 * p.heist.t / HEIST.hold) : 0, p.dock ? 1 : 0, p.alive ? 0 : Math.max(0, Math.ceil(p.respawnAt - this.t)),
+    p.revengeOn || 0, p.underdog || 0, w(0), w(1), UPGRADES.reduce((s, k) => s + (p.upg[k] || 0), 0), n(p.dealt), n(p.bestTrip), n(p.bestStreak)];
+}
+function flushViewers(l) {
+  for (const v of viewers(l)) {
+    v.fx.push(...l.fx);
+    if (v.ws && v.sent && l.tvLast && v.fx.length) send(v.ws, `{"t":"s","a":0,${l.tvLast},"ad":${JSON.stringify(v.ad)},"fx":${JSON.stringify(v.fx)}}`);
+    v.fx = []; v.ad = [];
+  }
+  l.tvLast = '';
+}
+
 // ---------- Messages ----------
+const PLAYER_ONLY = new Set(['i', 'm', 'em', 'dc', 'buy', 'wh', 'sw', 'eq', 'team']); // a TV has no ship
 function handle(ws, m) {
   if (!m || typeof m.t !== 'string') return;
-  const l = ws.lobby, p = ws.player;
-  const isHost = l && p && l.hostId === p.id;
+  const l = ws.lobby, p = ws.player, v = ws.viewer;
+  const isHost = l && (p || v) && l.hostId === (p || v).id, tvOwner = l && v && l.party === v.id;
+  if (v && PLAYER_ONLY.has(m.t)) return;
   switch (m.t) {
     case 'create': {
       if (l) return;
-      if (lobbies.size >= MAX_LOBBIES) for (const [c, q] of lobbies) if (!q.players.size) lobbies.delete(c);
-      const code = lobbies.size < MAX_LOBBIES ? newCode() : null;
+      if (lobbies.size >= MAX_LOBBIES) for (const [c, q] of lobbies) if (!q.players.size && !viewers(q).length) lobbies.delete(c);
+      let code = lobbies.size < MAX_LOBBIES ? newCode() : null;
+      if (code && m.tv && /^[1-9]\d{5}$/.test(str(m.want))) { // after a restart the TV asks for its old code
+        const q = lobbies.get(str(m.want));
+        if (!q || (!q.players.size && !viewers(q).length)) code = str(m.want);
+      }
       if (!code) return send(ws, { t: 'error', k: 'serverBusy', msg: 'Server is busy, try again.' });
       const lobby = { code, players: new Map(), hostId: null, state: 'lobby', mode: 'ffa', emptySince: null, bases: new Map(), dur: MATCH_SECONDS, twistPick: 'none', re: new Set() };
       lobbies.set(code, lobby);
+      if (m.tv) { addViewer(ws, lobby, true); return; }
       addHuman(ws, lobby, m.name, m.sk);
       if (m.practice) { // practice: three easy bots, start right away
         for (let i = 0; i < 3; i++) addBot(lobby, 0);
@@ -284,6 +339,15 @@ function handle(ws, m) {
       const code = str(m.code).replace(/\D/g, '');
       const lobby = lobbies.get(code);
       if (!lobby) return send(ws, { t: 'error', k: 'noLobby', msg: 'No lobby with that code.' });
+      if (m.tv) {
+        if (viewers(lobby).length >= MAX_VIEWERS) { // a TV that dropped out makes room, unless it owns the party
+          const old = viewers(lobby).find(q => !q.ws && q.id !== lobby.party);
+          if (!old) return send(ws, { t: 'error', k: 'tvFull', msg: 'Two TVs are already watching that lobby.' });
+          lobby.viewers.delete(old.id);
+        }
+        addViewer(ws, lobby, false);
+        return;
+      }
       if (lobby.players.size >= MAX_SHIPS) {
         const bot = [...lobby.players.values()].find(q => q.bot);
         if (!bot) return send(ws, { t: 'error', k: 'lobbyFull', msg: 'That lobby is full (8 ships).' });
@@ -322,6 +386,10 @@ function handle(ws, m) {
     }
     case 're': // end screen: vote for a rematch (the host can force it with now: 1)
       if (!l || l.state !== 'ended') return;
+      if (v) { // the TV starts the next match by itself
+        if (tvOwner && isHost && m.now && l.players.size >= 2 && humans(l).some(q => q.ws)) startMatch(l);
+        return;
+      }
       l.re = l.re || new Set(); l.re.add(p.id);
       if (isHost && m.now) startMatch(l); else if (!rematchIfReady(l)) broadcastLobby(l);
       break;
@@ -345,12 +413,22 @@ function handle(ws, m) {
       break;
     }
     case 'start':
-      if (!isHost || l.state !== 'lobby') return;
+      if (!isHost || l.state !== 'lobby' || (l.party && l.players.size < 2)) return;
       startMatch(l);
+      break;
+    case 'soon': // the TV runs its intro: phones show "Look up"
+      if (!tvOwner || !isHost || l.state === 'playing') return;
+      l.soon = m.on ? Date.now() : 0; broadcastLobby(l);
+      break;
+    case 'stop':
+      if (tvOwner && l.state === 'playing') endMatch(l);
+      break;
+    case 'vote': // room vote: which map event comes next
+      if (tvOwner && l.state === 'playing' && Number.isInteger(m.i) && m.i >= 0 && m.i <= 2 && typeof voteCast === 'function') voteCast(l, m.i);
       break;
     case 'again':
       if (!isHost || l.state !== 'ended') return;
-      l.state = 'lobby';
+      l.state = 'lobby'; l.soon = 0;
       for (const q of l.players.values()) resetForMatch(q);
       broadcastLobby(l);
       break;

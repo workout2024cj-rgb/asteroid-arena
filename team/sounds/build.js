@@ -18,6 +18,10 @@ const cards = [ // id, title, when you hear it, today, scene, has a "before"
   ['up', 'You get a bubble', 'From the map or the shop.', 'up', [], 1],
   ['pop', 'Bubble pops', 'It blocked a normal hit.', 'pop', [], 1],
   ['save', 'Bubble stops a full sniper shot', 'The big save. It should feel like you just survived something.', 'save', [], 1],
+  ['PARTY MODE, ON THE TV'],
+  ['lead', 'New leader', 'Somebody takes first place.', 'one', ['tvLead'], 0],
+  ['sting', 'Replay', 'Plays when an instant replay starts, and again when it ends.', 'one', ['tvSting'], 0],
+  ['horn', 'Last five seconds', 'The clock ticks, then the final horn.', 'countdown', [], 0],
 ];
 const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Asteroid Arena: new sounds</title><style>
 *{box-sizing:border-box}body{margin:0;background:#0c0a26;color:#e8e6ff;font:17px/1.45 system-ui,sans-serif}main{max-width:680px;margin:0 auto;padding:20px 16px 60px}

@@ -118,7 +118,7 @@ function showEnd() {
   $('end').classList.remove('hidden');
   const r = results;
   if (!r) return;
-  $('endTitle').textContent = r.winner === 'Draw' ? STRINGS.end.draw : say(STRINGS.end.wins, { name: r.teams ? (r.winner === 'Blue' ? STRINGS.end.blue : STRINGS.end.red) : r.winner });
+  $('endTitle').textContent = r.winner === 'Draw' ? STRINGS.end.draw : say(STRINGS.end.wins, { name: r.teams ? (r.teams[0] > r.teams[1] ? STRINGS.end.blue : STRINGS.end.red) : r.winner });
   const teams = $('endTeams');
   teams.classList.toggle('hidden', !r.teams);
   teams.innerHTML = '';
@@ -295,7 +295,11 @@ $('addBotBtn').onclick = () => sendMsg({ t: 'addbot', d: botDiff });
 $('startBtn').onclick = () => { goFullscreen(); sendMsg({ t: 'start' }); };
 $('leaveBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
 $('endLeaveBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
-$('quitBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
+// Leaving a match asks first, and "Stay" takes the place of the button you just pressed: a double tap never quits
+function askLeave(on) { $('boardBtns').classList.toggle('hidden', on); $('boardAsk').classList.toggle('hidden', !on); }
+$('quitBtn').onclick = () => askLeave(true);
+$('quitNo').onclick = () => askLeave(false);
+$('quitYes').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
 $('againBtn').onclick = () => sendMsg(hostId === myId ? { t: 're', now: 1 } : { t: 're' });
 $('toLobbyBtn').onclick = () => sendMsg({ t: 'again' });
 $('shareBtn').onclick = () => {
@@ -536,6 +540,7 @@ function updatePanels() {
   $('tabIt').classList.toggle('on', shopTab === 'it');
   // leaderboard
   $('board').classList.toggle('hidden', !boardOpen);
+  if (!boardOpen) askLeave(false);
   $('board').classList.toggle('side', dead);
   if (boardOpen && global) {
     const key = JSON.stringify(global.lb) + JSON.stringify(global.ts) + JSON.stringify(info.ct);

@@ -9,7 +9,7 @@ const SND = (() => {
     else { const old = Number(localStorage.getItem('aa_sound')) || 0; if (old >= 1) volM = 0; if (old >= 2) volS = 0; }
   } catch (_) {}
   const lastAt = {};
-  const GAP = { pulse: 0.06, scatter: 0.08, missile: 0.07, ion: 0.08, turret: 0.07, drone: 0.07, laser: 0.16, bigshot: 0.1, boost: 0.25, boostDry: 0.5, boostReady: 0.5, bubbleUp: 0.3, bubblePop: 0.08, mineTick: 0.45, disc: 0.06, bounce: 0.04, heist: 0.8,
+  const GAP = { pulse: 0.06, scatter: 0.08, missile: 0.07, ion: 0.08, turret: 0.07, drone: 0.07, laser: 0.16, bigshot: 0.1, boost: 0.25, boostDry: 0.5, boostReady: 0.5, bubbleUp: 0.3, bubblePop: 0.08, tvHorn: 3, tvSting: 0.3, tvLead: 2, tvTick: 0.6, mineTick: 0.45, disc: 0.06, bounce: 0.04, heist: 0.8,
     hit: 0.06, hm: 0.04, hmHull: 0.04, rock: 0.06, rockBig: 0.08, droneDown: 0.05, chain: 0.1, boom: 0.08, mine: 0.3, blip: 0.1, click: 0.05, coin: 0.1, hurt: 0.08 };
   // Measured levels (each sound at its real pitch and volume): explosions are turned down,
   // warnings and hit feedback up, so nothing is painful and nothing important gets lost.
@@ -18,10 +18,10 @@ const SND = (() => {
     snap: 1.5, laser: 1.3, blip: 1.6, click: 1.8, emote: 2,
     // home-made ones: rendered much louder than the pack, so they are turned down here
     charge: 0.17, thrust: 0.17, full: 0.5, fizzle: 0.5, sniper: 0.5, bigshot: 0.32, aimed: 0.6, boost: 0.3, boostDry: 0.45, boostReady: 0.32,
-    bubbleUp: 0.32, bubblePop: 0.45, bubbleSave: 0.42 };
+    bubbleUp: 0.32, bubblePop: 0.45, bubbleSave: 0.42, tvHorn: 0.42, tvSting: 0.42, tvLead: 0.42, tvTick: 0.5 };
   // pack sounds played underneath a home-made one, so it sits in the same world: [sound, speed, volume]
   const UNDER = { sniper: ['sniper', 1.35, 0.6], bigshot: ['gblast', 1.7, 0.8], boost: ['boost', 1.25, 0.9], bubblePop: ['pop', 0.55, 1.4] };
-  const HOT = new Set(['full', 'bigshot', 'aimed', 'bubbleSave', 'bubblePop', 'bubbleUp', 'boostDry']); // never turned down by duck()
+  const HOT = new Set(['full', 'bigshot', 'aimed', 'bubbleSave', 'bubblePop', 'bubbleUp', 'boostDry', 'tvHorn', 'tvSting', 'tvLead', 'tvTick']); // never turned down by duck()
   // make the home-made sounds one by one right after the page loads, so nothing stutters
   const made = {}, todo = Object.keys(SYNTH);
   (function next() { const k = todo.shift(); if (k) { made[k] = SYNTH[k](); setTimeout(next, 40); } })();
@@ -70,13 +70,37 @@ const SND = (() => {
   }
   function applyLevel() {
     if (sfx) sfx.gain.value = 2 * volS;
-    if (curDeck >= 0 && decks[curDeck]) { clearInterval(decks[curDeck].fade); setDeckVol(decks[curDeck], MUSIC_VOL * volM); }
+    if (curDeck >= 0 && decks[curDeck]) { clearInterval(decks[curDeck].fade); setDeckVol(decks[curDeck], MUSIC_VOL * music()); }
+  }
+  // ---- Party Mode ----
+  // The TV plays the music for the whole room, so phones in its party start with music off. Their slider still works for
+  // that party (partyM) and their saved setting (volM) stays as it was.
+  let partyM = 0, partyId = 0;
+  const inParty = () => !tv && !!(party && party.party);
+  const music = () => inParty() ? partyM : volM;
+  let mute = false; // while a replay runs, the live match goes on without sound
+  // How much of a sound at x,y you hear. A phone hears 1150 units round its ship. The TV hears what is in the picture and a
+  // bit beyond; the wider the shot, the softer each sound, so the whole map at once isn't a wall of noise.
+  function near(x, y) {
+    const view = tv ? cast.shot.view : 0, range = tv ? Math.max(900, view * 1.3) : 1150;
+    return Math.max(0, 1 - Math.hypot(x - cam.x, y - cam.y) / range) * (tv ? Math.max(0.4, Math.min(1, Math.sqrt(1000 / view))) : 1);
+  }
+  const slow = () => tv && cast.replay ? 0.55 + 0.45 * cast.rate : 1; // slow motion sounds deeper
+  // the TV has no ship of its own: play the boost of the ships it is showing
+  const shown = new Set();
+  function tvShips(list) {
+    for (const s of list) {
+      if (!(s.flags & 1) || !(s.flags & 4) || !cast.shot.ids.includes(s.id)) { shown.delete(s.id); continue; }
+      if (!shown.has(s.id)) { shown.add(s.id); play('boost', 0.8, s.x, s.y); }
+      hold('thrust', s.id, 0.8, s.x, s.y, 0.6);
+    }
   }
   // play a sound; pass x,y to fade it with distance from the camera
   function play(name, v = 1, x, y, extra) {
-    if (!ac || volS <= 0) return;
+    const tvSound = name.startsWith('tv');
+    if (!ac || volS <= 0 || (mute && !tvSound)) return;
     if (ac.state !== 'running') { ac.resume().catch(() => {}); return; }
-    if (x !== undefined) { const d = Math.hypot(x - cam.x, y - cam.y); v *= Math.max(0, 1 - d / 1150); if (v < 0.06) return; }
+    if (x !== undefined) { v *= near(x, y); if (v < 0.06) return; }
     let key = name, rate = 0.95 + Math.random() * 0.1; // small pitch wobble so repeats don't sound robotic
     if (name === 'bubblePop' && extra) name = key = 'bubbleSave'; // it stopped a full sniper shot
     if (name === 'emote') { key = 'blip'; rate = 1.4; }
@@ -96,12 +120,14 @@ const SND = (() => {
     else if (name === 'aimed') rate = extra >= 1 ? 1.15 : 1;
     if (name === 'hm' && extra) key = 'hmHull';
     if (name === 'laser' && extra) rate = 0.85 + 0.75 * extra; // pitch climbs as the beam heats up
+    if (tvSound) rate = 1;
     if (name === 'kill') rate = Math.pow(2, Math.min(4, (extra || 1) - 1) / 12 * 2); // climbs on multi-kills
+    if (!tvSound) rate *= slow();
     const now = ac.currentTime, gap = name === 'aimed' ? 0.55 - 0.3 * (extra || 0) : GAP[name] || GAP[key] || 0.03; // the alarm hurries as they charge
     if (lastAt[name] && now - lastAt[name] < gap) return;
     lastAt[name] = now;
     v = Math.min(1.5, v);
-    if ((name === 'bigshot' || name === 'bubbleSave') && v > 0.4) duck(0.35, name === 'bigshot' ? 0.25 : 0.6);
+    if (DUCK[name] && v > 0.4) duck(0.35, DUCK[name]);
     const u = UNDER[name];
     if (u) sound(null, u[0], u[1] * rate, v * u[2], name);
     const g = sound(madeBuf(name), key, rate, v * (TRIM[name] || 1), name);
@@ -118,6 +144,7 @@ const SND = (() => {
     return g;
   }
   // a big moment: the fight and the music step back, then return
+  const DUCK = { bigshot: 0.25, bubbleSave: 0.6, tvHorn: 1, tvLead: 0.6, tvSting: 0.35 };
   let dipUntil = 0, dip = 1, big = null;
   function duck(to, secs) {
     const t = ac.currentTime; dipUntil = t + secs;
@@ -135,12 +162,13 @@ const SND = (() => {
   const held = new Map();
   let frame = 0;
   function hold(name, id, v, x, y, extra = 0) {
-    if (!ac || volS <= 0 || ac.state !== 'running') return;
-    if (x !== undefined && id !== myId) v *= Math.max(0, 1 - Math.hypot(x - cam.x, y - cam.y) / 1150);
+    if (!ac || volS <= 0 || mute || ac.state !== 'running') return;
+    if (x !== undefined && id !== myId) v *= near(x, y);
     const key = name + id, full = extra >= 1;
     let h = held.get(key), rate = 1;
     if (name === 'charge') { rate = 0.8 * Math.pow(2, 1.9 * extra); v *= full && id === myId ? 0.45 : 0.55 + 0.45 * extra; } // yours goes calm once it is ready
     else if (name === 'thrust') rate = 0.8 + 0.35 * extra; // sinks as the bar empties
+    rate *= slow();
     if (!h) {
       const buf = madeBuf(name);
       if (!buf || v < 0.06 || (id !== myId && held.size >= 4)) return;
@@ -219,8 +247,9 @@ const SND = (() => {
     d.track = track; d.a.loop = track !== 'end'; d.a.src = TRACKS[track];
     setDeckVol(d, 0);
     d.a.play().catch(() => {});
-    fade(d, MUSIC_VOL * volM, secs);
+    fade(d, MUSIC_VOL * music(), secs);
   }
+  let wasParty = false;
   function update() {
     if (!unlocked) return;
     if (ac) {
@@ -229,7 +258,11 @@ const SND = (() => {
       if (dip !== to) { dip = to < dip ? to : Math.min(1, dip + 0.04); if (decks[curDeck]) setDeckVol(decks[curDeck], decks[curDeck].vol); }
     }
     if (phase !== 'ended') endDone = false;
-    const want = volM > 0 && document.visibilityState === 'visible' ? wanted() : null;
+    if (inParty() !== wasParty || (party && party.party && party.party !== partyId)) {
+      wasParty = inParty(); if (wasParty && party.party !== partyId) { partyId = party.party; partyM = 0; }
+      applyLevel(); updateMuteBtn();
+    }
+    const want = music() > 0 && document.visibilityState === 'visible' ? wanted() : null;
     if (want !== curTrack) switchTo(want);
   }
   // first touch / click / key unlocks audio (browsers block sound until then)
@@ -244,7 +277,7 @@ const SND = (() => {
       decks = [makeDeck(), makeDeck()];
     }
     if (!unlocked) { unlocked = true; curTrack = undefined; update(); }
-    else if (curDeck >= 0 && decks[curDeck].a.paused && volM > 0) decks[curDeck].a.play().catch(() => {});
+    else if (curDeck >= 0 && decks[curDeck].a.paused && music() > 0) decks[curDeck].a.play().catch(() => {});
   }
   for (const ev of ['touchend', 'click', 'pointerup', 'mousedown', 'keydown']) document.addEventListener(ev, unlock, true);
   document.addEventListener('visibilitychange', () => {
@@ -256,13 +289,14 @@ const SND = (() => {
     } else if (ac) ac.resume().catch(() => {});
   });
   function setVol(m, sv) {
-    volM = m; volS = sv;
+    if (inParty()) partyM = m; else volM = m;
+    volS = sv;
     try { localStorage.setItem('aa_vol', JSON.stringify({ m: volM, s: volS })); } catch (_) {}
     applyLevel();
     if (keeper) { if (volM > 0 || volS > 0) keeper.play().catch(() => {}); else keeper.pause(); }
     update();
   }
-  return { play, hold, shot, update, setVol, get music() { return volM; }, get sfxVol() { return volS; } };
+  return { play, hold, shot, update, setVol, quiet: on => { mute = !!on; }, tvShips, get music() { return music(); }, get sfxVol() { return volS; } };
 })();
 
 function updateMuteBtn() {

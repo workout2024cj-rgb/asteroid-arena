@@ -10,17 +10,72 @@ function loopSounds(list) {
   sniperSounds(list, renderMe);
   if (info && info.al && info.mh && info.h / info.mh < 0.3 && time - lowBeepAt > 0.9) { lowBeepAt = time; SND.play('lowhp'); }
 }
+// Everything in the world, at `cam` and `scale`: ships in `list`, your own on top when renderMe is set. The TV draws with it too.
+function drawWorld(list, ip, dt, fxDt) {
+  const others = list.filter(s => s.id !== myId);
+  const all = renderMe ? others.concat([renderMe]) : others;
+  shake *= Math.pow(0.004, dt); if (shake < 0.2) shake = 0;
+  const shX = (Math.random() * 2 - 1) * shake / scale, shY = (Math.random() * 2 - 1) * shake / scale;
+  cam.x += shX; cam.y += shY;
+  punch *= Math.pow(0.002, dt);
+  scale *= 1 + 0.05 * punch;
+  tags = [];
+  updateParticles(fxDt);
+  beginWorld();
+  drawBackground();
+  drawMapEdge();
+  drawCore();
+  drawEvents();
+  drawWalls();
+  drawGates();
+  drawBases();
+  drawAsteroids(renderMe ? renderMe.mine : 0);
+  drawSupply();
+  drawLoot();
+  drawPickups();
+  drawMeteors();
+  drawBeams(all);
+  drawBossTells();
+  drawProjectiles(ip, all);
+  drawFreighter(ip);
+  for (const s of others) drawShip(s, false);
+  drawDrones(all);
+  drawTethers(all);
+  drawWarps(all);
+  drawTraps();
+  drawShots(fxDt);
+  drawParticles();
+  drawFxExtras(fxDt);
+  drawKillMarks(dt);
+  drawReticle(list, ip);
+  drawFinalDelivery(list);
+  drawNebulae();
+  if (renderMe) drawShip(renderMe, true); // your own ship goes on top of blasts, smoke and flames
+  drawBubblePops(all);
+  drawEmotes();
+  drawHitFeedback(dt);
+  drawTwist();
+  cam.x -= shX; cam.y -= shY;
+  drawScreenEffects(dt);
+  drawHeistAlarm(dt);
+  const aimedBy = renderMe && sniperOn(list, renderMe);
+  if (aimedBy) drawAimedWarning(aimedBy, renderMe);
+  if (activeType('golden')) vignette('#ffd166', 0.45, 0.75, 0.16);
+  if (info && !info.al) { ctx.fillStyle = 'rgba(12,10,38,0.4)'; ctx.fillRect(0, 0, W, H); }
+  endWorld();
+}
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   if (phase === 'playing') watchFrameRate((now - last) / 1000);
   else if (lowQ) setLowQ(false);
-  last = now; time += dt;
+  last = now; time += dt * (tv ? cast.rate : 1); // a slow-motion replay slows everything that moves by the clock
   SND.update();
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   scale = Math.min(W, H) / 600;
 
   if (phase !== 'playing' && (emotes.size || tethers.size || killMarks.length)) resetFx();
-  if (phase === 'playing') {
+  if (tv && cast.on && typeof castFrame === 'function') castFrame(dt);
+  else if (phase === 'playing') {
     acc += dt;
     while (acc >= DT) { fixedTick(); acc -= DT; }
     if (acc > 0.25) acc = 0;
@@ -45,60 +100,11 @@ function frame(now) {
       const killer = list.find(s => s.id === info.k && (s.flags & 1));
       if (killer) { cam.x += (killer.x - cam.x) * Math.min(1, dt * 4); cam.y += (killer.y - cam.y) * Math.min(1, dt * 4); }
     }
-    const others = list.filter(s => s.id !== myId);
-    const all = renderMe ? others.concat([renderMe]) : others;
-    loopSounds(all);
-    shake *= Math.pow(0.004, dt); if (shake < 0.2) shake = 0;
-    const shX = (Math.random() * 2 - 1) * shake / scale, shY = (Math.random() * 2 - 1) * shake / scale;
-    cam.x += shX; cam.y += shY;
+    loopSounds(renderMe ? list.filter(o => o.id !== myId).concat([renderMe]) : list.filter(o => o.id !== myId));
     // hit-stop: effects crawl for a few frames and the view punches in. Input, physics and networking carry on.
     const fxDt = hitStop > 0 ? dt * 0.15 : dt;
-    hitStop -= dt; punch *= Math.pow(0.002, dt);
-    scale *= 1 + 0.05 * punch;
-    tags = [];
-    updateParticles(fxDt);
-    beginWorld();
-    drawBackground();
-    drawMapEdge();
-    drawCore();
-    drawEvents();
-    drawWalls();
-    drawGates();
-    drawBases();
-    drawAsteroids(renderMe ? renderMe.mine : 0);
-    drawSupply();
-    drawLoot();
-    drawPickups();
-    drawMeteors();
-    drawBeams(all);
-    drawBossTells();
-    drawProjectiles(ip, all);
-    drawFreighter(ip);
-    for (const s of others) drawShip(s, false);
-    drawDrones(all);
-    drawTethers(all);
-    drawWarps(all);
-    drawTraps();
-    drawShots(fxDt);
-    drawParticles();
-    drawFxExtras(fxDt);
-    drawKillMarks(dt);
-    drawReticle(list, ip);
-    drawFinalDelivery(list);
-    drawNebulae();
-    if (renderMe) drawShip(renderMe, true); // your own ship goes on top of blasts, smoke and flames
-    drawBubblePops(all);
-    drawEmotes();
-    drawHitFeedback(dt);
-    drawTwist();
-    cam.x -= shX; cam.y -= shY;
-    drawScreenEffects(dt);
-    drawHeistAlarm(dt);
-    const aimedBy = renderMe && sniperOn(list, renderMe);
-    if (aimedBy) drawAimedWarning(aimedBy, renderMe);
-    if (activeType('golden')) vignette('#ffd166', 0.45, 0.75, 0.16);
-    if (info && !info.al) { ctx.fillStyle = 'rgba(12,10,38,0.4)'; ctx.fillRect(0, 0, W, H); }
-    endWorld();
+    hitStop -= dt;
+    drawWorld(list, ip, dt, fxDt);
     drawMinimap(list.concat(renderMe ? [] : []));
     drawHud(list);
     drawStickGhosts();

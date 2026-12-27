@@ -1,16 +1,16 @@
 [
- {"id":1,"title":"Sniper charge: tap, half and full charge feel great","owner":"Gameplay","col":"doing"},
- {"id":2,"title":"Boost bar: drains, refills, smooth on bad wifi","owner":"Server","col":"doing"},
- {"id":3,"title":"Bubble shield: how it looks, takes a hit and pops","owner":"FX","col":"doing"},
- {"id":4,"title":"Sniper, boost and bubble displays on a phone","owner":"UI","col":"judge"},
- {"id":5,"title":"Bubble shield pickup and shop art","owner":"Art","col":"judge"},
+ {"id":1,"title":"Sniper charge: tap, half and full charge feel great","owner":"Gameplay","col":"judge"},
+ {"id":2,"title":"Boost bar: drains, refills, smooth on bad wifi","owner":"Server","col":"judge"},
+ {"id":3,"title":"Bubble shield: how it looks, takes a hit and pops","owner":"FX","col":"judge"},
+ {"id":4,"title":"Sniper, boost and bubble displays on a phone","owner":"UI","col":"doing","fails":1},
+ {"id":5,"title":"Bubble shield pickup and shop art","owner":"Art","col":"done"},
  {"id":6,"title":"Sounds for sniper, boost and bubble","owner":"Sound","col":"doing"},
- {"id":7,"title":"Full phone playtest: the 10 biggest problems","owner":"Tester","col":"doing"},
- {"id":8,"title":"Party Mode: the TV can host and watch without playing","owner":"Server","col":"todo"},
- {"id":9,"title":"Party Mode: automatic camera and instant replays","owner":"FX","col":"todo"},
- {"id":10,"title":"Party Mode: TV lobby, scorebug, leaderboard, end show","owner":"UI","col":"todo"},
- {"id":11,"title":"Party Mode: stats, awards, QR code, room vote","owner":"Gameplay","col":"todo"},
- {"id":12,"title":"Party Mode: Tera's commentator desk, hangar, podium","owner":"Art","col":"todo"},
+ {"id":7,"title":"Full phone playtest: the 10 biggest problems","owner":"Tester","col":"judge"},
+ {"id":8,"title":"Party Mode: the TV can host and watch without playing","owner":"Server","col":"doing"},
+ {"id":9,"title":"Party Mode: automatic camera and instant replays","owner":"FX","col":"doing"},
+ {"id":10,"title":"Party Mode: TV lobby, scorebug, leaderboard, end show","owner":"UI","col":"doing"},
+ {"id":11,"title":"Party Mode: stats, awards, QR code, room vote","owner":"Gameplay","col":"doing"},
+ {"id":12,"title":"Party Mode: Tera's commentator desk, hangar, podium","owner":"Art","col":"judge"},
  {"id":13,"title":"Party Mode: broadcast sounds, music on the TV","owner":"Sound","col":"todo"},
- {"id":14,"title":"Party Mode: play a whole party, three matches in a row","owner":"Tester","col":"todo"}
+ {"id":14,"title":"Party Mode: play a whole party, three matches in a row","owner":"Tester","col":"doing"}
 ]

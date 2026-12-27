@@ -73,7 +73,7 @@ Bubble shield rules (shop, pickups, blocking) already exist and pass their tests
 
 A PC on the TV hosts the party, does not play, and shows the match like a live sports broadcast, with a leaderboard, for the people watching.
 The full design is `.team/PARTY_MODE.md`. Its contract (sections 3 and 4) is binding. Its old names map to this team as below; where owners differ, this table wins.
-You start your part when your first task has a Judge PASS. One part per agent, polished until it passes. Items marked N in the design wait until every must-have has passed.
+Christian wants the focus here: hand in your first task and start your part right away, without waiting for the verdict. A FAIL is fixed between steps. One part per agent, polished until it passes. Items marked N in the design wait until every must-have has passed.
 
 | # | Owner | Its one part | Design tasks |
 |---|---|---|---|

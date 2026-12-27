@@ -73,7 +73,7 @@ const problems = new Set(), bad = m => problems.add(m);
       await y.pg.reload(); await sleep(2500);
       await x.pg.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); document.dispatchEvent(new Event('visibilitychange')); });
       if (!(await shown(y, '#ui'))) { bad(`${y.name} round ${round}: reload did not rejoin the match`); await shot(y, `r${round}-reload`); }
-      if (await shown(z, '#lbBtn')) { await hit(z, '#lbBtn'); if (await hit(z, '#quitBtn')) { await hit(z, '#quitBtn'); await sleep(600); if (await shown(z, '#menu')) await join(z, code).catch(e => bad(`${z.name} could not rejoin after leaving: ${e.message.split('\n')[0]}`)); } }
+      if (await shown(z, '#lbBtn')) { await hit(z, '#lbBtn'); if (await hit(z, '#quitBtn')) { await hit(z, '#quitYes'); await sleep(600); if (await shown(z, '#menu')) await join(z, code).catch(e => bad(`${z.name} could not rejoin after leaving: ${e.message.split('\n')[0]}`)); } }
       await sleep(600);
       await Promise.all(P.map(c => mash(c, 4)));
       srv('l.t = l.dur - 0.3;'); await sleep(1500);

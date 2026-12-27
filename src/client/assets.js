@@ -90,5 +90,22 @@ const SYNTH = (() => {
       [523, 784, 1181, 1760, 2673].forEach((f, i) => { tone(o, 0.1, 1.03, f, f, 0.85 - i * 0.1, 0, 3 + i * 0.6); tone(o, 0.1, 1.03, f * 1.011, f * 1.011, 0.5 - i * 0.06, 0, 3 + i * 0.6); });
       for (let i = 0; i < 6; i++) tone(o, 0.2 + i * 0.08, 0.12, [3136, 2637, 3520, 2349, 2794, 2093][i], 2000, 0.3, 0, 3); // pieces, one per picture
     }, 260, 11000, 1.5, 0.9),
+    // ---- TV (Party Mode) ----
+    // arena buzzer: a stack of buzzing reeds, all slightly off. Blown once, at the final whistle
+    tvHorn: () => make(1.3, o => {
+      for (const [f, v] of [[311, 1], [313.5, 0.9], [392, 0.8], [394, 0.7], [466, 0.7], [624, 0.4]]) tone(o, 0, 1.28, f * 0.985, f, v, 0.35, 0.5, 0.1);
+    }, 200, 4500, 0.7, 0.85),
+    // replay in and out: tape rushing past into a short hard stab
+    tvSting: () => make(0.55, o => {
+      noise(o, 0, 0.2, 1500, 20000, 0.3, -1.6); tone(o, 0, 0.2, 400, 1600, 0.12, 0.25, -2);
+      noise(o, 0.2, 0.04, 16000, 8000, 1.2, 2); [587, 880, 1175].forEach(f => tone(o, 0.2, 0.34, f, f, 0.6, 0.25, 3.5));
+    }),
+    // new number one: three steps up and a held chord
+    tvLead: () => make(0.85, o => {
+      [784, 988, 1175].forEach((f, i) => tone(o, i * 0.09, 0.085, f, f, 0.8, 0.5, 1));
+      [784, 1175, 1568].forEach(f => { tone(o, 0.27, 0.56, f, f, 0.5, 0.5, 2.5); tone(o, 0.27, 0.56, f * 1.006, f * 1.006, 0.35, 0.25, 2.5); });
+    }),
+    // last ten seconds: a dry wooden clock
+    tvTick: () => make(0.09, o => { noise(o, 0, 0.008, 12000, 8000, 0.8, 2); tone(o, 0, 0.08, 1250, 1050, 1, 0, 5); tone(o, 0, 0.04, 2500, 2100, 0.5, 0.5, 4); }),
   };
 })();

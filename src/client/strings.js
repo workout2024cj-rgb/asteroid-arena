@@ -46,6 +46,7 @@ const STRINGS = {
   errors: {
     serverBusy: 'Server is busy, try again.',
     noLobby: 'No lobby with that code.',
+    tvFull: 'Two TVs are already watching that one.',
     lobbyFull: 'That lobby is full (8 ships).',
   },
 
@@ -90,7 +91,7 @@ const STRINGS = {
   // ---- Buttons and labels during a match ----
   hud: {
     boost: 'Boost',
-    boostEmpty: 'Empty',
+    boostEmpty: 'Empty', boostLetGo: 'Let go', // it only refills once you let go
     boostKey: 'Space',
     decoy: 'Decoy',
     shop: 'Shop',
@@ -203,6 +204,7 @@ const STRINGS = {
     heistYou: '{name} robbed your base! -{n} pts',
     heistMe: 'Heist! You stole {n} pts',
     heist: '{name} robbed {victim}',
+    roomPick: 'The room picked the next event',
     contractDone: 'Contract done! +${reward}',
     fdBanked: '{name} banked the final delivery! +{pts} pts',
   },
@@ -306,6 +308,7 @@ const STRINGS = {
   // ---- Leaderboard ----
   board: {
     title: 'LEADERBOARD', code: 'CODE {code}', ms: ' · {n}MS', howTo: 'How to play', leave: 'Leave match',
+    leaveYes: 'Yes, leave', leaveNo: 'Stay',
     blue: 'Blue {n}', red: 'Red {n}',
   },
 
@@ -396,6 +399,90 @@ const STRINGS = {
       '<b>BANK:</b> follow the <b>H</b> arrow home.',
       '<b>SHOP:</b> at your base, press <kbd>B</kbd>.',
     ],
+  },
+
+  // ---- Hangar TV: a PC on the big screen shows the match (Party Mode). All placeholders, reword freely.
+  // {a} and {b} are pilots, {n} is a number. Lists of lines take turns.
+  tv: {
+    channel: 'Hangar TV', live: 'Live',
+    menu: 'TV mode', menuSub: 'Put the match on the big screen',
+    ask: 'What\'s on tonight?',
+    party: 'Start a party', partySub: 'This screen hosts. Everybody plays on their phone.',
+    watch: 'Show a running game', watchGo: 'Show it', back: 'Back',
+    restarted: 'The server restarted. Same code, join again.',
+    closed: 'Nobody came for a while, so the TV switched off.',
+    // the big ticket in the TV lobby
+    scan: 'Scan to play', typeIt: 'or go to {host} and type', empty: 'Nobody here yet',
+    min: 'Two ships minimum. Bots count.', start: 'Start', addBot: '+ Bot', dropBot: '- Bot', leaveShort: 'Leave',
+    // on the phones
+    phoneWait: 'The TV starts the match', phoneSoon: 'Look up. Starting.', phoneRematch: 'The TV starts the next one', phoneMusic: 'The TV plays the music.',
+    // before the match
+    tonight: 'Tonight', wins: '{n} wins tonight', win1: '1 win tonight', rookie: 'No wins yet tonight', botCard: 'Not a real person', go: 'Go',
+    // the scoreboard at the top
+    ffa: 'Free-for-all', team: 'Teams', gun: 'Gun Game', double: 'Double points', replay: 'Replay', step: '{n}/{total}', code: 'Join {code}',
+    best: 'Play of the match', cargo: '${n} on board', kd: '{k} kills, {d} deaths', docked: 'In the shop', down: 'Back in {n}',
+    vote: 'What happens next?', voteSub: 'Shout it out', votePicked: 'The room picked',
+    voteNames: { meteor: 'Meteor storm', blackhole: 'Black hole', shower: 'Rare asteroids', ore2x: 'Double ore', rush: 'Resource rush', giant: 'Giant crystal' },
+    keys: [['1-8', 'follow a pilot'], ['0', 'whole map'], ['A', 'automatic'], ['R', 'replay'], ['H', 'graphics'], ['F', 'full screen'], ['Esc', 'menu'], ['K', 'close this']],
+    paused: 'Party menu', resume: 'Back to the show', stop: 'End this match', leave: 'Leave the party', sure: 'Sure? Press again',
+    // after the match
+    over: 'Final whistle', winner: '{a} wins', winnerTeam: '{a} team wins', draw: 'Nobody wins. Impressive.', awards: 'Awards', table: 'Final scores',
+    next: 'Next match in {n}', hold: 'On hold', nobody: 'Waiting for a pilot', change: 'Change rules', now: 'Start now', wait: 'Wait', unwait: 'Carry on',
+    // headline, then the smaller line under it
+    stories: {
+      lead: ['{a} takes the lead', '{n} points clear'],
+      robbing: ['{a} is in {b}\'s base', '{b} has no idea'],
+      robbed: ['{a} robbed {b}', '{n} points gone'],
+      haul: ['{a} is carrying ${n}', 'Long way home'],
+      hauldead: ['{a} lost the lot', '{b} got there first'],
+      bigbank: ['{a} banks {n} points', 'All in one trip'],
+      snipe: ['{a} has {b} lined up', 'Somebody tell {b}'],
+      leaderdown: ['{a} is down', '{b} got the leader'],
+      rival: ['{a} got {b} again', 'That makes {n}'],
+      revenge: ['{a} got even', '{b} had it coming'],
+      streak: ['{a} is on fire', '{n} kills in a row'],
+      wanted: ['{a} is wanted', '{n} kills. There is a bounty.'],
+      comeback: ['{a} is climbing', 'Up to number {n}'],
+      unlucky: ['{a} is having a day', '{n} deaths, no kills'],
+      event: ['{e}', 'In {n} seconds'],
+      boss: ['Mothership', 'It is bigger than it looks'],
+      supply: ['Fight over the supply pod', 'One of them has to leave'],
+      join: ['{a} is here', 'Late, but here'],
+      gone: ['{a} dropped out', 'The ship is still there. For now.'],
+      final: ['Double points', 'Until the whistle'],
+      closing: ['One minute left', '{a} leads {b} by {n}'],
+      quiet: ['Quiet out there', 'Too quiet'],
+      picked: ['{e}', 'The room picked it'],
+    },
+    // what Tera says into her headset
+    tera: {
+      lead: ['New number one. I give it a minute.', '{a} on top. Suits you, honey.', '{a} leads. Everybody look jealous.'],
+      robbed: ['{b}, honey, lock your door.', '{a} went through {b}\'s drawers. Bold.', 'That was {b}\'s money. Was.'],
+      hauldead: ['{a} was so close to being rich. I would have called.', 'All that cargo. All over the floor.', '{b} just got a present from {a}.'],
+      leaderdown: ['{b} took {a} off the top. I felt that.', 'Goodnight, {a}. {b} sends kisses.', 'The leader is down. I need a minute.'],
+      rival: ['{a} and {b} should just get a room.', '{n} times now, {b}. It\'s personal.', 'Read the room, {b}.'],
+      wanted: ['{a} is wanted. Not by me. Maybe by me.', 'Trouble looks good on {a}.', 'Somebody stop {a}. Slowly.'],
+      comeback: ['Look who woke up. Hi, {a}.', '{a} is climbing. I like the view.', 'Number {n} now. Keep going, {a}.'],
+      unlucky: ['{a} is just here for the respawns.', '{a}, sweetie. Dodge.', 'I\'d hug {a}, but they\'d explode.'],
+      final: ['Everything counts double. Now it gets ugly.', 'Double points. Loosen your collar.', 'Last stretch. Impress me.'],
+      quiet: ['Anyone want to do something?', 'I dressed up for this?', 'I\'ve seen rocks with more drive.'],
+      intro: ['Pilots. Try to look dangerous.', 'Fresh meat. Lovely.', 'Buckle up. Or don\'t.'],
+      over: ['That\'s it. Thumbs down, everybody.', 'Done already? Typical.', 'And breathe.'],
+      podium: ['{a}, come see me after the show.', 'Well done, {a}. I had money on somebody else.', '{a} wins. I always knew. I didn\'t.'],
+    },
+    awards: {
+      mvp: ['Pilot of the match', 'rated {n}'],
+      hunter: ['Most Wanted', '{n} kills'],
+      bigtrip: ['Biggest Payday', '{n} points in one trip'],
+      topMiner: ['Rock Bottom', '{n} ore mined'],
+      pirate: ['Sticky Fingers', '{n} worth of stolen cargo'],
+      robber: ['Burglar', '{n} bases robbed'],
+      longshot: ['Long Arm', 'hit from {n} away'],
+      punchbag: ['Punching Bag', 'took {n} damage'],
+      unlucky: ['Frequent Flyer', '{n} respawns'],
+      boss: ['Front Runner', 'led for {n} seconds'],
+      camera: ['Camera Hog', 'on screen {n} seconds'],
+    },
   },
 
   // ---- "Reconnecting" box and sound menu ----

@@ -12,7 +12,8 @@ const DT = 0.05, R = rng(4);
 
 const S = live(path.join(DIR, 'server.js'), { port: PORT, matchSeconds: 600 });
 const ws = new WebSocket('ws://localhost:' + PORT);
-const line = () => { let at = 0; return fn => { at = Math.max(at, Date.now() + (LAG + (R() * 2 - 1) * JIT) / 2); setTimeout(fn, at - Date.now()); }; };
+// timers with different delays can fire swapped, so each one releases the oldest message: a real connection never reorders
+const line = () => { let at = 0; const Q = []; return fn => { Q.push(fn); at = Math.max(at, Date.now() + (LAG + (R() * 2 - 1) * JIT) / 2); setTimeout(() => Q.shift()(), at - Date.now()); }; };
 const up = line(), down = line();
 const send = o => up(() => ws.readyState === 1 && ws.send(JSON.stringify(o)));
 let myId, walls = [], ast = new Map(), me = null, info = null, pending = [], seq = 0, t = 0, heading = 0, boost = 0, on = false;

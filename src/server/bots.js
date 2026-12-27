@@ -142,7 +142,7 @@ function botSniper(l, p, tg, d, inp) {
   const seen = ai.seen;
   seen.push([tg.x, tg.y, tg.vx || 0, tg.vy || 0]); if (seen.length > [8, 7, 5][p.diff]) seen.shift();
   if (p.charge <= 0) {
-    ai.want = [rand(0.4, 0.8), rand(0.6, 1), 1][p.diff]; ai.holdT = 0; ai.steadyT = rand(0.05, 0.45); ai.err = rand(-sk.err, sk.err) * 1.25;
+    ai.want = [rand(0.4, 0.8), rand(0.6, 1), 1][p.diff]; ai.holdT = 0; ai.steadyT = rand(0.05, 0.45); ai.err = rand(-sk.err, sk.err) * 0.85;
     // good bots let go early when a part charge is already enough to finish the target off
     const w = WEAPONS.sniper, need = ((tg.hull + tg.shield) / p.dmgMul - w.minDmg) / (w.maxDmg - w.minDmg);
     if (p.diff >= 1 && need < 0.9 && !tg.bub) ai.want = Math.max(w.minCharge + 0.1, Math.pow(Math.max(0, need), 2 / 3) + 0.05);

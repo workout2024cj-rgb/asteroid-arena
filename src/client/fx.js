@@ -34,6 +34,7 @@ let bannerTimer = null, bannerBox = null;
 // is this screen point underneath the big banner right now?
 const underBanner = (x, y) => !!bannerBox && performance.now() < bannerBox.until && x > bannerBox.x0 && x < bannerBox.x1 && y > bannerBox.y0 && y < bannerBox.y1;
 function banner(top, main, sub) {
+  if (tv) return; // the broadcast has its own words
   const b = $('banner');
   $('bannerTop').textContent = top || ''; $('bannerMain').textContent = main; $('bannerSub').textContent = sub || '';
   b.classList.remove('hidden', 'pop'); void b.offsetWidth; b.classList.add('pop');
@@ -47,6 +48,7 @@ function banner(top, main, sub) {
 // ---------- Toast ----------
 let toastTimer = null;
 function toast(text) {
+  if (tv) return;
   const el = $('toast');
   el.textContent = text;
   el.classList.add('show');
@@ -419,7 +421,7 @@ function drawParticles() {
 }
 
 // ---------- Ship extras ----------
-const emotes = new Map(), trails = new Map(), shipHp = new Map();
+let emotes = new Map(), trails = new Map(), shipHp = new Map();
 let killMarks = [];
 // Boost trail: a fat tapering ribbon behind a boosting ship
 function drawTrail(s, color) {
@@ -499,7 +501,7 @@ function stamp(spr, sx, sy) {
   ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1;
   ctx.drawImage(spr, snapPx(sx) - (spr.width >> 1) * PIX, snapPx(sy) - (spr.width >> 1) * PIX, w, w);
 }
-const bubbles = new Map(); // ship id -> { on, last: when it was last drawn, t: when the bubble started growing }
+let bubbles = new Map(); // ship id -> { on, last: when it was last drawn, t: when the bubble started growing }
 let pops = [];
 function drawShipBubble(s, sx, sy, isMe) {
   const up = !!(s.flags & 128) && !pops.some(p => p.id === s.id && time - p.t < 0.3); // others are drawn a moment behind: never a bubble after its pop
@@ -519,6 +521,12 @@ function drawShipBubble(s, sx, sy, isMe) {
 // The pop. Ordinary hit: 5 frames of 60 ms. Full sniper shot: 100 ms frozen white, then 6 frames of 80 ms, and the shot shatters back.
 const POP_SMALL = [[16, 0.8], [19, 0.6], [22, 0.4], [24, 0.2]], POP_BIG = [[17, 0.85], [23, 0.7], [28, 0.55], [32, 0.42], [35, 0.28], [37, 0.14]];
 const SPLINTERS = [-2.75, -2.2, -1.7, 1.7, 2.2, 2.75], SPLINTER_AT = [[3, 20], [12, 34], [26, 46], [40, 54], [50, 58]];
+setTimeout(() => { // draw every frame ahead of time, while the menu is up, so the first pop never stutters
+  for (const [x, y] of BUB_WOBBLE.concat(BUB_GROW)) bubbleSprite(x, y);
+  for (const f of [0, 2, -2]) bubbleSprite(BUB_R - f, BUB_R + f, true);
+  for (const f of POP_SMALL) burstSprite(f[0], f[1], 8);
+  for (const f of POP_BIG) burstSprite(f[0], f[1], 10);
+}, 1000);
 function startPop(p) {
   p.t = time;
   const mine = p.id === myId || p.att === myId, a0 = p.dir === undefined ? 0 : p.dir + Math.PI;
@@ -626,7 +634,7 @@ function drawKillMarks(dt) {
 }
 
 // ---------- Mines, ricochet disc, harpoon ----------
-const pjBorn = new Map(), discs = new Map(), tethers = new Map();
+let pjBorn = new Map(), discs = new Map(), tethers = new Map();
 let mineTrips = [], heistT = 0;
 function born(id) {
   let t = pjBorn.get(id);
@@ -822,7 +830,7 @@ function drawSkinTrail(s, kind, color) {
   else if (kind === 5) addParticle(x, y, 0, 0, 0.6, TRAIL_SWATCH[5][Math.floor(time * 12) % 5], 0, { block: 3 });
 }
 // ---------- Warp Home ----------
-const warps = new Map();
+let warps = new Map();
 // while charging: rings closing in on the pilot and a column of light, so everyone can see it (and shoot them)
 function drawWarps(list) {
   for (const [id, w] of warps) {
@@ -869,7 +877,7 @@ function volatileBlast(x, y, r) {
   if (d < 600) { addShake(d < r + 60 ? 10 : 5); if (d < r + 60) hitStop = 0.08; }
 }
 // ---------- Mothership shots ----------
-const bossShots = new Map();
+let bossShots = new Map();
 function isBossShot(id, x, y, owner) {
   let v = bossShots.get(id);
   if (v === undefined) {
@@ -903,6 +911,23 @@ function setLowQ(on) {
 
 // ---------- Server effect events (fx list in each snapshot) ----------
 function resetFx() { warps.clear(); bossShots.clear(); emotes.clear(); trails.clear(); shipHp.clear(); bubbles.clear(); pops = []; tethers.clear(); discs.clear(); pjBorn.clear(); mineTrips = []; bossTells = []; killMarks = []; heistT = 0; hitStop = 0; punch = 0; }
+// Two sets of running effects: 0 = the live match, 1 = a replay. While a replay is drawn the live set waits untouched.
+let fxNow = 0, fxLive = null;
+const fxGrab = () => ({ particles, floaters, shots, arcs, rings, hitMarks, dmgNums, pops, bubbles, emotes, emoteQueue, trails, shipHp, killMarks, pjBorn, discs, tethers, mineTrips, bossTells, boss, warps, bossShots, pjSeen, coreFlare, shake, punch, hitStop, heistT });
+function fxPut(b) {
+  ({ particles, floaters, shots, arcs, rings, hitMarks, dmgNums, pops, bubbles, emotes, emoteQueue, trails, shipHp, killMarks, pjBorn, discs, tethers, mineTrips, bossTells, boss, warps, bossShots, pjSeen, coreFlare, shake, punch, hitStop, heistT } = b);
+}
+const fxBlank = () => ({ particles: [], floaters: [], shots: [], arcs: [], rings: [], hitMarks: [], dmgNums: [], pops: [], emoteQueue: [], killMarks: [], shake: 0, punch: 0, hitStop: 0, heistT: 0 });
+let fxReplay = null;
+function fxBank(k) {
+  if (k === fxNow) return;
+  if (k) {
+    fxLive = fxGrab();
+    fxPut(fxReplay || { ...fxLive, ...fxBlank(), bubbles: new Map(), emotes: new Map(), trails: new Map(), shipHp: new Map(), pjBorn: new Map(), discs: new Map(), tethers: new Map(), mineTrips: [], bossTells: [], warps: new Map(), bossShots: new Map(), pjSeen: new Set(), coreFlare: 99 });
+  } else { fxReplay = fxGrab(); fxPut(fxLive); fxLive = null; }
+  fxNow = k;
+}
+function fxReplayDone() { fxReplay = null; fxPut({ ...fxGrab(), ...fxBlank(), trails: new Map(), shipHp: new Map(), pops: [] }); } // call in bank 0: what piled up unseen is dropped, lasting things stay
 function onFx(f) {
   const [type] = f;
   if (type === 'x' && f[5]) { shipExplosion(f[1], f[2], f[5]); SND.play('boom', f[5] === myId ? 1.2 : 1, f[1], f[2]); return; }
@@ -928,8 +953,8 @@ function onFx(f) {
     for (let i = 0; i < 6; i++) { const a = Math.random() * Math.PI * 2, s = 60 + Math.random() * 120; addParticle(x, y, Math.cos(a) * s, Math.sin(a) * s, 0.25, c, 2); }
   } else if (type === 'd') {
     const [, x, y, pts, pid] = f;
-    if (pid === myId) {
-      floaters.push({ x, y, text: `+${pts.toLocaleString()}`, life: 1.6, max: 1.6, color: '#ffd166', size: 18 }); SND.play('coin');
+    if (tv || pid === myId) {
+      floaters.push({ x, y, text: `+${pts.toLocaleString()}`, life: 1.6, max: 1.6, color: '#ffd166', size: 18 }); SND.play('coin', 1, tv ? x : undefined, y);
       rings.push({ x, y, r0: 90, r1: 8, life: 0.35, max: 0.35, color: '#ffd166', w: 4 });
       for (let i = 0; i < 22; i++) { // gold pixels pouring into the base
         const a = Math.random() * Math.PI * 2, r = 50 + Math.random() * 60;
@@ -937,6 +962,11 @@ function onFx(f) {
       }
     }
   } else if (type === 'k') {
+    if (tv) { // everyone sees where it happened
+      const last = snaps[snaps.length - 1], v = last && last.ships.get(f[2]);
+      if (v) killMarks.push({ x: v[1], y: v[2], life: 0.9 });
+      addShake(4); return;
+    }
     killfeed.push({ k: f[1], v: f[2], w: f[3], t: performance.now() });
     if (killfeed.length > 4) killfeed.shift();
   } else if (type === 'w') {

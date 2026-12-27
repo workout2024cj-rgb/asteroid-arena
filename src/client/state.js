@@ -225,7 +225,7 @@ function resize() {
   DPR = Math.min(2, window.devicePixelRatio || 1);
   W = window.innerWidth; H = window.innerHeight;
   canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
-  PIX = Math.max(2, Math.round(Math.min(W, H) / 190)); // medium pixels: ~190 game pixels top to bottom
+  PIX = Math.max(2, Math.round(tv ? H / 360 : Math.min(W, H) / 190)); // medium pixels: ~190 game pixels top to bottom, a TV shows more of the map
   pixCanvas.width = Math.ceil(W / PIX); pixCanvas.height = Math.ceil(H / PIX);
   pixCanvas.style.width = pixCanvas.width * PIX + 'px'; pixCanvas.style.height = pixCanvas.height * PIX + 'px';
   const cs = getComputedStyle(document.documentElement);
@@ -257,7 +257,7 @@ let lastKillAt = 0, multi = 0, forceTut = false;
 // phones shake less, and nothing shakes past the cap. hitStop slows the effects for a moment (never input or physics).
 const addShake = a => { shake = Math.max(shake, Math.min(11, a) * (matchMedia('(pointer: coarse)').matches ? 0.65 : 1)); };
 let hitStop = 0, punch = 0;
-const pjSeen = new Set();
+let pjSeen = new Set(); // a replay swaps in its own
 const seenEvents = new Set();
 let botDiff = 1;
 let lastCam = { x: 0, y: 0 };

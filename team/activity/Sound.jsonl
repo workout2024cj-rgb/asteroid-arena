@@ -1,3 +1,7 @@
 {"name":"Sound","status":"planning","task":"Sounds for sniper, boost and bubble","file":"src/client/audio.js","at":1798412648850}
 {"name":"Sound","status":"coding","task":"Building the new sniper, boost and bubble sounds","file":"src/client/assets.js","at":1798412811237}
 {"name":"Sound","status":"testing","task":"Playing the new sounds in the real game","file":"src/client/audio.js","at":1798413171132}
+{"name":"Sound","status":"submitted","task":"Sounds for sniper, boost and bubble","file":"src/client/audio.js","at":1798413354630}
+{"name":"Sound","status":"planning","task":"Party Mode: TV sounds","file":"src/client/audio.js","at":1798413359350}
+{"name":"Sound","status":"testing","task":"Party Mode: TV sounds","file":"src/client/audio.js","at":1798413443252}
+{"name":"Sound","status":"planning","task":"Real recordings instead of computer sounds","file":"src/client/assets.js","at":1798413609974}

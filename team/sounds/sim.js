@@ -1,11 +1,12 @@
 // Runs the game's real sound code outside the game, plus one scripted 8-ship fight. Used by the listening page and by the measuring script.
 // makeSnd(assets source, audio source, AudioContext class, music clip): the sound code with a tiny pretend game around it.
 function makeSnd(assets, audio, AC, clip) {
-  audio = audio.replace("'/music-match.mp3'", JSON.stringify(clip || ''));
+  audio = audio.replace(/\nfunction updateMuteBtn[\s\S]*/, '\n').replace("'/music-match.mp3'", JSON.stringify(clip || ''));
   return new Function('AC', 'pageDoc', assets + `
     const window = { AudioContext: AC }, localStorage = { getItem: () => null, setItem() {} };
     const document = { visibilityState: 'hidden', addEventListener: (...a) => pageDoc.addEventListener(...a) };
     const cam = { x: 0, y: 0 }, myId = 1, W_SNIPER = 5, global = { tl: 600, fin: 180 };
+    const tv = 0, party = null, cast = { shot: { view: 850, ids: [] }, rate: 1, replay: 0 }, updateMuteBtn = () => {};
     let phase = 'playing', info = { al: 1, w: W_SNIPER }, me = { boostT: 0, bl: 0, en: 1 };
     ` + audio + `
     return { SND, me, info, music: on => { document.visibilityState = on ? 'visible' : 'hidden'; } };`)(AC, document);
@@ -47,6 +48,8 @@ const SCENES = {
   },
   pop: (S, W) => { const p = once(() => W.pop(S, false)); return t => { p(); return t > 0.7; }; },
   save: (S, W) => { const p = once(() => { W.pop(S, true); W.shot(S, false, true, 1); }); return t => { p(); return t > 1.5; }; },
+  one: (S, W, name) => { const p = once(() => S.SND.play(name)); return t => { p(); return t > 1.5; }; },
+  countdown: S => { let n = 0; return t => { if (n < 5 && t >= n) { S.SND.play('tvTick'); n++; } if (n === 5 && t >= 5) { S.SND.play('tvHorn'); n++; } return t > 6.5; }; },
   up: (S, W) => { const p = once(() => W.up(S)); return t => { p(); return t > 0.7; }; },
 };
 // 15 seconds of 8 ships shooting, at the volumes the game uses. Same every time.

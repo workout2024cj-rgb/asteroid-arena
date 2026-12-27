@@ -125,9 +125,10 @@ body.pc.playing canvas { cursor: none; }
 #boostBtn:active, #swapBtn:active, #decoyBtn:active, #warpBtn:active { transform: translateY(3px); box-shadow: 0 0 0 3px var(--k); }
 #boostBtn { width: 76px; height: 76px; right: calc(var(--sar) + 18px); bottom: 92px; background: var(--o); font-size: 20px; touch-action: none; }
 #boostBtn::after { content: ''; position: absolute; inset: -5px -18px -14px -6px; } /* out to the edge of the screen: a thumb that lands wide still boosts */
-#swapBtn { width: 56px; height: 56px; right: calc(var(--sar) + 108px); bottom: 100px; font-size: 14px; }
-#decoyBtn { width: 56px; height: 56px; right: calc(var(--sar) + 24px); bottom: 180px; font-size: 14px; }
-#warpBtn { width: 60px; height: 60px; right: calc(var(--sar) + 104px); bottom: 170px; background: var(--p); }
+/* swap sits right above Boost; decoy and warp go left of it in that higher row: nothing next to Boost, that is where the aiming thumb lands */
+#swapBtn { width: 56px; height: 56px; right: calc(var(--sar) + 28px); bottom: 184px; font-size: 14px; }
+#decoyBtn { width: 56px; height: 56px; right: calc(var(--sar) + 96px); bottom: 184px; font-size: 14px; }
+#warpBtn { width: 56px; height: 56px; right: calc(var(--sar) + 164px); bottom: 184px; background: var(--p); }
 #lbBtn, #fsBtn, #emBtn, #muteBtn { position: absolute; top: 12px; width: 36px; height: 36px; margin: 0; padding: 0; min-height: 0; display: flex; align-items: center; justify-content: center; color: var(--c); background: var(--n); box-shadow: 0 0 0 3px var(--k); }
 #lbBtn::after, #fsBtn::after, #emBtn::after, #muteBtn::after { content: ''; position: absolute; inset: -6px; } /* bigger to touch than it looks */
 #lbBtn { right: calc(var(--sar) + 124px); }
@@ -171,6 +172,7 @@ body.playing #muteBtn { right: calc(var(--sar) + 208px); z-index: 9; }
 #boardContract { font-size: 17px; color: var(--t); }
 #board .teams { margin: 2px 0; }
 #board .split { margin-top: 6px; }
+#board.side .split { display: none; } /* while you are down it opens by itself, right under the left thumb: nothing to press there */
 #board .split button { min-height: 38px; font-size: 18px; background: var(--b); box-shadow: 0 3px 0 var(--B); }
 /* quick chat: little paper slips */
 #emotes { position: absolute; top: 56px; right: calc(var(--sar) + 130px); display: grid; grid-template-columns: repeat(3, 112px); gap: 8px; z-index: 7; }

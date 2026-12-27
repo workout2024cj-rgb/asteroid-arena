@@ -28,11 +28,11 @@ const CHEV = [0, 1, 2, 1, 0], BOOST_COL = '#d9692f';
 function arrowBar(x, y, n, frac, color, locked) { // n arrows of 2 px pixels, 8 px apart
   x = Math.round(x); y = Math.round(y);
   const cut = x + frac * (n * 8 + 4), left = x;
-  ctx.fillStyle = locked ? '#c9333d' : '#191320'; ctx.fillRect(x - 4, y - 4, n * 8 + 10, 18); // locked: red rim
+  ctx.fillStyle = locked === 2 ? '#fffaf0' : locked ? '#c9333d' : '#191320'; ctx.fillRect(x - 4, y - 4, n * 8 + 10, 18); // locked: red rim (2 = blink)
   if (locked) { ctx.fillStyle = '#191320'; ctx.fillRect(x - 2, y - 2, n * 8 + 6, 14); }
   for (let i = 0; i < n; i++) CHEV.forEach((o, r) => {
     const px = left + i * 8 + o * 2, w = Math.max(0, Math.min(6, Math.round(cut - px)));
-    if (w < 6) { ctx.fillStyle = locked ? '#69677c' : '#43314d'; ctx.fillRect(px, y + r * 2, 6, 2); }
+    if (w < 6) { ctx.fillStyle = locked === 2 ? '#c9333d' : locked ? '#69677c' : '#43314d'; ctx.fillRect(px, y + r * 2, 6, 2); }
     if (w) { ctx.fillStyle = color; ctx.fillRect(px, y + r * 2, w, 2); }
   });
   if (locked) { ctx.fillStyle = '#efb144'; ctx.fillRect(x + Math.round((n * 8 + 4) * BOOST_UNLOCK) - 1, y - 4, 2, 18); } // boost comes back at this post
@@ -44,17 +44,17 @@ function boostState() {
   if (mePrev && mePrev.en !== undefined && s.en !== undefined) en = mePrev.en + (en - mePrev.en) * Math.min(1, acc / DT); // smooth between ticks
   if (boostWas && !locked) boostReadyAt = time;
   boostWas = locked;
-  const ready = time - boostReadyAt < 0.3, refused = locked && boostHeld() && Math.sin(time * 30) > 0; // pressing it while it is locked blinks
-  return { en, locked, oc, ready, color: oc ? '#efb144' : refused ? '#c9333d' : locked ? '#fffaf0' : ready ? '#fffaf0' : BOOST_COL };
+  const ready = time - boostReadyAt < 0.3, held = locked && boostHeld(), blink = held && time * 5 % 1 < 0.5; // still pressing an empty bar: everything blinks until you let go
+  return { en, locked: blink ? 2 : locked ? 1 : 0, held, oc, ready, color: oc ? '#efb144' : locked ? '#fffaf0' : ready ? '#fffaf0' : BOOST_COL };
 }
 function drawBoost(b) {
-  const pct = Math.round(b.en * 50) * 2, look = pct + b.color;
+  const pct = Math.round(b.en * 50) * 2, look = pct + b.color + b.locked + b.held;
   if (look !== boostLook) {
     boostLook = look;
     const fill = b.oc ? '#efb144' : b.locked ? '#a5a2ad' : b.ready ? '#efb144' : '#d9692f', mark = Math.round(BOOST_UNLOCK * 100);
     // a solid key that empties from the top with a hard edge. Locked: grey, with a line where boost comes back
-    $('boostBtn').style.background = (b.locked ? `linear-gradient(to top, transparent ${mark}%, #efb144 ${mark}% ${mark + 4}%, transparent ${mark + 4}%), ` : '') + `linear-gradient(to top, ${fill} ${pct}%, ${b.locked ? '#94402f' : '#2a2036'} ${pct}%)`;
-    $('boostLabel').textContent = b.locked ? STRINGS.hud.boostEmpty : STRINGS.hud.boost;
+    $('boostBtn').style.background = (b.locked ? `linear-gradient(to top, transparent ${mark}%, #efb144 ${mark}% ${mark + 4}%, transparent ${mark + 4}%), ` : '') + `linear-gradient(to top, ${fill} ${pct}%, ${b.locked === 2 ? '#c9333d' : b.locked ? '#94402f' : '#2a2036'} ${pct}%)`;
+    $('boostLabel').textContent = b.held ? STRINGS.hud.boostLetGo : b.locked ? STRINGS.hud.boostEmpty : STRINGS.hud.boost;
   }
   if (renderMe && (b.en < 0.995 || b.oc)) {
     const x = Math.round(SX(renderMe.x) / HZ - 22), fd = global && global.fd && global.fd[0] === myId ? 22 : 0; // below the Final Delivery line
@@ -66,7 +66,7 @@ function drawBoost(b) {
 function drawBoostKey(x, y, b) {
   arrowBar(x, y - 2, 9, b.en, b.color, b.locked);
   ctx.font = '400 15px "Jersey 10", monospace'; ctx.textAlign = 'left';
-  shadowText(`${b.locked ? STRINGS.hud.boostEmpty : STRINGS.hud.boost} · ${STRINGS.hud.boostKey}`, x, y - 9, b.locked ? '#c9333d' : '#f5e6c4');
+  shadowText(`${b.held ? STRINGS.hud.boostLetGo : b.locked ? STRINGS.hud.boostEmpty : STRINGS.hud.boost} · ${STRINGS.hud.boostKey}`, x, y - 9, b.locked ? '#c9333d' : '#f5e6c4');
 }
 // 9x7 pixel icon for each weapon, used in the shop, on the swap button and in the kill feed
 const WEAPON_ICONS = {
@@ -284,7 +284,7 @@ function hudSheet(shipList) {
     const t = Math.min(hw / Math.abs(Math.cos(ang) || 1e-6), hh / Math.abs(Math.sin(ang) || 1e-6));
     const ay = Math.max(70, Math.min(H - 84, H / 2 + Math.sin(ang) * t));
     let ax = W / 2 + Math.cos(ang) * t;
-    if (ay > H - 250) ax = Math.min(ax, W - SAR - 175); // keep clear of the BOOST / DECOY / swap buttons
+    if (ay > H - 250) ax = Math.min(ax, W - SAR - (info.wh ? 236 : 172)); // keep clear of the BOOST / DECOY / swap buttons
     ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang);
     ctx.fillStyle = color; ctx.globalAlpha = 0.9;
     ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-6, 8); ctx.lineTo(-6, -8); ctx.closePath(); ctx.fill();

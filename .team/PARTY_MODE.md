@@ -231,7 +231,7 @@ On a TV `onFx` shows no toasts, banners or "my" effects, but does kill marks; `n
 
 Changes from the suggestion: `director.js` (events) goes to gameplay with the room vote; the QR code goes to gameplay because it is pure logic.
 
-**Budget**: index.html now 690,247 bytes; ceiling **752,000**. Guide: cast 20 KB, cast-ui + css + html 20, strings 6, art/audio/fx 9, qr 4. **Server**: one TV may cost no more CPU and at most 25 % more bytes than one player.
+**Budget**: index.html now 690,247 bytes; ceiling **800,000** (raised by the Leader from 752,000 to fit real sound recordings). Guide: cast 20 KB, cast-ui + css + html 20, strings 6, art/audio/fx 9, qr 4. **Server**: one TV may cost no more CPU and at most 25 % more bytes than one player.
 
 ## 6. Tasks (M = must, N = nice). Order matters; commit after each
 
