@@ -110,7 +110,7 @@ const SUPPLY = { cash: 400, overchargeS: 12, fireRate: 1.4 };
 // Short matches start richer and earn cash faster, so you still get to the fun weapons (cash only, not points).
 // killMin = fewest points a kill moves (never more than the victim has): short matches have few kills and small scores.
 function matchEconomy(sec) {
-  return sec <= 360 ? { start: 800, mult: 1.8, killMin: 420 } : sec <= 660 ? { start: 300, mult: 1.3, killMin: 220 } : { start: 0, mult: 1, killMin: 40 };
+  return sec <= 360 ? { start: 800, mult: 1.8, killMin: 250 } : sec <= 660 ? { start: 300, mult: 1.3, killMin: 220 } : { start: 0, mult: 1, killMin: 40 };
 }
 // Mothership attacks: warns, then either aimed bursts or a slow ring of shots with a gap to slip through
 const BOSS_HULL = 1.15;       // mothership toughness (also scales with match length and number of ships)
@@ -151,7 +151,8 @@ const METEOR = { every: 0.3, warn: 1.4, radius: 75, dmg: 28 };
 const FFA_COLORS = ['#4fc3ff', '#ff6b6b', '#ffd166', '#06d6a0', '#c77dff', '#ff9f1c', '#f15bb5', '#9ef01a'];
 const TEAM_COLORS = ['#4fc3ff', '#ff6b6b'];
 const TEAM_NAMES = ['Blue Team', 'Red Team'];
-const BOT_NAMES = ['Nova', 'Rook', 'Vega', 'Orion', 'Juno', 'Kestrel', 'Rigel', 'Talon', 'Lyra', 'Cobalt', 'Halley', 'Ember'];
+// Christian's names come first, the rest fill up bigger lobbies
+const BOT_NAMES = ['nolarp32', 'Teralover43', 'rockeater_8', '_lazerboy_', 'afk_andy', 'bigrocks99', 'lagspike7', 'mine_craig', 'crashalot', 'zero_aim', 'toadfan12', 'iron_lung'];
 const PROJ_KINDS = ['p', 's', 'm', 'i', 't', 'g', 'd', 'n', 'r', 'k'];
 const KIND_WEAPON = { p: 'pulse', s: 'scatter', m: 'missiles', i: 'ion', t: 'turret', g: 'gravity', d: 'drones', n: 'mines', r: 'ricochet', k: 'harpoon' };
 // ===== Shared physics: this is the only copy, the build puts it in both client and server =====
@@ -1100,6 +1101,10 @@ function damage(l, v, amt, att, opts = {}) {
   if (v.wt > 0 && !v.decoy) { v.wt = 0; l.fx.push(['wp', v.id, Math.round(v.x), Math.round(v.y), 2]); } // a hit cancels the warp
   if (opts.kill && !v.decoy) amt = v.shield + v.hull + 1; // full sniper charge
   if (opts.ion) { v.shield = Math.max(0, v.shield - opts.ion.drain); if (!(v.stallAt > l.t && v.stallAt - l.t <= opts.ion.dis + DISABLE_IMMUNE_S)) { v.dis = Math.max(v.dis, opts.ion.dis); v.stallAt = l.t + opts.ion.dis + DISABLE_IMMUNE_S; } }
+  if (att && att.id !== v.id) { // who really did the work (for "third party" kills)
+    const by = v.dmgBy || (v.dmgBy = {}), e = by[att.id], did = Math.min(amt, v.shield + v.hull);
+    by[att.id] = [did + (e && l.t - e[1] < 10 ? e[0] : 0), l.t];
+  }
   let rest = amt;
   if (!opts.hullOnly && v.shield > 0) { const s = Math.min(v.shield, rest); v.shield -= s; rest -= s; }
   if (rest > 0) v.hull -= rest;
@@ -1130,6 +1135,10 @@ function killPlayer(l, v, k) {
   if ((!k || k === v) && v.lastHitBy && l.t - v.lastHitAt < 4) k = l.players.get(v.lastHitBy) || null;
   if (k === v) k = null;
   const wasWanted = v.streak >= STREAK.wanted;
+  // third party: in the last 10 s somebody else hurt them more than the killer did
+  const by = v.dmgBy || {}, mine = k && by[k.id] ? by[k.id][0] : 0;
+  v.stolenKill = k && Object.keys(by).some(id => +id !== k.id && l.t - by[id][1] < 10 && by[id][0] > mine) ? 1 : 0;
+  v.dmgBy = null;
   v.alive = false; v.hull = 0; v.shield = 0; v.streak = 0;
   if (k) { v.dryDeaths = (v.dryDeaths || 0) + 1; v.revengeOn = k.id; } // revenge target = who killed you last
   v.respawnAt = l.t + (l.mode === 'gun' ? GUN_RESPAWN_S : RESPAWN_S); v.deaths++;
@@ -1170,7 +1179,7 @@ function killPlayer(l, v, k) {
     if (k.streak === STREAK.fire) l.fx.push(['m', 'onFire', { name: k.name }]);
     if (k.streak === STREAK.wanted) l.fx.push(['m', 'wanted', { name: k.name, cash: STREAK.bounty }]);
     if (k.ct && k.ct[0] === 'kill2' && wi >= 0 && WEAPON_IDS[wi] === k.slots[1]) k.ct[1] = 1;
-    l.fx.push(['kb', k.id, v.id, cash, stolen, leader ? 1 : 0, k.streak]);
+    l.fx.push(['kb', k.id, v.id, cash, stolen, leader ? 1 : 0, k.streak, v.stolenKill]);
     if (leader) l.fx.push(['m', 'leaderDown', { name: k.name, victim: v.name }]);
     if (l.fdId === v.id) { k.cash += 200 * (l.cashMul || 1); l.fdId = 0; l.fx.push(['m', 'fdStopped', { name: k.name, cash: 200 }]); }
     const log = (v.grief.get(k.id) || []).filter(t => l.t - t < 120);
@@ -1320,7 +1329,7 @@ function gunKill(l, k, v) {
   k.gunKills = (k.gunKills || 0) + 1;
   const up = k.gunKills >= gunNeed(l.players.size, k.gunStep || 0);
   if (up) { k.gunKills = 0; k.gunStep = (k.gunStep || 0) + 1; k.score = k.gunStep; }
-  l.fx.push(['kb', k.id, v.id, 0, 0, 0, k.streak]);
+  l.fx.push(['kb', k.id, v.id, 0, 0, 0, k.streak, v.stolenKill]);
   if (!up) return;
   if (k.gunStep >= GUN_ORDER.length) l.gunWinner = k.id;
   else gunArm(k);
