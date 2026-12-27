@@ -7,8 +7,8 @@ const BOT_SKILL = [
 function botWishlist(diff) {
   const core = ['cargo', 'mining', 'engines', 'shields', 'cargo', 'dmg', 'mining', 'hull', 'sys', 'shields', 'cargo', 'engines', 'dmg', 'mining', 'hull', 'sys'];
   const list = core.slice();
-  if (diff === 2) { list.splice(3, 0, 'w:' + pick(['missiles', 'drones', 'chain', 'gravity'])); list.splice(10, 0, 'w:' + pick(['laser', 'scatter', 'sniper', 'mines'])); }
-  if (diff === 1) list.splice(5, 0, 'w:' + pick(['scatter', 'drones', 'chain']));
+  if (diff === 2) { list.splice(3, 0, 'w:' + pick(['missiles', 'drones', 'chain', 'gravity', 'ricochet'])); list.splice(10, 0, 'w:' + pick(['laser', 'scatter', 'sniper', 'mines'])); }
+  if (diff === 1) list.splice(5, 0, 'w:' + pick(['scatter', 'drones', 'chain', 'ricochet']));
   return list;
 }
 function bestAsteroid(l, p, near) {
@@ -31,7 +31,7 @@ function bestAsteroid(l, p, near) {
   return best;
 }
 // The range each bot likes to fight at, per weapon
-const BOT_RANGE = { laser: 200, scatter: 200, pulse: 360, missiles: 450, ion: 480, sniper: 700, drones: 170, chain: 280, gravity: 380, mines: 30 };
+const BOT_RANGE = { laser: 200, scatter: 200, pulse: 360, missiles: 450, ion: 480, sniper: 700, drones: 170, chain: 280, gravity: 380, mines: 30, ricochet: 330 };
 // With only one person in the match (practice), do not let every bot jump them at once
 function dogpile(l, p, q) {
   if (q.bot) return false;
@@ -115,7 +115,7 @@ function botSniper(l, p, tg, d, inp) {
     return;
   }
   if (p.charge > ai.want - 0.3) { // line the shot up carefully just before letting go
-    if (p.charge < 0.7 || ai.err === undefined) ai.err = rand(-sk.err, sk.err) * 0.45;
+    if (p.charge < 0.7 || ai.err === undefined) ai.err = rand(-sk.err, sk.err) * 0.75;
     // the shot goes off next tick, so aim where the target will be then
     const a = Math.atan2(tg.y - p.y + ((tg.vy || 0) - p.vy) * DT, tg.x - p.x + ((tg.vx || 0) - p.vx) * DT) + ai.err;
     ai.aimX = inp.ax = Math.cos(a); ai.aimY = inp.ay = Math.sin(a);

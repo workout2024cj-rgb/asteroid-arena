@@ -30,4 +30,12 @@ const mines = l => l.proj.filter(b => b.kind === 'n');
   for (let t = 0; t < 0.5; t += DT) { l.t += DT; S.fireWeapons(l, v); S.updateProjectiles(l); }
   ok(!mines(l).length && fx(l, 'mx').length === 0, 'shooting a mine destroys it safely');
 }
+{ // ricochet
+  const { l, a, v } = setup('ricochet');
+  v.x = -600; l.world.walls = [{ x1: 200, y1: -100, x2: 200, y2: 100, r: 12 }]; // shoot the wall, the disc comes back past us
+  a.y = 0; const hp = v.shield + v.hull;
+  run(l, a, DT, true); a.y = 500; run(l, a, 1.5, false);
+  ok(fx(l, 'rb').length >= 1, 'the disc bounces off a wall');
+  ok(Math.round(hp - v.shield - v.hull) === Math.round(S.WEAPONS.ricochet.dmg * S.WEAPONS.ricochet.grow), `and hits harder after the bounce (${Math.round(hp - v.shield - v.hull)})`);
+}
 process.exit(bad ? 1 : 0);

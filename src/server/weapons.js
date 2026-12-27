@@ -167,6 +167,8 @@ function fireWeapons(l, p) {
     const back = p.angle + Math.PI;
     addProj(l, { ...base, kind: 'n', x: p.x + Math.cos(back) * 30, y: p.y + Math.sin(back) * 30,
       vx: 0, vy: 0, life: w.life, age: 0, fuse: 0, r: 12 });
+  } else if (p.weapon === 'ricochet') {
+    addProj(l, { ...base, kind: 'r', vx: dx * spd + p.vx * 0.3, vy: dy * spd + p.vy * 0.3, life, r: w.r, bounce: 0 });
   } else if (p.weapon === 'ion') {
     addProj(l, { ...base, kind: 'i', vx: dx * spd, vy: dy * spd, life, r: 7, ion: { drain: w.drain, dis: w.disable } });
   }
@@ -266,6 +268,23 @@ function laserTick(l, p, dx, dy, w) {
   else if (hit) damage(l, hit, amt, p, { w: 'laser' });
   if (hit && l.tick % 3 === 0) l.fx.push(['h', Math.round(p.x + dx * best), Math.round(p.y + dy * best)]);
 }
+// ---- Ricochet Disc: mirror the flight off whatever it touched, and hit harder ----
+function bounceDisc(l, b, dx, dy, t, solid) {
+  const hx = b.x + dx * t, hy = b.y + dy * t;
+  let cx = solid.x, cy = solid.y; // asteroid center, or the closest point of a wall
+  if (solid.x1 !== undefined) {
+    const sx = solid.x2 - solid.x1, sy = solid.y2 - solid.y1;
+    const k = Math.max(0, Math.min(1, ((hx - solid.x1) * sx + (hy - solid.y1) * sy) / (sx * sx + sy * sy)));
+    cx = solid.x1 + sx * k; cy = solid.y1 + sy * k;
+  }
+  let nx = hx - cx, ny = hy - cy; const n = Math.hypot(nx, ny) || 1; nx /= n; ny /= n;
+  const vn = b.vx * nx + b.vy * ny;
+  if (vn < 0) { b.vx -= 2 * vn * nx; b.vy -= 2 * vn * ny; }
+  const clear = (solid.x1 !== undefined ? solid.r : astRadius(solid)) + b.r + 1; // step right out, or it bounces twice
+  b.x = cx + nx * clear; b.y = cy + ny * clear;
+  b.bounce++; b.dmg *= WEAPONS.ricochet.grow; b.life -= DT;
+  l.fx.push(['rb', Math.round(hx), Math.round(hy), b.bounce]);
+}
 // ---- Mines ----
 function mineTick(l, b) { // returns false once the mine is finished
   const w = WEAPONS.mines;
@@ -345,12 +364,12 @@ function updateProjectiles(l) {
       continue;
     }
     const sp = Math.hypot(b.vx, b.vy), len = sp * DT, dx = b.vx / sp, dy = b.vy / sp;
-    let best = len, hit = null;
-    for (const wl of l.world.walls) { const t = rayWall(b.x, b.y, dx, dy, best, wl, b.r); if (t < best) { best = t; hit = 'wall'; } }
+    let best = len, hit = null, solid = null;
+    for (const wl of l.world.walls) { const t = rayWall(b.x, b.y, dx, dy, best, wl, b.r); if (t < best) { best = t; hit = 'wall'; solid = wl; } }
     for (const a of l.world.asteroids.values()) {
       if (a.dead || Math.abs(a.x - b.x) > a.r + len + 10 || Math.abs(a.y - b.y) > a.r + len + 10) continue;
       const t = rayCircle(b.x, b.y, dx, dy, best, a.x, a.y, astRadius(a) + b.r);
-      if (t < best) { best = t; hit = 'ast'; }
+      if (t < best) { best = t; hit = 'ast'; solid = a; }
     }
     for (const q of combatants(l)) {
       if (!enemyOf(b.team, q) || q.prot > 0) continue;
@@ -372,6 +391,7 @@ function updateProjectiles(l) {
       });
       shootMines(l, b.team, b.x, b.y, dx, dy, best, b.r);
     }
+    if (b.kind === 'r' && (hit === 'wall' || hit === 'ast') && b.bounce < WEAPONS.ricochet.bounces) { bounceDisc(l, b, dx, dy, best, solid); keep.push(b); continue; }
     if (hit && b.kind === 'g') { b.x += dx * best; b.y += dy * best; gravityBlast(l, b); continue; }
     if (hit) {
       const hx = b.x + dx * best, hy = b.y + dy * best;
