@@ -381,14 +381,15 @@ function drawShip(s, isMe) {
   }
   if (!isMe) {
     // name tag, moved up if another ship's tag is already there
-    let ty = sy - 26 * k - 8 - (s.flags & 128 ? 4 * PIX : 0); // clear of the bubble
+    const z = typeof HZ === 'number' ? HZ : 1, z2 = tv ? z : 1; // text is drawn z times bigger; on a TV the bar under it grows too
+    let ty = sy - 26 * k - 3 - 5 * z2 - (s.flags & 128 ? 4 * PIX : 0); // clear of the bubble
     ctx.font = '400 12px "Jersey 10", monospace'; ctx.textAlign = 'center';
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.85)'; ctx.lineJoin = 'round';
     const isLeader = pid === leaderId(), bty = global && global.bty;
     const revenge = info && info.rv === pid && pid !== myId;
     const WS = STRINGS.world;
     const label = myDecoy ? WS.decoyTag : (p ? p.name : '?') + (isLeader && bty && pid !== myId && mode !== 'gun' ? ` $${bty}` : '') + (s.flags & 64 ? ' ' + WS.reconnectingTag : '');
-    const z = typeof HZ === 'number' ? HZ : 1, half = (ctx.measureText(label).width / 2 + 3) * z, z2 = tv ? z : 1; // the text is drawn z times bigger; on a TV its bar and badge grow too
+    const half = (ctx.measureText(label).width / 2 + 3) * z;
     for (let n = 0; n < 6; n++) {
       const hitBox = tags.find(t => Math.abs(t.x - sx) < t.w + half && Math.abs(t.y - ty) < 19 * z);
       if (!hitBox) break;

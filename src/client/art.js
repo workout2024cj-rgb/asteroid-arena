@@ -71,11 +71,11 @@ function keeper(blink, talk, mood) { // the shopkeeper: a big four-eyed toad mec
   if (!air) p.line(60, 46, 71, 42, 'c').ell(74, 40, 4, 4, 'R').rect(72, 38, 2, 1, 'w'); // lollipop
   for (const x of [24, 60]) {
     p.ell(x, 20, 6 + wide, 6 + wide, 'y').rect(x - 1 + look - wide, 16, 3 + wide * 2, 9, 'k').rect(x + 2 + look - wide, 17, 1 + wide, 1 + wide, 'w');
-    const lid = look ? look > 0 ? x < 30 ? 22 : 18 : 21 : 0; // heavy eyelids: both when bored, one when unimpressed
-    if (lid) { for (let y = 13; y < lid; y++) for (let i = -7; i < 8; i++) if ('ykw'.includes(p.get(x + i, y) || '-')) p.set(x + i, y, 'm'); p.rect(x - 7, lid, 15, 1, 't'); }
+    // one eyelid for every mood: skin over all of the eye above it, never outside the eye, lower at the sides so it follows the eyeball
+    const lid = look > 0 ? x < 30 ? 22 : 18 : look ? 21 : !wide && x < 30 ? 19 : 0;
+    if (lid) for (let i = -6; i < 7; i++) for (let y = 14, l = lid + (Math.abs(i) > 3); y <= l; y++) if ('ykw'.includes(p.get(x + i, y) || '-')) p.set(x + i, y, y < l ? 'm' : 't');
+    if (blink) p.ell(x, 20, 6, 6, 'm').rect(x - 5, 21, 11, 1, 'k');
   }
-  if (!look && !wide) p.rect(16, 17, 17, 3, 'm').rect(16, 19, 17, 1, 't');    // one sleepy eyelid
-  if (blink) for (const x of [24, 60]) p.ell(x, 20, 7, 6, 'm').rect(x - 5, 21, 11, 1, 'k');
   p.rect(20, 28, 44, 4, 'B').ell(33, 30, 7, 6, 's').ell(33, 30, 5, 4, 'o').ell(51, 30, 7, 6, 's').ell(51, 30, 5, 4, 'o').line(30, 29, 33, 27, 'y').line(48, 29, 51, 27, 'y'); // goggles
   p.poly([[26, 60], [58, 60], [66, 84], [18, 84]], 'r').shade('r', 'o', null, 1, 2); // apron
   p.rect(34, 68, 16, 10, 'B').rect(35, 69, 14, 8, 'r').line(38, 64, 38, 72, 'L', 2).rect(36, 62, 6, 3, 'L').line(45, 65, 45, 72, 'y', 2);

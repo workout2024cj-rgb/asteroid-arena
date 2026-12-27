@@ -103,6 +103,8 @@ const DIRECTOR = [
   { until: 540, gap: [65, 75],  pool: { derelict: 3, meteor: 3, blackhole: 2, shower: 2, freighter: 2, giant: 1, rush: 1 } },
   { until: 900, gap: [55, 65],  pool: { meteor: 3, blackhole: 3, derelict: 3, giant: 2, freighter: 2, rush: 1 } },
 ];
+// Room vote (only when a TV runs the party): at which share of the match it opens, and for how many seconds
+const ROOM_VOTE = { at: [0.36, 0.62], open: 15, types: ['meteor', 'blackhole', 'shower', 'ore2x', 'rush', 'giant'], gun: ['meteor', 'blackhole'] };
 const FINAL_DELIVERY_S = 30;   // last 30s: the richest unbanked cargo is revealed to everyone
 const DECOY = { price: 300, max: 2, life: 6, hp: 25 };
 // Bubble shield: blocks one whole hit (even a full sniper shot), then pops. Hold one at a time; lost on death.

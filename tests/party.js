@@ -1,5 +1,5 @@
 // Party Mode over raw sockets: a TV that watches, checked against the contract in .team/PARTY_MODE.md (sections 1 and 3).
-// node tests/party.js [--dir dist] [--port 4840] [--only words from a test name]     about 40 s, no browser
+// node tests/party.js [--dir dist] [--port 4840] [--only words from a test name]     about 50 s, no browser
 const path = require('path'), WebSocket = require('ws'), assert = require('assert');
 const A = process.argv, opt = (n, d) => { const i = A.indexOf('--' + n); return i > 0 ? A[i + 1] : d; };
 const DIR = path.resolve(opt('dir', path.join(__dirname, '../dist'))), PORT = +opt('port', 4840), ONLY = opt('only', '');
@@ -180,6 +180,19 @@ const T = {
     await finish(tv); p.send({ t: 're', now: 1 }); await sleep(200); eq(p.lobby.state, 'ended');
     tv.send({ t: 're' }); await sleep(150); eq(p.lobby.state, 'ended'); tv.send({ t: 're', now: 1 }); await p.lobbyIs(l => l.state === 'playing');
   },
+  async '8 humans and a TV play to the final whistle'() {
+    const [tv, ...P] = await party(8, 0); await start(tv); let q = 0;
+    const fly = setInterval(() => { q++; P.forEach((p, i) => p.send({ t: 'i', q, mx: Math.cos(q / 20 + i), my: Math.sin(q / 20 + i), ax: 1, ay: 0, b: q % 40 < 8 ? 1 : 0 })); }, 50);
+    await sleep(2500); L(tv.code, 'l.t = l.dur - 1.5;'); await tv.lobbyIs(l => l.state === 'ended', 5000); clearInterval(fly);
+    eq(tv.lobby.results.standings.length, 8); ok(P.every(p => p.of('s').length > 40), 'a phone got too few updates'); await Promise.all(P.map(p => p.lobbyIs(l => l.state === 'ended')));
+    P.slice(1).forEach(p => p.send({ t: 're' })); L(tv.code, 'l.endedAt = 1;'); await sleep(1300); eq(tv.lobby.state, 'ended'); // one has not voted
+    P[0].send({ t: 're' }); await tv.lobbyIs(l => l.state === 'playing');
+  },
+  async 'a TV that refreshes over and over'() {
+    const [tv, p] = await party(1, 3); await start(tv); let c = tv;
+    for (let i = 0; i < 12; i++) { if (i % 3) c.drop(); c = await Client.open({ t: 'resume', code: tv.code, tok: tv.tok }); eq(c.welcome.id, tv.id); await c.until(m => m.t === 's' && m.full); await sleep(i * 20); }
+    eq(L(tv.code, 'return viewers(l).length'), 1); eq([p.lobby.tv, p.lobby.hostId, p.lobby.state], [1, tv.id, 'playing']);
+  },
   async 'no rematch without a human there'() {
     const [tv, p] = await party(1, 1); await start(tv); await finish(tv); p.drop(); await tv.lobbyIs(l => l.players.some(q => q.away));
     tv.send({ t: 're', now: 1 }); await sleep(200); eq(tv.lobby.state, 'ended');
@@ -195,8 +208,11 @@ const T = {
     const tv = await tvParty(), busy = await party(1, 0); const m = await tv.until(m => m.t === 'closed', 6000, 'closed'); eq(m.k, 'tvIdle');
     ok(!S.run(`lobbies.has('${tv.code}')`)); eq(busy[0].of('closed').length, 0);
   },
-  async 'a lobby with only a TV is not cleaned up as empty'() {
-    const tv = await tvParty(); S.run('for (let i = 0; i < 3; i++) null'); await sleep(300); ok(S.run(`lobbies.has('${tv.code}')`)); await phone(tv.code); await tv.lobbyIs(l => l.players.length === 1);
+  async 'a lobby with only a TV is not cleaned up as empty'() { // the server sweeps every 10 s
+    const h = await Client.open({ t: 'create', name: 'Gone' }), v = await Client.open({ t: 'join', code: h.code, tv: 1 }), empty = await Client.open({ t: 'create', name: 'Empty' });
+    h.leave(); empty.leave(); await v.lobbyIs(l => !l.players.length); const t = setInterval(() => { try { L(v.code, 'l.idleAt = 0;'); } catch (e) {} }, 300); // not the "forgotten TV" rule
+    for (const c of [v.code, empty.code]) L(c, 'l.emptySince = 1;'); await sleep(10800); clearInterval(t);
+    ok(S.run(`lobbies.has('${v.code}')`), 'the TV lost its lobby'); ok(!S.run(`lobbies.has('${empty.code}')`), 'test setup: the sweep did not run');
   },
   async 'without a TV nothing on the wire changed'() {
     const a = await Client.open({ t: 'create', name: 'A' }), b = await phone(a.code, 'B'); a.send({ t: 'start' }); await b.until(m => m.t === 's' && m.g); await sleep(500);

@@ -290,9 +290,9 @@ function viewerSnapshots(l, sh, mt, ad, g, bases, fr) {
 }
 // [id, cargo value, heist %, docked, respawn s, revenge target, underdog, slot, slot, upgrades, damage dealt, best trip, best streak]
 function viewerRow(p) {
-  const w = i => p.slots[i] ? WEAPON_IDS.indexOf(p.slots[i]) : -1, n = x => Math.round(x || 0);
+  const s = p.st || {}, w = i => p.slots[i] ? WEAPON_IDS.indexOf(p.slots[i]) : -1, n = x => Math.round(x || 0);
   return [p.id, n(p.cargo.value), p.heist ? n(100 * p.heist.t / HEIST.hold) : 0, p.dock ? 1 : 0, p.alive ? 0 : Math.max(0, Math.ceil(p.respawnAt - this.t)),
-    p.revengeOn || 0, p.underdog || 0, w(0), w(1), UPGRADES.reduce((s, k) => s + (p.upg[k] || 0), 0), n(p.dealt), n(p.bestTrip), n(p.bestStreak)];
+    p.revengeOn || 0, p.underdog || 0, w(0), w(1), UPGRADES.reduce((s, k) => s + (p.upg[k] || 0), 0), n(s.dealt), n(s.trip), n(s.streak)];
 }
 function flushViewers(l) {
   for (const v of viewers(l)) {

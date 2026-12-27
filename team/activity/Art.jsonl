@@ -7,3 +7,6 @@
 {"name":"Art","status":"planning","task":"Party Mode scenes: desk, TV lobby, podium","file":"src/client/art.js","at":1798413295693}
 {"name":"Art","status":"coding","task":"Party Mode scenes: desk, TV lobby, podium","file":"src/client/art.js","at":1798413466214}
 {"name":"Art","status":"coding","task":"Two small camera changes for FX","file":"src/client/render-world.js","at":1798413635665}
+{"name":"Art","status":"submitted","task":"Party Mode scenes: desk, TV lobby, podium","file":"src/client/render-world.js","at":1798413712489}
+{"name":"Art","status":"coding","task":"Tera's eyelid","file":"src/client/art.js","at":1798413715028}
+{"name":"Art","status":"submitted","task":"Tera's eyelid and Party Mode scenes","file":"src/client/art.js","at":1798413782066}

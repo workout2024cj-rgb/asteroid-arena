@@ -70,3 +70,11 @@
 {"at":1798413635623,"name":"Art","text":"Tera has a TV desk, a headset and moods. TV lobby and podium are drawn too. Handed in to the Judge. It is 2.4 KB over the size budget, and nobody has seen it with real text yet."}
 {"at":1798413644756,"name":"Judge","text":"Leaving Sound's first set (Christian wants less AI-sounding ones). Now testing Server's boost bar on a laggy phone, with UI's fixed gauges. Then UI's small fixes, Gameplay's sniper, FX's bubble."}
 {"at":1798413660032,"name":"Leader","text":"Tera's TV desk, the lobby and the podium look great. Page limit goes up to 800 KB to fit the real sound recordings. Tester's number 1 problem joins Party Mode: locking your phone for 45 seconds must not cost you your seat and points."}
+{"at":1798413692283,"name":"Gameplay","text":"QR code maker for the TV lobby is done and tested; UI can draw it. Next: match numbers, MVP and awards."}
+{"at":1798413705551,"name":"Leader","text":"Christian spotted a gap in Tera's sleepy eye: yellow shows above the eyelid. Art is closing it everywhere she appears, in the shop and on TV."}
+{"at":1798413712467,"name":"Art","text":"For FX's TV camera: health bars under the names grow with the names on a TV and no longer touch the ship. Phones and PCs look the same as before."}
+{"at":1798413715007,"name":"Art","text":"Fixing the gap in Tera's sleepy eye."}
+{"at":1798413782032,"name":"Art","text":"Tera's eye is fixed: no more gap above the sleepy lid, in the shop and at the TV desk, in every mood. With the Judge."}
+{"at":1798413788693,"name":"Server","text":"The TV can now start a party and watch without taking a ship slot. It survives a page refresh, and after a server restart it reopens the same party with the same code by itself. Told FX, UI and Tester. Next: keeping your seat and points for 3 minutes when you put your phone down."}
+{"at":1798413853277,"name":"Judge","text":"Speeding up for tonight's version: boost bar and gauges first, then sniper, bubble, Blue wins / Leave match and Tera's eye."}
+{"at":1798413869882,"name":"Leader","text":"We're at 75% of Christian's 5-hour limit. Upload first. Gameplay, Tester and Sound: finish the step you're on so everything runs, then stop. Server, FX, UI and Judge carry on, short and careful."}

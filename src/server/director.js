@@ -187,8 +187,37 @@ function pickWeighted(entries) {
   for (const [t, w] of entries) { if ((r -= w) <= 0) return t; }
   return entries[entries.length - 1][0];
 }
+// ---------- Room vote: twice a match the TV offers three events and the room shouts one out ----------
+function voteTick(l) {
+  if (!l.party) { l.vote = null; return; }
+  if (l.voteWorld !== l.world) { l.voteWorld = l.world; l.voteN = 0; l.vote = null; } // new match
+  const v = l.vote;
+  if (v) {
+    if (l.t < v.until) return;
+    const room = v.pick >= 0, type = v.types[room ? v.pick : Math.floor(Math.random() * v.types.length)];
+    l.vote = null;
+    l.fx.push(['rv', EVENT_TYPES.indexOf(type), room ? 1 : 0]);
+    if (room) l.fx.push(['m', 'roomPick']);
+    addEvent(l, type);
+    return;
+  }
+  const at = ROOM_VOTE.at[l.voteN] * l.dur;
+  if (!(l.t >= at)) return;
+  l.voteN++;
+  if (l.t > at + 5 || l.dur - l.t < l.fin + 30) return;
+  const pool = (l.mode === 'gun' ? ROOM_VOTE.gun : ROOM_VOTE.types).filter(t => !(t === 'meteor' && l.twist === 'storm') && !l.events.some(e => e.type === t && e.state !== 'done'));
+  const types = [];
+  while (types.length < 3 && pool.length) types.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  if (types.length < 2) return;
+  l.vote = { types, until: l.t + ROOM_VOTE.open, pick: -1 };
+  l.nextEventAt = Math.max(l.nextEventAt, l.t + ROOM_VOTE.open + 40 * l.dur / 900); // the director holds back
+}
+// for g.vt: [seconds left, event, event, event], 0 = no vote open
+function voteState(l) { return l.vote ? [Math.max(0, Math.ceil(l.vote.until - l.t)), ...l.vote.types.map(t => EVENT_TYPES.indexOf(t))] : 0; }
+function voteCast(l, i) { if (l.vote && Number.isInteger(i) && i >= 0 && i < l.vote.types.length) l.vote.pick = i; } // the last press counts
 function updateEvents(l) {
   const left = l.dur - l.t;
+  voteTick(l);
   // fixed appointments: two supply drops and one mothership per match, whatever its length
   for (const s of l.schedule) if (!s.done && l.t >= s.at) { s.done = true; addEvent(l, s.type); }
   if (l.twist === 'storm' && left > 20 && !l.events.some(e => e.type === 'meteor')) { const was = l.lastEvent; addEvent(l, 'meteor').storm = true; l.lastEvent = was; }

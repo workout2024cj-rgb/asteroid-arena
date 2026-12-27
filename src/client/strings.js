@@ -413,7 +413,7 @@ const STRINGS = {
     closed: 'Nobody came for a while, so the TV switched off.',
     // the big ticket in the TV lobby
     scan: 'Scan to play', typeIt: 'or go to {host} and type', empty: 'Nobody here yet',
-    min: 'Two ships minimum. Bots count.', start: 'Start', addBot: '+ Bot', dropBot: '- Bot', leaveShort: 'Leave',
+    min: 'Two ships minimum. Bots count.', start: 'Start', addBot: '+ Bot', dropBot: '- Bot', min1: 'min',
     // on the phones
     phoneWait: 'The TV starts the match', phoneSoon: 'Look up. Starting.', phoneRematch: 'The TV starts the next one', phoneMusic: 'The TV plays the music.',
     // before the match
@@ -426,7 +426,7 @@ const STRINGS = {
     keys: [['1-8', 'follow a pilot'], ['0', 'whole map'], ['A', 'automatic'], ['R', 'replay'], ['H', 'graphics'], ['F', 'full screen'], ['Esc', 'menu'], ['K', 'close this']],
     paused: 'Party menu', resume: 'Back to the show', stop: 'End this match', leave: 'Leave the party', sure: 'Sure? Press again',
     // after the match
-    over: 'Final whistle', winner: '{a} wins', winnerTeam: '{a} team wins', draw: 'Nobody wins. Impressive.', awards: 'Awards', table: 'Final scores',
+    over: 'Final whistle', winner: '{a} wins', winnerTeam: '{a} team wins', draw: 'Nobody wins. Impressive.', awardsHead: 'Awards', table: 'Final scores', oneWin: '1 win', nWins: '{n} wins',
     next: 'Next match in {n}', hold: 'On hold', nobody: 'Waiting for a pilot', change: 'Change rules', now: 'Start now', wait: 'Wait', unwait: 'Carry on',
     // headline, then the smaller line under it
     stories: {
