@@ -30,6 +30,18 @@ function bestAsteroid(l, p, near) {
   }
   return best;
 }
+// The range each bot likes to fight at, per weapon
+const BOT_RANGE = { laser: 200, scatter: 200, pulse: 360, missiles: 450, ion: 480, sniper: 700, drones: 170, chain: 280, gravity: 380 };
+// With only one person in the match (practice), do not let every bot jump them at once
+function dogpile(l, p, q) {
+  if (q.bot) return false;
+  let others = 0, humans = 0;
+  for (const o of l.players.values()) {
+    if (!o.bot) humans++;
+    else if (o !== p && o.alive && o.ai.goal === 'fight' && o.ai.tgt === q.id) others++;
+  }
+  return humans === 1 && others >= (p.diff === 2 ? 2 : 1);
+}
 function chooseGoal(l, p) {
   const ai = p.ai, sk = BOT_SKILL[p.diff];
   const hullF = p.hull / p.maxHull, cargoF = p.cargo.units / p.cap;
@@ -39,14 +51,16 @@ function chooseGoal(l, p) {
     const d = dist(p, q);
     if (d < nd) { nd = d; nearest = q; }
   }
-  if (hullF < 0.3 && nd < 500) { ai.goal = 'home'; ai.flee = true; return; }
+  // badly hurt with someone close: run home
+  const hpF = (p.hull + p.shield) / (p.maxHull + p.maxShield);
+  if (nd < 500 && (hullF < 0.3 || (p.diff >= 1 && hpF < 0.3))) { ai.goal = 'home'; ai.flee = true; return; }
   ai.flee = false;
   const attacker = l.players.get(p.lastHitBy);
   if (attacker && attacker.alive && l.t - p.lastHitAt < 3 && dist(p, attacker) < sk.chase) { ai.goal = 'fight'; ai.tgt = attacker.id; return; }
   if (p.diff >= 1) {
     const huntR = p.diff === 2 ? 900 : 350, huntF = p.diff === 2 ? 0.45 : 0.6;
     for (const q of l.players.values()) {
-      if (!enemyOf(p.team, q) || q.prot > 0) continue;
+      if (!enemyOf(p.team, q) || q.prot > 0 || dogpile(l, p, q)) continue;
       if (dist(p, q) < huntR && q.cargo.units / q.cap > huntF) { ai.goal = 'fight'; ai.tgt = q.id; return; }
     }
     if (l.freighter && dist(p, l.freighter) < 1300) { ai.goal = 'fight'; ai.tgt = -1; return; }
@@ -163,7 +177,13 @@ function botThink(l, p) {
     else {
       const d = dist(p, tg);
       if (d > sk.chase * 1.3) ai.think = 0;
-      const want = { laser: 200, scatter: 200, pulse: 360, missiles: 450, ion: 480, sniper: 700, drones: 170, chain: 280, gravity: 380 }[p.weapon];
+      // carrying two weapons: use the one that suits the distance (not mid sniper charge)
+      ai.swapCd = (ai.swapCd || 0) - DT;
+      if (p.diff >= 1 && p.slots[1] && ai.swapCd <= 0 && !(p.weapon === 'sniper' && p.charge > 0)) {
+        const other = p.slots[1 - p.active];
+        if (Math.abs(BOT_RANGE[other] - d) + 80 < Math.abs(BOT_RANGE[p.weapon] - d)) { swapWeapon(p); ai.swapCd = 2.5; }
+      }
+      const want = BOT_RANGE[p.weapon];
       const dx = (tg.x - p.x) / (d || 1), dy = (tg.y - p.y) / (d || 1);
       ai.strafeT -= DT;
       if (ai.strafeT <= 0) { ai.strafeT = rand(1.5, 3); ai.strafe = Math.random() < 0.5 ? -1 : 1; }
