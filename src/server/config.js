@@ -82,6 +82,17 @@ const DIRECTOR = [
 ];
 const FINAL_DELIVERY_S = 30;   // last 30s: the richest unbanked cargo is revealed to everyone
 const DECOY = { price: 300, max: 2, life: 6, hp: 25 };
+// Bubble shield: blocks one whole hit (even a full sniper shot), then pops. Hold one at a time; lost on death.
+const BUBBLE = { price: 400, grace: 0.35 }; // grace = seconds nothing hurts after it pops, so one shotgun blast = one hit
+// Supply drop reward: cash + bubble + Overcharge (fireRate = how much faster you shoot; boost does not drain)
+const SUPPLY = { cash: 400, overchargeS: 12, fireRate: 1.4 };
+// Match twists the host can pick
+const TWIST = {
+  turboRefill: 2,    // turbo: the boost bar refills this many times faster
+  glassDmg: 1.6,     // glass: all weapon damage times this
+  richValue: 1.5,    // rich: ore is worth this many times more
+  heavyPull: 90,     // heavy: constant pull toward the core
+};
 const DECOY_BASE = 100000;     // decoy ids start here so they never clash with player ids
 const METEOR = { every: 0.3, warn: 1.4, radius: 75, dmg: 28 };
 const FFA_COLORS = ['#4fc3ff', '#ff6b6b', '#ffd166', '#06d6a0', '#c77dff', '#ff9f1c', '#f15bb5', '#9ef01a'];

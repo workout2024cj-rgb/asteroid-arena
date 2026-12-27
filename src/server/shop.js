@@ -20,11 +20,16 @@ function equipWeapon(p, w) {
   return true;
 }
 function buyWeapon(p, w) {
-  if (!WEAPONS[w] || !p.dock || !p.alive || p.owned.has(w)) return false;
+  if (!WEAPON_IDS.includes(w) || !p.dock || !p.alive || p.owned.has(w)) return false;
   if (p.cash < WEAPONS[w].price) return false;
   p.cash -= WEAPONS[w].price;
   p.owned.add(w);
   return equipWeapon(p, w);
+}
+function buyBubble(p) {
+  if (!p.dock || !p.alive || p.bub || p.cash < BUBBLE.price) return false;
+  p.cash -= BUBBLE.price; p.bub = 1;
+  return true;
 }
 function swapWeapon(p) {
   if (!p.alive || !p.slots[1]) return;

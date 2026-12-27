@@ -7,7 +7,18 @@ function damage(l, v, amt, att, opts = {}) {
     return;
   }
   if (!v.alive || v.prot > 0) return;
+  // Bubble shield: eats one hit from a weapon or turret. Black hole and meteors go straight through it.
+  if (!opts.hullOnly && (att || opts.w)) {
+    if (v.popT > l.t && v.popT - l.t <= BUBBLE.grace) return;
+    if (v.bub) {
+      v.bub = 0; v.popT = l.t + BUBBLE.grace;
+      if (att && att.id !== v.id) { v.lastHitBy = att.id; v.lastHitAt = l.t; v.lastHitW = opts.w; }
+      l.fx.push(['bp', Math.round(v.x), Math.round(v.y), v.id, att ? att.id : 0]);
+      return;
+    }
+  }
   if (att && att.underdog && UNDERDOG[att.underdog]) amt *= UNDERDOG[att.underdog].dmg;
+  if (l.twist === 'glass') amt *= TWIST.glassDmg;
   if (opts.kill && !v.decoy) amt = v.shield + v.hull + 1; // full sniper charge
   if (opts.ion) { v.shield = Math.max(0, v.shield - opts.ion.drain); v.dis = Math.max(v.dis, opts.ion.dis); }
   let rest = amt;
@@ -18,10 +29,10 @@ function damage(l, v, amt, att, opts = {}) {
     if (v.shield <= 0 && v.mineTarget) v.mineTarget = 0;
   }
   if (att && att.id !== v.id) {
-    v.lastHitBy = att.id; v.lastHitAt = l.t;
+    v.lastHitBy = att.id; v.lastHitAt = l.t; v.lastHitW = opts.w;
     if (att.ws) l.fx.push(['hm', att.id, Math.round(v.x), Math.round(v.y), r1(amt), rest > 0 ? 1 : 0]);
   }
-  if (v.hull <= 0) killPlayer(l, v, att);
+  if (v.hull <= 0) { v.cause = opts.w; killPlayer(l, v, att); }
 }
 function dropLoot(l, x, y, units, value, ti, claimTeam, fromTeam, pieces, opts = {}) {
   if (units < 0.5) return;
@@ -42,12 +53,16 @@ function killPlayer(l, v, k) {
   v.alive = false; v.hull = 0; v.shield = 0; v.streak = 0;
   if (k) { v.dryDeaths = (v.dryDeaths || 0) + 1; v.revengeOn = k.id; } // revenge target = who killed you last
   v.respawnAt = l.t + RESPAWN_S; v.deaths++;
-  v.mineTarget = 0; v.beamLen = 0; v.dock = false; v.charge = 0; setSlow(v, 0);
+  v.mineTarget = 0; v.beamLen = 0; v.dock = false; v.charge = 0; v.bub = 0; v.oc = 0; setSlow(v, 0);
   v.killerId = k ? k.id : 0;
   dropLoot(l, v.x, v.y, v.cargo.units, v.cargo.value, v.cargo.ti, k ? k.team : null, v.team);
   v.cargo = { units: 0, value: 0, ti: 0 };
   l.fx.push(['x', Math.round(v.x), Math.round(v.y), 3, -1, v.id]);
-  l.fx.push(['k', k ? k.id : 0, v.id]);
+  // kill feed: which weapon did it (-2 = turret, -1 = the world)
+  let wi = WEAPON_IDS.indexOf(v.cause);
+  if (k && wi < 0) wi = WEAPON_IDS.indexOf(v.lastHitW);
+  l.fx.push(['k', k ? k.id : 0, v.id, wi >= 0 ? wi : v.cause === 'turret' ? -2 : -1]);
+  v.cause = v.lastHitW = undefined;
   if (k) {
     k.kills++;
     k.streak++;
@@ -63,12 +78,12 @@ function killPlayer(l, v, k) {
     v.score -= stolen; k.score += stolen;
     const cash = (leader ? bounty : KILL_BOUNTY) + (revenge ? REVENGE_CASH : 0);
     k.cash += cash;
-    if (revenge) { k.revengeOn = 0; l.fx.push(['m', `REVENGE! ${k.name} got back at ${v.name} (+$${REVENGE_CASH})`]); }
-    if (k.underdog) l.fx.push(['m', `${k.name} is back in the fight!`]);
+    if (revenge) { k.revengeOn = 0; l.fx.push(['m', 'revenge', { name: k.name, victim: v.name, cash: REVENGE_CASH }]); }
+    if (k.underdog) l.fx.push(['m', 'backInFight', { name: k.name }]);
     k.dryDeaths = 0; k.underdog = 0;
     l.fx.push(['kb', k.id, v.id, cash, stolen, leader ? 1 : 0, k.streak]);
-    if (leader) l.fx.push(['m', `${k.name} took down the leader ${v.name}!`]);
-    if (l.fdId === v.id) { k.cash += 200; l.fdId = 0; l.fx.push(['m', `${k.name} stopped the final delivery! +$200`]); }
+    if (leader) l.fx.push(['m', 'leaderDown', { name: k.name, victim: v.name }]);
+    if (l.fdId === v.id) { k.cash += 200; l.fdId = 0; l.fx.push(['m', 'fdStopped', { name: k.name, cash: 200 }]); }
     const log = (v.grief.get(k.id) || []).filter(t => l.t - t < 120);
     log.push(l.t);
     if (log.length >= 3) { v.griefProt = true; v.grief.set(k.id, []); } else v.grief.set(k.id, log);
@@ -83,6 +98,10 @@ function respawn(l, p) {
   p.lastHitBy = 0; fullDrones(p);
   p.underdog = (p.dryDeaths || 0) >= 3 ? 2 : (p.dryDeaths || 0) >= 2 ? 1 : 0;
   if (p.underdog) p.hull = p.maxHull * UNDERDOG[p.underdog].hull; // extra hull (over max) until it's shot off
+}
+// Reward for cracking the supply drop (called by the director)
+function giveSupply(l, p) {
+  p.cash += SUPPLY.cash; p.bub = 1; p.oc = SUPPLY.overchargeS; p.en = 1; p.bl = 0;
 }
 function enemyOf(team, p) { return p.alive && p.team !== team; }
 // Everything that can be shot: living ships plus holo decoys

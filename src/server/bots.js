@@ -60,6 +60,14 @@ function chooseGoal(l, p) {
     }
     if (bl) { ai.goal = 'loot'; ai.tgt = bl.id; return; }
   }
+  const supply = p.diff >= 1 && l.events.find(e => e.type === 'supply' && e.state !== 'done');
+  if (supply && dist(p, supply) < (p.diff === 2 ? 1800 : 1000) && hullF > 0.5) { ai.goal = 'supply'; ai.tgt = supply.id; return; }
+  let item = null, itemD = 600;
+  for (const k of l.pickups) {
+    const useful = k.kind === 'bubble' ? !p.bub : p.decoys < DECOY.max;
+    if (useful && dist(p, k) < itemD) { itemD = dist(p, k); item = k; }
+  }
+  if (item) { ai.goal = 'item'; ai.tgt = item.id; return; }
   const bonus = activeEvent(l, 'rush') || activeEvent(l, 'golden');
   if (cargoF >= 0.85 || (bonus && cargoF > 0.4)) { ai.goal = 'home'; return; }
   let near = null;
@@ -136,6 +144,19 @@ function botThink(l, p) {
   } else if (ai.goal === 'loot') {
     const c = l.loot.find(o => o.id === ai.tgt);
     if (!c) ai.think = 0; else steer(p, c.x, c.y, 0, inp);
+  } else if (ai.goal === 'item') {
+    const k = l.pickups.find(o => o.id === ai.tgt);
+    if (!k || k.taken) ai.think = 0; else steer(p, k.x, k.y, 0, inp);
+  } else if (ai.goal === 'supply') {
+    const e = l.events.find(o => o.id === ai.tgt && o.state !== 'done');
+    if (!e) ai.think = 0;
+    else {
+      steer(p, e.x, e.y, e.r * 0.4, inp);
+      // shoot whoever contests the pod
+      let foe = null, fd = 500;
+      for (const q of l.players.values()) if (enemyOf(p.team, q) && q.prot <= 0 && dist(p, q) < fd) { fd = dist(p, q); foe = q; }
+      if (foe) { const a = Math.atan2(foe.y - p.y, foe.x - p.x) + rand(-sk.err, sk.err); inp.ax = Math.cos(a); inp.ay = Math.sin(a); if (p.weapon === 'sniper') botSniper(l, p, foe, fd, inp); }
+    }
   } else if (ai.goal === 'fight') {
     const tg = ai.tgt === -1 ? l.freighter : l.players.get(ai.tgt);
     if (!tg || (ai.tgt !== -1 && !tg.alive)) { ai.think = 0; }
@@ -202,6 +223,8 @@ function botThink(l, p) {
   return inp;
 }
 function botShop(l, p) {
+  // medium and hard bots top up a bubble shield when they can spare the cash
+  if (p.diff >= 1 && !p.bub && l.t >= (p.ai.bubbleAt || 0) && p.cash >= BUBBLE.price + (p.diff === 2 ? 500 : 900) && buyBubble(p)) p.ai.bubbleAt = l.t + 90;
   if (!p.ai.wish) p.ai.wish = botWishlist(p.diff);
   const next = p.ai.wish[0];
   if (!next) return;

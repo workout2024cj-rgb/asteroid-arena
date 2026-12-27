@@ -109,7 +109,7 @@ function dronesTick(l, p, firing) {
   }
   for (let i = 0; i < n; i++) {
     if (p.droneCd[i] === undefined) p.droneCd[i] = rand(0, w.cd);
-    p.droneCd[i] -= DT;
+    p.droneCd[i] -= p.oc > 0 ? DT * SUPPLY.fireRate : DT;
     if (!droneUp(p, i) || !target || p.droneCd[i] > 0) continue;
     const pos = dronePos(l, p, i, n);
     if (Math.hypot(target.x - pos.x, target.y - pos.y) > w.focusRange) continue;
@@ -121,7 +121,10 @@ function dronesTick(l, p, firing) {
   }
 }
 function fireWeapons(l, p) {
-  p.fireCd -= DT; p.beamLen = 0;
+  const rate = p.oc > 0 ? SUPPLY.fireRate : 1; // Overcharge shoots faster
+  p.fireCd -= DT * rate; p.beamLen = 0;
+  // twists that change how ships fly (step() reads these; the phone gets them in `me`)
+  p.rg = l.twist === 'turbo' ? TWIST.turboRefill : 1; p.hv = l.twist === 'heavy' ? TWIST.heavyPull : 0;
   p.boostRun = p.boostT > 0 ? (p.boostRun || 0) + DT : 0; // how long this boost has been running (for missile locks)
   const inp = p.lastInput, am = Math.hypot(inp.ax, inp.ay);
   if (p.weapon === 'missiles' || p.weapon === 'drones') {
@@ -175,7 +178,7 @@ function sniperTick(l, p, firing) {
   if (!p.bot && (!p.ws || (p.lastSeq > 0 && p.lastInput.seq === undefined))) { p.charge = 0; setSlow(p, 0); return; }
   if (firing) {
     if (p.prot > 0) p.prot = 0;
-    if (p.fireCd <= 0) { p.charge = Math.min(1, p.charge + DT / w.charge); p.holdAim = Math.atan2(p.lastInput.ay, p.lastInput.ax); }
+    if (p.fireCd <= 0) { p.charge = Math.min(1, p.charge + DT * (p.oc > 0 ? SUPPLY.fireRate : 1) / w.charge); p.holdAim = Math.atan2(p.lastInput.ay, p.lastInput.ax); }
   } else if (p.charge > 0) {
     if (p.charge >= w.minCharge) sniperShot(l, p, p.holdAim);
     p.charge = 0;
@@ -249,7 +252,7 @@ function laserTick(l, p, dx, dy, w) {
   // heat builds while the beam is on something, cools when it slips off
   if (hit || onDrone) p.charge = Math.min(1, p.charge + DT / w.heatUp);
   else p.charge = Math.max(0, p.charge - DT * w.coolDown);
-  const amt = w.dps * (w.cold + (w.hot - w.cold) * p.charge * p.charge) * p.dmgMul * DT;
+  const amt = w.dps * (w.cold + (w.hot - w.cold) * p.charge * p.charge) * p.dmgMul * (p.oc > 0 ? SUPPLY.fireRate : 1) * DT;
   dronesOnLine(l, p.team, p.x, p.y, dx, dy, best, 2, (q, i) => hurtDrone(l, q, i, amt, p));
   if (hit === 'f') damageFreighter(l, amt, p);
   else if (hit) damage(l, hit, amt, p, { w: 'laser' });
