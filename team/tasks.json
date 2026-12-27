@@ -1,0 +1,9 @@
+[
+ {"id": 1, "title": "Sniper charge: tap, half and full charge feel great", "owner": "Gameplay", "col": "doing"},
+ {"id": 2, "title": "Boost bar: drains, refills, smooth on bad wifi", "owner": "Server", "col": "todo"},
+ {"id": 3, "title": "Bubble shield: how it looks, takes a hit and pops", "owner": "FX", "col": "todo"},
+ {"id": 4, "title": "Sniper, boost and bubble displays on a phone", "owner": "UI", "col": "todo"},
+ {"id": 5, "title": "Bubble shield pickup and shop art", "owner": "Art", "col": "todo"},
+ {"id": 6, "title": "Sounds for sniper, boost and bubble", "owner": "Sound", "col": "todo"},
+ {"id": 7, "title": "Full phone playtest: the 10 biggest problems", "owner": "Tester", "col": "todo"}
+]
