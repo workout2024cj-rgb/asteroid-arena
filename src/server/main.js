@@ -70,7 +70,7 @@ function tickMatch(l) {
     a.amount -= gained / mult;
     p.cargo.units += gained; p.cargo.value += gained * a.value; p.cargo.ti = Math.max(p.cargo.ti, a.ti);
     p.mined += gained;
-    l.astChanged.add(a.id);
+    l.astMined.add(a.id);
     if (a.amount <= 0.01) depleteAsteroid(l, a);
   }
 
@@ -222,5 +222,11 @@ setInterval(() => {
     try { ws.ping(); } catch (e) { /* ignore */ }
   }
 }, 25000);
+
+// Render stops the old server on every deploy or restart: tell the phones, so they don't wait for a match that is gone
+process.once('SIGTERM', () => {
+  for (const ws of wss.clients) { send(ws, { t: 'bye' }); try { ws.close(1012); } catch (e) { /* ignore */ } }
+  setTimeout(() => process.exit(0), 300);
+});
 
 server.listen(PORT, () => console.log(`Asteroid Arena running on port ${PORT}`));

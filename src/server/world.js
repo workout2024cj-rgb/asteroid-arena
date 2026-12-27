@@ -180,7 +180,7 @@ function joinMidMatch(l, p) {
 function startMatch(l) {
   l.state = 'playing';
   l.t = 0; l.tick = 0; l.nextId = 1;
-  l.proj = []; l.loot = []; l.events = []; l.fx = []; l.astChanged = new Set();
+  l.proj = []; l.loot = []; l.events = []; l.fx = []; l.astChanged = new Set(); l.astMined = new Set();
   l.nextEventAt = 60 * MATCH_SECONDS / 900; l.lastEvent = null; l.goldenStarted = false; l.finalGiant = false; l.freighter = null;
   l.decoys = []; l.pickups = []; l.fdId = 0; l.fdVal = 0; l.fdStarted = false; l.phase = 0; l.rocks = [];
   l.results = null;
@@ -195,6 +195,7 @@ function startMatch(l) {
 }
 function sendWorld(l, p) {
   if (!p.ws) return;
+  p.sent = null; // next snapshot is a full one
   const w = l.world;
   send(p.ws, {
     t: 'world', mode: l.mode, mapR: MAP_R, dur: MATCH_SECONDS,
