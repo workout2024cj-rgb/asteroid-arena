@@ -1,5 +1,12 @@
 // ---------- HTTP + WebSocket ----------
 const INDEX = fs.readFileSync(path.join(__dirname, 'index.html'));
+// Compressed once at startup, never per request (the server only has 0.1 CPU). Brotli saves just 2% more on this
+// page (fonts and sounds are already packed) and costs far more time, so gzip it is.
+const INDEX_GZ = require('zlib').gzipSync(INDEX, { level: 9 });
+// 'no-cache' = the browser keeps the page but asks every time, so a new deploy shows up at once (else a tiny 304)
+const hashTag = buf => '"' + require('crypto').createHash('sha1').update(buf).digest('base64').slice(0, 20) + '"';
+const INDEX_TAG = 'W/' + hashTag(INDEX);
+const notModified = (req, tag) => String(req.headers['if-none-match'] || '').split(',').some(t => t.trim().replace(/^W\//, '') === tag.replace(/^W\//, ''));
 const MANIFEST = JSON.stringify({
   name: 'Asteroid Arena', short_name: 'Asteroids', start_url: '/', display: 'fullscreen', orientation: 'landscape',
   background_color: '#05070d', theme_color: '#05070d',
@@ -9,8 +16,13 @@ const server = http.createServer((req, res) => {
   let pathname = '/';
   try { pathname = new URL(req.url, 'http://localhost').pathname; } catch (e) { /* default */ }
   if (pathname === '/' || pathname === '/index.html') {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
-    res.end(INDEX);
+    const head = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ETag: INDEX_TAG, Vary: 'Accept-Encoding' };
+    if (notModified(req, INDEX_TAG)) { res.writeHead(304, head); return res.end(); }
+    const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || ''), body = gz ? INDEX_GZ : INDEX;
+    if (gz) head['Content-Encoding'] = 'gzip';
+    head['Content-Length'] = body.length;
+    res.writeHead(200, head);
+    res.end(body);
   } else if (pathname === '/icon.png' || pathname === '/apple-touch-icon.png' || pathname === '/favicon.ico') {
     res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' });
     res.end(ICON);
@@ -68,12 +80,30 @@ function findMusic(fresh) {
   musicCache = found; musicAt = Date.now();
   return found;
 }
-// Music files are served with range requests, which iPhone audio needs. Range requests are needed for iPhone audio.
+// Music files are served with range requests, which iPhone audio needs. Each file's tag is hashed once, so phones
+// keep the tracks across deploys and only download again when a track really changes.
+const musicTags = new Map();
+function musicTag(file, st) {
+  const key = file + ':' + st.size + ':' + st.mtimeMs;
+  if (!musicTags.has(key)) musicTags.set(key, hashTag(fs.readFileSync(file)));
+  return musicTags.get(key);
+}
+function sendFile(res, file, range) {
+  const s = fs.createReadStream(file, range);
+  s.on('error', () => res.destroy());
+  res.on('close', () => s.destroy()); // phones often drop range requests half way
+  s.pipe(res);
+}
 function serveAudio(req, res, file) {
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found'); }
-    const head = { 'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes', 'Cache-Control': 'max-age=604800' };
-    const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+    let tag;
+    try { tag = musicTag(file, st); } catch (e) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found'); }
+    const head = { 'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes', 'Cache-Control': 'max-age=86400', ETag: tag };
+    let range = req.headers.range;
+    if (req.headers['if-range'] && req.headers['if-range'] !== tag) range = '';
+    if (!range && notModified(req, tag)) { res.writeHead(304, head); return res.end(); }
+    const m = /bytes=(\d*)-(\d*)/.exec(range || '');
     if (m && (m[1] || m[2])) {
       let start = m[1] ? Number(m[1]) : st.size - Number(m[2]);
       let end = m[1] && m[2] ? Number(m[2]) : st.size - 1;
@@ -81,11 +111,11 @@ function serveAudio(req, res, file) {
       if (start > end) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); return res.end(); }
       res.writeHead(206, { ...head, 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 });
       if (req.method === 'HEAD') return res.end();
-      fs.createReadStream(file, { start, end }).pipe(res);
+      sendFile(res, file, { start, end });
     } else {
       res.writeHead(200, { ...head, 'Content-Length': st.size });
       if (req.method === 'HEAD') return res.end();
-      fs.createReadStream(file).pipe(res);
+      sendFile(res, file);
     }
   });
 }
