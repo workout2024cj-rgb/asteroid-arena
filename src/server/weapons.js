@@ -132,6 +132,7 @@ function fireWeapons(l, p) {
   } else p.lockId = 0;
   const firing = am >= 0.7;
   if (p.weapon === 'drones') { if (firing && p.prot > 0) p.prot = 0; dronesTick(l, p, firing); return; }
+  if (p.hook) harpoonTick(l, p);
   if (p.weapon === 'sniper') { sniperTick(l, p, firing); return; }
   setSlow(p, 0);
   if (p.weapon === 'laser' && !firing) p.charge = Math.max(0, p.charge - DT * WEAPONS.laser.coolDown);
@@ -169,6 +170,9 @@ function fireWeapons(l, p) {
       vx: 0, vy: 0, life: w.life, age: 0, fuse: 0, r: 12 });
   } else if (p.weapon === 'ricochet') {
     addProj(l, { ...base, kind: 'r', vx: dx * spd + p.vx * 0.3, vy: dy * spd + p.vy * 0.3, life, r: w.r, bounce: 0 });
+  } else if (p.weapon === 'harpoon') {
+    if (p.hook) { p.fireCd = 0.2; return; } // one line at a time
+    addProj(l, { ...base, kind: 'k', vx: dx * spd, vy: dy * spd, life, r: 8 });
   } else if (p.weapon === 'ion') {
     addProj(l, { ...base, kind: 'i', vx: dx * spd, vy: dy * spd, life, r: 7, ion: { drain: w.drain, dis: w.disable } });
   }
@@ -285,6 +289,25 @@ function bounceDisc(l, b, dx, dy, t, solid) {
   b.bounce++; b.dmg *= WEAPONS.ricochet.grow; b.life -= DT;
   l.fx.push(['rb', Math.round(hx), Math.round(hy), b.bounce]);
 }
+// ---- Harpoon line: reel in, siphon cargo, snap ----
+function unhook(l, p, why) { if (p.hook) { p.hook = null; l.fx.push(['hx', p.id, why]); } }
+function harpoonTick(l, p) {
+  const w = WEAPONS.harpoon, h = p.hook, q = l.players.get(h.id);
+  h.t += DT;
+  if (!q || !q.alive || !p.alive || p.weapon !== 'harpoon' || h.t > w.hold) return unhook(l, p, 0);
+  h.boost = q.boostT > 0 ? h.boost + DT : 0;
+  const dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy) || 1;
+  if (h.boost >= w.breakBoost || d > w.snap || !lineClear(l, p.x, p.y, q.x, q.y)) return unhook(l, p, 1);
+  if (d > 110) { q.vx += dx / d * w.pull * DT; q.vy += dy / d * w.pull * DT; }
+  // cargo flows down the line while there is room in your hold
+  const take = Math.min(w.siphon * DT, q.cargo.units, Math.max(0, p.cap - p.cargo.units));
+  if (take > 0) {
+    const val = q.cargo.value * (take / q.cargo.units);
+    q.cargo.units -= take; q.cargo.value -= val;
+    p.cargo.units += take; p.cargo.value += val; p.cargo.ti = Math.max(p.cargo.ti, q.cargo.ti); p.stolen += val;
+  }
+  damage(l, q, w.dps * p.dmgMul * DT, p, { w: 'harpoon' });
+}
 // ---- Mines ----
 function mineTick(l, b) { // returns false once the mine is finished
   const w = WEAPONS.mines;
@@ -397,7 +420,13 @@ function updateProjectiles(l) {
       const hx = b.x + dx * best, hy = b.y + dy * best;
       const att = l.players.get(b.owner) || null;
       if (hit === 'f') damageFreighter(l, b.dmg, att);
-      else if (typeof hit === 'object') damage(l, hit, b.dmg, att, { ion: b.ion, w: KIND_WEAPON[b.kind] });
+      else if (typeof hit === 'object') {
+        const bubbled = hit.bub || hit.popT > l.t;
+        damage(l, hit, b.dmg, att, { ion: b.ion, w: KIND_WEAPON[b.kind] });
+        if (b.kind === 'k' && att && !bubbled && !hit.decoy && hit.alive && att.alive && att.weapon === 'harpoon') {
+          att.hook = { id: hit.id, t: 0, boost: 0 }; l.fx.push(['hk', att.id, hit.id]);
+        }
+      }
       l.fx.push(['h', Math.round(hx), Math.round(hy), PROJ_KINDS.indexOf(b.kind)]);
       continue;
     }

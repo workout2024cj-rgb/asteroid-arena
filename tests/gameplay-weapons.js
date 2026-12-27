@@ -38,4 +38,14 @@ const mines = l => l.proj.filter(b => b.kind === 'n');
   ok(fx(l, 'rb').length >= 1, 'the disc bounces off a wall');
   ok(Math.round(hp - v.shield - v.hull) === Math.round(S.WEAPONS.ricochet.dmg * S.WEAPONS.ricochet.grow), `and hits harder after the bounce (${Math.round(hp - v.shield - v.hull)})`);
 }
+{ // harpoon
+  let { l, a, v } = setup('harpoon');
+  v.cargo = { units: 40, value: 400, ti: 3 }; const d0 = v.x - a.x;
+  run(l, a, DT, true); run(l, a, 0.4, false); ok(fx(l, 'hk').length === 1 && a.hook, 'harpoon hooks a ship');
+  run(l, a, 1, false); ok(v.vx < -200, `and reels it in (speed ${Math.round(-v.vx)})`);
+  ok(a.cargo.units > 8 && Math.abs(a.cargo.units + v.cargo.units - 40) < 0.01, `cargo flows to the hook owner (${a.cargo.units.toFixed(1)})`);
+  run(l, a, 1.5, false); ok(!a.hook && fx(l, 'hx').length === 1, 'line lets go after 2.5 s');
+  ({ l, a, v } = setup('harpoon')); run(l, a, DT, true); run(l, a, 0.4, false); v.boostT = 1; run(l, a, 0.4, false); ok(!a.hook && fx(l, 'hx')[0][2] === 1, 'boosting snaps the line');
+  ({ l, a, v } = setup('harpoon')); v.bub = 1; run(l, a, DT, true); run(l, a, 0.4, false); ok(!a.hook && !v.bub, 'a bubble shield stops the hook');
+}
 process.exit(bad ? 1 : 0);

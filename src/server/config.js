@@ -49,7 +49,7 @@ const CATCHUP_MAX = 0.4;        // last place earns +40% per delivery
 const FINAL_SECONDS = 180;      // final phase: deliveries score double + big core events
 const UPGRADES = ['cargo', 'mining', 'engines', 'shields', 'hull', 'dmg', 'sys'];
 const UPGRADE_COST = [150, 300, 550, 900, 1400];
-const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'sniper', 'drones', 'gravity', 'chain', 'mines', 'ricochet'];
+const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'sniper', 'drones', 'gravity', 'chain', 'mines', 'ricochet', 'harpoon'];
 const WEAPONS = {
   pulse:    { price: 0,    cd: 0.18, dmg: 15,  speed: 1200, range: 800 },
   scatter:  { price: 1200, cd: 0.6,  dmg: 11,  speed: 880,  range: 420, pellets: 6, spread: 0.32 },
@@ -73,6 +73,9 @@ WEAPONS.mines = { price: 1500, cd: 0.9, dmg: 65, max: 5, arm: 0.7, trigger: 95, 
 // Ricochet Disc: bounces off rocks and walls up to `bounces` times, each bounce multiplies its damage by `grow`.
 // Range is long (speed x life) so trick shots around cover have room to work.
 WEAPONS.ricochet = { price: 1900, cd: 0.6, dmg: 20, speed: 800, range: 1400, bounces: 4, grow: 1.25, r: 9 };
+// Harpoon: hooks a ship, reels it in and drains its cargo into yours for up to `hold` s. Low damage, big piracy.
+// The line snaps if the victim boosts for `breakBoost` s, gets a rock between you, or gets `snap` away. cd starts on firing.
+WEAPONS.harpoon = { price: 2300, cd: 3.0, dmg: 22, dps: 20, speed: 1100, range: 560, hold: 2.5, pull: 900, siphon: 9, breakBoost: 0.3, snap: 750 };
 const MISSILE_LOCK_RANGE = 1000;
 const MISSILE_BREAK_S = 0.4;   // boost this long without a break to shake missiles off (a quick tap is not enough)
 // Boost bar numbers live at the top of src/shared/step.js (the phone needs them too).
@@ -109,6 +112,6 @@ const FFA_COLORS = ['#4fc3ff', '#ff6b6b', '#ffd166', '#06d6a0', '#c77dff', '#ff9
 const TEAM_COLORS = ['#4fc3ff', '#ff6b6b'];
 const TEAM_NAMES = ['Blue Team', 'Red Team'];
 const BOT_NAMES = ['Nova', 'Rook', 'Vega', 'Orion', 'Juno', 'Kestrel', 'Rigel', 'Talon', 'Lyra', 'Cobalt', 'Halley', 'Ember'];
-const PROJ_KINDS = ['p', 's', 'm', 'i', 't', 'g', 'd', 'n', 'r'];
-const KIND_WEAPON = { p: 'pulse', s: 'scatter', m: 'missiles', i: 'ion', t: 'turret', g: 'gravity', d: 'drones', n: 'mines', r: 'ricochet' };
+const PROJ_KINDS = ['p', 's', 'm', 'i', 't', 'g', 'd', 'n', 'r', 'k'];
+const KIND_WEAPON = { p: 'pulse', s: 'scatter', m: 'missiles', i: 'ion', t: 'turret', g: 'gravity', d: 'drones', n: 'mines', r: 'ricochet', k: 'harpoon' };
 
