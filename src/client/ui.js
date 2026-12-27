@@ -22,6 +22,7 @@ function showMenu(msg) {
   myId = null; lobbyCode = null; hostId = null; players = new Map();
   resetGame(); hideAll();
   $('menu').classList.remove('hidden');
+  renderCareer($('menuCareer'));
   setMenuStatus(msg || '');
 }
 function showLobby() {
@@ -31,6 +32,7 @@ function showLobby() {
 }
 function enterGame() {
   phase = 'playing'; resetGame(); hideAll();
+  careerDue = true; careerGain = null;
   gameStartAt = performance.now(); twistShown = false; ctSeen = ''; ctAt = 0;
   $('emotes').classList.add('hidden');
   document.body.classList.add('playing');
@@ -122,6 +124,8 @@ function showEnd() {
     const dot = el('span', 'dot'); dot.style.background = s[2];
     row.append(el('span', 'rk', String(i + 1)), dot, el('span', '', s[1] + (s[7] ? ' ' + STRINGS.end.bot : '')),
       el('span', 'sc', s[4].toLocaleString()), el('span', 'kd', `${s[5]}/${s[6]}`));
+    if (i < 3) row.classList.add('p' + (i + 1));
+    if (i === 0) { const c = el('span', 'crown'); c.innerHTML = iconSVG('crown', 2); row.insertBefore(c, row.children[3]); }
     rows.append(row);
   });
   const aw = $('endAwards'); aw.innerHTML = '';
@@ -133,6 +137,7 @@ function showEnd() {
     row.append(left, el('span', 'tag', !def ? a[2] : a[2] == null ? '' : say(def[1], { n: a[2].toLocaleString() })));
     aw.append(row);
   }
+  endCareer(r);
   renderRematch();
 }
 function renderRematch() {
@@ -254,6 +259,57 @@ $('tabIt').onclick = () => { shopTab = 'it'; shopKey = ''; };
 try { $('nameInput').value = localStorage.getItem('aa_name') || ''; } catch (_) {}
 const urlCode = new URLSearchParams(location.search).get('code');
 if (urlCode) $('codeInput').value = urlCode.replace(/\D/g, '').slice(0, 6);
+
+// ---------- Pilot career: XP, rank and personal bests, saved on this device only ----------
+let career = { xp: 0, m: 0, k: 0, bp: 0, bk: 0 }, careerDue = false, careerGain = null;
+try { Object.assign(career, JSON.parse(localStorage.getItem('aa_career') || '{}')); } catch (_) {}
+const levelNeed = lv => 250 + (lv - 1) * 100; // XP from this level to the next
+function levelOf(xp) {
+  let lv = 1;
+  while (xp >= levelNeed(lv)) { xp -= levelNeed(lv); lv++; }
+  return { lv, have: Math.floor(xp), need: levelNeed(lv) };
+}
+const rankOf = lv => STRINGS.career.ranks.reduce((name, r) => lv >= r[0] ? r[1] : name, '');
+function renderCareer(box) {
+  box.classList.toggle('hidden', !career.m);
+  if (!career.m) return;
+  const C = STRINGS.career, l = levelOf(career.xp);
+  box.innerHTML = '';
+  const head = el('div', 'chead'); head.append(el('b', '', say(C.level, { n: l.lv })), el('span', '', rankOf(l.lv)), el('em', '', say(C.xp, l)));
+  const bar = el('div', 'xpbar'), fill = el('i'); fill.style.width = 100 * l.have / l.need + '%'; bar.append(fill);
+  box.append(head, bar, el('div', 'cfoot', say(C.totals, { matches: career.m, kills: career.k, best: career.bp.toLocaleString() })));
+}
+// Adds this match to the career (once), then shows the bar filling up
+function endCareer(r) {
+  const mine = r.standings.findIndex(s => s[0] === myId), box = $('endCareer');
+  let fresh = false;
+  if (careerDue && mine >= 0) {
+    careerDue = false; fresh = true;
+    const s = r.standings[mine], C = STRINGS.career, before = career.xp;
+    const parts = [[C.xpMatch, 10 * (lobbyOpts.len || 15)], [C.xpKills, 20 * s[5]], [C.xpPoints, Math.round(s[4] / 20)], [C.xpPlace, [150, 90, 50][mine] || 0]];
+    const gain = parts.reduce((a, p) => a + p[1], 0);
+    const best = career.m > 0 && (s[4] > career.bp || s[5] > career.bk);
+    career.xp += gain; career.m++; career.k += s[5]; career.bp = Math.max(career.bp, s[4]); career.bk = Math.max(career.bk, s[5]);
+    try { localStorage.setItem('aa_career', JSON.stringify(career)); } catch (_) {}
+    careerGain = { gain, best, parts, from: levelOf(before), up: levelOf(career.xp).lv > levelOf(before).lv };
+  }
+  if (!careerGain) { box.classList.add('hidden'); return; }
+  renderCareer(box);
+  const C = STRINGS.career, g = careerGain, head = el('div', 'cgain');
+  head.append(el('b', '', say(C.xpGain, { n: g.gain })), el('span', '', g.parts.filter(p => p[1]).map(p => `${p[0]} ${p[1]}`).join(' · ')));
+  box.querySelector('.cfoot').replaceWith(head);
+  if (g.up || g.best) box.append(el('div', 'cflag', [g.up ? C.levelUp : '', g.best ? C.newBest : ''].filter(Boolean).join('  ')));
+  if (!fresh) return;
+  const fill = box.querySelector('.xpbar i'), to = fill.style.width;
+  fill.style.width = 100 * g.from.have / g.from.need + '%';
+  const go = w => { void fill.offsetWidth; fill.style.transition = 'width .9s ease-out'; fill.style.width = w; };
+  setTimeout(() => {
+    go(g.up ? '100%' : to);
+    SND.play('coin');
+    if (g.up) setTimeout(() => { fill.style.transition = 'none'; fill.style.width = '0%'; go(to); SND.play('final'); }, 950);
+  }, 500);
+}
+renderCareer($('menuCareer'));
 
 // ---------- Quick chat ----------
 ICONS.chat = ['#########', '#.......#', '#.#.#.#.#', '#.......#', '#########', '..##.....', '..#......'];

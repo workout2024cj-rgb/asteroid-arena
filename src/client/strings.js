@@ -284,7 +284,7 @@ const STRINGS = {
     xpGain: '+{n} XP',
     levelUp: 'LEVEL UP!',
     newBest: 'NEW BEST!',
-    totals: '{matches} matches · {kills} kills · best {best} pts',
+    totals: 'Matches {matches} · Kills {kills} · Best {best}',
     // ranks: [level you need, title]
     ranks: [[1, 'Space Rookie'], [3, 'Rock Hauler'], [5, 'Ore Runner'], [8, 'Belt Raider'], [12, 'Void Hunter'], [16, 'Star Captain'], [20, 'Arena Legend'], [30, 'Asteroid God']],
     // where the XP came from
