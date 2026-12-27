@@ -281,6 +281,8 @@ $('joinBtn').onclick = () => {
 };
 $('codeInput').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); });
 $('codeInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('joinBtn').click(); });
+$('nameInput').addEventListener('focus', () => { if (inputMode === 'touch') document.querySelector('#menu .nametag').classList.add('typing'); });
+$('nameInput').addEventListener('blur', () => document.querySelector('#menu .nametag').classList.remove('typing'));
 $('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('codeInput').focus(); });
 $('modeFfa').onclick = () => sendMsg({ t: 'mode', m: 'ffa' });
 $('modeTeam').onclick = () => sendMsg({ t: 'mode', m: 'team' });
@@ -394,6 +396,19 @@ function artCanvas(pix, k) {
   c.style.width = c.width * k + 'px'; c.style.height = c.height * k + 'px';
   return c;
 }
+// The window stays clear for the chase: the pitch sits low on its sill, your name tag stands on the floor by your ship
+function placeMenuText(l, right) {
+  const sub = document.querySelector('#menu .sub'), tag = document.querySelector('#menu .nametag'), win = l.window, ship = l.ship;
+  const left = Math.max(SAL + 10, Math.round(win.x) + 6);
+  sub.style.left = left + 'px'; sub.style.maxWidth = right - left - 10 + 'px';
+  sub.style.top = Math.round(Math.min(ship.y - 2, win.y + win.h) - sub.offsetHeight) + 'px';
+  const tall = innerHeight >= 600; // room for the whole tag under the ship; a phone gets one row
+  const beside = right - (ship.x + ship.w) - 14, roomy = !tall && beside >= 190;
+  tag.classList.toggle('row1', !tall && !roomy);
+  tag.style.width = (roomy ? Math.min(250, beside) : Math.min(250, right - Math.max(SAL + 8, ship.x) - 8)) + 'px';
+  tag.style.left = Math.round(roomy ? ship.x + ship.w + 6 : Math.max(SAL + 8, ship.x)) + 'px';
+  tag.style.top = Math.round(tall ? Math.min(ship.y + ship.h + 8, innerHeight - tag.offsetHeight - 5) : innerHeight - tag.offsetHeight - 5) + 'px';
+}
 function showHangar() {
   const L = ART.show($('menu'), 'hangar', { color: ART.PAL.o, paint: myLooks()[0] });
   const place = l => {
@@ -403,8 +418,7 @@ function showHangar() {
     const logo = ART.logo(STRINGS.gameName, 999), w = Math.min(room, 640, innerHeight * (innerHeight < 500 ? 0.28 : 0.31) * logo.width / logo.height);
     logo.style.width = Math.round(w) + 'px'; logo.style.height = Math.round(w * logo.height / logo.width) + 'px';
     box.append(logo);
-    const pilot = $('pilot'); // under it: the pitch on a sign, then your name tag
-    pilot.style.left = SAL + 12 + 'px'; pilot.style.top = box.offsetTop + box.offsetHeight + 6 + 'px'; pilot.style.width = Math.min(room, 430) + 'px';
+    placeMenuText(l, cork.getBoundingClientRect().left);
   };
   L.onresize = place;
   place(L);
