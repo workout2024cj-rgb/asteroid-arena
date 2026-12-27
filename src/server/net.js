@@ -191,7 +191,8 @@ function sendSnapshots(l) {
   const mt = [];
   for (const e of l.events) if (e.type === 'meteor' && e.meteors) for (const m of e.meteors) mt.push([Math.round(m.x), Math.round(m.y), Math.round(m.t * 10)]);
   let g = '';
-  if (l.tick % 5 === 1) {
+  if (l.tick - l.gAt >= 5 || !(l.gAt <= l.tick)) { // 4 times a second (not a fixed tick: catch-up ticks send nothing)
+    l.gAt = l.tick;
     const ts = [0, 0];
     for (const p of l.players.values()) ts[p.teamIdx] += p.score;
     const lb = [...l.players.values()].map(p => [p.id, Math.round(p.score), p.kills, p.deaths]);
