@@ -3,7 +3,8 @@
 const castUiT = STRINGS.tv, castUiOff = [0, 9, 3, 12, 5, 14, 2, 8]; // paper strips are not pinned up in a straight line
 let castUi = null; // what is on air right now, null when nothing is
 const castUiNow = () => performance.now() / 1000;
-const tvParty = () => !!(party && party.party), tvHost = () => tv && hostId === myId;
+const tvParty = () => !!(party && party.party && hostId === party.party), // a phone in a party the TV runs
+  tvHost = () => tv && hostId === myId;
 const tvFly = (cls, ...kids) => { const e = el('div', cls); e.append(...kids); return e; };
 const tvPic = (rows, px) => { const s = el('i', 'pic'); s.innerHTML = bitsSVG(rows, px); return s; };
 const tvInk = p => { const i = el('i', 'chip'); i.style.background = p ? p.color : 'var(--S)'; return i; };
@@ -63,7 +64,7 @@ function castUiBoard(u) {
     const y = `translate(calc(${castUiOff[p.slot & 7]} * var(--u)),calc(${i * 70} * var(--u)))`;
     if (e.y !== y) e.box.style.transform = e.y = y;
     if (e.ink !== p.color) e.chip.style.background = e.ink = p.color;
-    tvText(e.rank, String(i + 1)); tvText(e.name, p.name);
+    tvText(e.rank, String(i + 1)); tvText(e.name, p.name); e.name.classList.toggle('long', p.name.length > 9);
     tvText(e.pts, mode === 'gun' ? say(castUiT.step, { n: Math.min(12, r.score + 1), total: 12 }) : Math.round(r.score).toLocaleString());
     tvText(e.gain, r.gain > 0 && mode !== 'gun' ? '+' + Math.round(r.gain).toLocaleString() : '');
     const f = r.flags || 0, ic = r.away ? 'away' : r.dead ? 'skull' : r.move > 0 ? 'up' : r.move < 0 ? 'down' : f & 1024 ? 'wanted' : f & 512 ? 'fire' : i === 0 && r.score > 0 ? 'crown' : '';
@@ -117,7 +118,7 @@ function castUiCard(u, now) {
   if (!show) return;
   if (!u.cardEl.firstChild) {
     const bar = k => { const f = el('i'); u['c_' + k] = f; return tvFly('bar ' + k, f); };
-    u.cWep = el('i', 'pic'); u.cKd = el('span', 'kd'); u.cSub = el('span', 'sub'); u.cW = -1;
+    u.cWep = el('i', 'pic'); u.cKd = el('span', 'kd'); u.cSub = el('span', 'cv'); u.cW = -1;
     u.cardEl.append(tvShip(p), tvFly('txt', tvFly('top', tvInk(p), el('b', '', p.name), u.cWep), tvFly('bars', bar('sh'), bar('hu'), bar('ca')), tvFly('bot', u.cKd, u.cSub)));
   }
   const st = cast.stats.get(id) || {}, row = cast.board.find(r => r.id === id) || { kills: 0, deaths: 0 };
@@ -198,7 +199,7 @@ function tvNotice(text) { // a line in the TV lobby for 12 s
   if (tv && phase === 'lobby') tvLobby();
 }
 function tvQr(text, size) {
-  const m = typeof qrMatrix === 'function' ? qrMatrix(text) : [], c = el('canvas', 'qr'), n = m.length + 8, g = (c.width = c.height = n, c.getContext('2d'));
+  const m = (typeof qrMatrix === 'function' && qrMatrix(text)) || [], c = el('canvas', 'qr'), n = m.length + 8, g = (c.width = c.height = n, c.getContext('2d'));
   g.fillStyle = '#fffaf0'; g.fillRect(0, 0, n, n); g.fillStyle = '#191320';
   m.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (Number(row[x])) g.fillRect(x + 4, y + 4, 1, 1); });
   c.style.width = c.style.height = Math.max(1, Math.floor(size / n)) * n + 'px'; // whole pixels per square, or phones struggle
@@ -369,3 +370,4 @@ $('tvWatch').onclick = () => {
 };
 $('tvCode').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); });
 $('tvCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('tvWatch').click(); });
+if (new URLSearchParams(location.search).has('tv')) tvAsk(true);

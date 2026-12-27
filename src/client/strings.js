@@ -46,7 +46,7 @@ const STRINGS = {
   errors: {
     serverBusy: 'Server is busy, try again.',
     noLobby: 'No lobby with that code.',
-    tvFull: 'Two TVs are already watching that one.',
+    tvFull: 'Two TVs are already watching that one.', tvIdle: 'Nobody came for a while, so the TV switched off.',
     lobbyFull: 'That lobby is full (8 ships).',
   },
 
@@ -410,7 +410,6 @@ const STRINGS = {
     party: 'Start a party', partySub: 'This screen hosts. Everybody plays on their phone.',
     watch: 'Show a running game', watchGo: 'Show it', back: 'Back',
     restarted: 'The server restarted. Same code, join again.',
-    closed: 'Nobody came for a while, so the TV switched off.',
     // the big ticket in the TV lobby
     scan: 'Scan to play', typeIt: 'or go to {host} and type', empty: 'Nobody here yet',
     min: 'Two ships minimum. Bots count.', start: 'Start', addBot: '+ Bot', dropBot: '- Bot', min1: 'min',
@@ -422,7 +421,8 @@ const STRINGS = {
     ffa: 'Free-for-all', team: 'Teams', gun: 'Gun Game', double: 'Double points', replay: 'Replay', step: '{n}/{total}', code: 'Join {code}',
     best: 'Play of the match', cargo: '${n} on board', kd: '{k} kills, {d} deaths', docked: 'In the shop', down: 'Back in {n}',
     vote: 'What happens next?', voteSub: 'Shout it out', votePicked: 'The room picked',
-    voteNames: { meteor: 'Meteor storm', blackhole: 'Black hole', shower: 'Rare asteroids', ore2x: 'Double ore', rush: 'Resource rush', giant: 'Giant crystal' },
+    eventNames: { meteor: 'Meteor storm', blackhole: 'Black hole', shower: 'Rare asteroids', ore2x: 'Double ore', rush: 'Resource rush', giant: 'Giant crystal',
+      freighter: 'Cargo freighter', derelict: 'Drifting wreck', supply: 'Supply drop', boss: 'Mothership', golden: 'Double points' },
     keys: [['1-8', 'follow a pilot'], ['0', 'whole map'], ['A', 'automatic'], ['R', 'replay'], ['H', 'graphics'], ['F', 'full screen'], ['Esc', 'menu'], ['K', 'close this']],
     paused: 'Party menu', resume: 'Back to the show', stop: 'End this match', leave: 'Leave the party', sure: 'Sure? Press again',
     // after the match

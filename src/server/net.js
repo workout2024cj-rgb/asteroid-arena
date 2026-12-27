@@ -122,7 +122,8 @@ function serveAudio(req, res, file) {
 const wss = new WebSocketServer({ server, maxPayload: 1024 });
 const lobbies = new Map();
 const MAX_LOBBIES = 150; // far more than 0.1 CPU can play; stops a script from filling the memory
-const REJOIN_MS = 30000; // how long a dropped player's ship waits for them
+const REJOIN_MS = 30000; // how long a dropped player's ship waits for them on the map
+const SEAT_MS = (Number(process.env.SEAT_KEEP_S) || 180) * 1000; // their seat, points, cash and gear wait this long
 const newToken = () => require('crypto').randomBytes(12).toString('hex');
 let nextPlayerId = 1;
 
@@ -291,7 +292,7 @@ function viewerSnapshots(l, sh, mt, ad, g, bases, fr) {
 // [id, cargo value, heist %, docked, respawn s, revenge target, underdog, slot, slot, upgrades, damage dealt, best trip, best streak]
 function viewerRow(p) {
   const s = p.st || {}, w = i => p.slots[i] ? WEAPON_IDS.indexOf(p.slots[i]) : -1, n = x => Math.round(x || 0);
-  return [p.id, n(p.cargo.value), p.heist ? n(100 * p.heist.t / HEIST.hold) : 0, p.dock ? 1 : 0, p.alive ? 0 : Math.max(0, Math.ceil(p.respawnAt - this.t)),
+  return [p.id, n(p.cargo.value), p.heist ? n(100 * p.heist.t / HEIST.hold) : 0, p.dock ? 1 : 0, p.alive || p.parked ? 0 : Math.max(0, Math.ceil(p.respawnAt - this.t)),
     p.revengeOn || 0, p.underdog || 0, w(0), w(1), UPGRADES.reduce((s, k) => s + (p.upg[k] || 0), 0), n(s.dealt), n(s.trip), n(s.streak)];
 }
 function flushViewers(l) {

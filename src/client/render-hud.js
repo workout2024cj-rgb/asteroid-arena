@@ -3,7 +3,7 @@
 // Phones and tablets stay at 1. HZ also drives the CSS var --h for the HUD's buttons and alerts.
 let HZ = 1;
 function syncHudScale() {
-  const z = inputMode !== 'pc' || W < 1000 || H < 600 ? 1 : H >= 950 && W >= 1500 ? 1.9 : 1.45;
+  const z = tv ? H / 450 : inputMode !== 'pc' || W < 1000 || H < 600 ? 1 : H >= 950 && W >= 1500 ? 1.9 : 1.45;
   if (z !== HZ) { HZ = z; document.documentElement.style.setProperty('--h', z); }
 }
 function fmtTime(s) { s = Math.max(0, s | 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
@@ -328,6 +328,28 @@ function minimapSheet(shipList) {
     if (pid === leader) { ctx.strokeStyle = '#efb144'; ctx.lineWidth = 1.5; circle(cx + s.x * f, cy + s.y * f, 5); ctx.stroke(); }
   }
   if (renderMe) { ctx.fillStyle = '#fff'; circle(cx + renderMe.x * f, cy + renderMe.y * f, 3); ctx.fill(); }
+  ctx.restore();
+}
+// The TV's radar: where everybody is, and the piece of it that is on screen
+function drawTvRadar(list, x, y, r) {
+  if (!castUi || !castUi.graphics || cast.vote) return;
+  const f = (r - 6) / MAP_R, k = r / 115, dot = (px, py, d) => ctx.fillRect(Math.round(x + px * f - d * k / 2), Math.round(y + py * f - d * k / 2), Math.round(d * k), Math.round(d * k));
+  ctx.save();
+  ctx.fillStyle = '#191320'; circle(x, y, r); ctx.fill();
+  ctx.fillStyle = '#2a2036'; circle(x, y, r - 5 * k); ctx.fill();
+  ctx.fillStyle = '#43314d'; for (const n of world.neb) { circle(x + n[0] * f, y + n[1] * f, n[2] * f); ctx.fill(); }
+  if (global) { ctx.strokeStyle = '#efb144'; ctx.lineWidth = 3 * k; for (const e of global.ev) if (e[4] && time * 2 % 1 < 0.7) { circle(x + e[2] * f, y + e[3] * f, Math.max(8 * k, Math.min(e[4], 300) * f)); ctx.stroke(); } }
+  for (const b of bases) { ctx.fillStyle = b[5]; dot(b[1], b[2], 12); ctx.fillStyle = '#2a2036'; dot(b[1], b[2], 6); }
+  const on = cast.shot.ids || [];
+  for (const s of list) {
+    if (!(s.flags & 1) || s.owner) continue;
+    const p = players.get(s.id);
+    if (on.includes(s.id)) { ctx.fillStyle = '#fffaf0'; dot(s.x, s.y, 16); }
+    ctx.fillStyle = p ? p.color : '#f5e6c4'; dot(s.x, s.y, 10);
+  }
+  circle(x, y, r - 5 * k); ctx.clip(); // the camera's frame
+  const w = W / scale * f, h = H / scale * f;
+  ctx.strokeStyle = '#f5e6c4'; ctx.lineWidth = 2 * k; ctx.strokeRect(x + cam.x * f - w / 2, y + cam.y * f - h / 2, w, h);
   ctx.restore();
 }
 function stickLabel(text, x, y, color, size = 12) {

@@ -20,7 +20,7 @@ const boostPtrs = new Set();
 let lastLeftTap = -1000;
 const boostHeld = () => boostPtrs.size > 0 || (sticks.L.id !== null && sticks.L.boost) || !!(keys[' '] || keys.shift);
 canvas.addEventListener('pointerdown', e => {
-  if (phase !== 'playing') return;
+  if (phase !== 'playing' || tv) return;
   e.preventDefault();
   taps.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 });
   setInputMode(e.pointerType === 'mouse' ? 'pc' : 'touch');
@@ -64,6 +64,7 @@ canvas.addEventListener('pointercancel', endPointer);
 window.addEventListener('contextmenu', e => e.preventDefault());
 window.addEventListener('keydown', e => {
   if (e.target && e.target.tagName === 'INPUT') return;
+  if (tv) { if (tvKey(e)) e.preventDefault(); return; } // a TV has no ship: keys steer the show (cast-ui.js)
   const k = e.key.toLowerCase();
   keys[k] = true;
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) setInputMode('pc');
@@ -85,7 +86,7 @@ window.addEventListener('keydown', e => {
 let lastWheel = 0;
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
-  if (phase !== 'playing' || performance.now() - lastWheel < 250) return;
+  if (phase !== 'playing' || tv || performance.now() - lastWheel < 250) return;
   lastWheel = performance.now();
   sendMsg({ t: 'sw' });
 }, { passive: false });

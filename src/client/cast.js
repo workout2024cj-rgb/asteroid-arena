@@ -34,6 +34,7 @@ function castReset() {
 
 // ---------- The queue: messages wait until their moment ----------
 function castIn(m) {
+  if (!cast.on) castStart();
   const now = performance.now();
   if (m.t === 's' && m.st !== undefined) {
     const d = now - m.st * 1000;
@@ -96,7 +97,7 @@ function castAir({ m }) {
 }
 
 // ---------- Leaderboard rows ----------
-const castNewAir = () => ({ cool: new Map(), hist: [], ranks: new Map(), moved: new Map(), pairs: new Map(), dry: new Map(), haul: new Map(), top: 0, topNew: 0, topAt: 0, ev: new Set(), said: 0, boss: 0, fin: 0, closing: 0, names: null });
+const castNewAir = () => ({ cool: new Map(), hist: [], ranks: new Map(), moved: new Map(), pairs: new Map(), dry: new Map(), haul: new Map(), haulAt: -99, top: 0, topNew: 0, topAt: 0, ev: new Set(), said: 0, boss: 0, fin: 0, closing: 0, names: null });
 let castAirState = castNewAir();
 const castRanked = g => g.lb.slice().sort((a, b) => b[1] - a[1] || a[0] - b[0]);
 function castBoard(st, snap) {
@@ -163,7 +164,7 @@ function castStories(m, snap) {
     if (f[0] === 'ht') castTell('robbed', 0, { a: f[1], b: f[2], n: f[3], pri: 3, tera: 1 });
     else if (f[0] === 'd') {
       A.haul.delete(f[4]);
-      if (f[3] >= 100 && f[3] >= 0.12 * lead) castTell('bigbank', 15, { a: f[4], n: f[3], pri: 2 });
+      if (f[3] >= 0.12 * Math.max(lead, 3000)) castTell('bigbank', 15, { a: f[4], n: f[3], pri: 2 });
     } else if (f[0] === 'k') {
       const [, k, v, w] = f;
       if (typeof castUiKill === 'function') castUiKill(k, v, w);
@@ -187,7 +188,10 @@ function castStories(m, snap) {
     const a = snap.ships.get(id);
     if (!a || !(a[7] & 1)) continue;
     if (s.heist >= 25) { const b = castRobbed(a, bases); castTell('robbing', 20, { a: id, b: b ? castBaseOf(b) : 0, n: s.heist, pri: 3 }); }
-    if (s.cv >= 200 && s.cv >= 0.1 * lead && !s.dock) { if (!A.haul.has(id)) castTell('haul', 25, { a: id, n: s.cv, pri: 2 }, id); A.haul.set(id, s.cv); }
+    if (s.cv >= 0.12 * Math.max(lead, 2500) && !s.dock) {
+      if (!A.haul.has(id) && st - A.haulAt > 12 && castTell('haul', 40, { a: id, n: s.cv, pri: 2 }, id)) A.haulAt = st;
+      A.haul.set(id, s.cv);
+    }
   }
   for (const a of snap.ships.values()) if (a[13] === W_SNIPER && a[14] >= 7 && a[8] > 0 && !a[16] && (a[7] & 1)) {
     const t = castAimedAt(a, snap.ships);
@@ -206,7 +210,7 @@ function castStories(m, snap) {
       if (st - castStart0 > 60) castTell('lead', 15, { a: top[0], n: lead - (lb[1] ? lb[1][1] : 0), pri: 3, tera: 1 });
     }
     const old = A.hist[0];
-    if (old && st - castStart0 > 60) for (let i = 0; i < lb.length; i++) if (lb[i][1] > 0 && old.r.get(lb[i][0]) - (i + 1) >= 3) castTell('comeback', 60, { a: lb[i][0], n: i + 1, pri: 2, tera: 1 });
+    if (old && st - castStart0 > 150) for (let i = 0; i < lb.length; i++) if (lb[i][1] > 0 && old.r.get(lb[i][0]) - (i + 1) >= 3) castTell('comeback', 60, { a: lb[i][0], n: i + 1, pri: 2, tera: 1 });
   }
   for (const e of G.ev) if (e[6] && !A.ev.has(e[0])) { A.ev.add(e[0]); castTell('event', 0, { n: e[5], type: EVENT_TYPES[e[1]] }); }
   if (G.sp && G.sp[3] > 0 && castNear(G.sp[0], G.sp[1], G.sp[2] * 1.5, snap.ships) >= 2) castTell('supply', 60, { pri: 2 });
@@ -242,9 +246,10 @@ function castCandidates() {
       add(castPair(id, b[0]), 'duel', [id, b[0]], 40 + 0.3 * (100 - Math.min(a[10], b[10])) + (id === leader || b[0] === leader ? 15 : 0) + (s.rv === b[0] || bs.rv === id ? 15 : 0));
     }
     if (s.heist > 0) { const b = castRobbed(a, S.bases); if (b) add('h' + id, 'base', [id], 50 + 0.4 * s.heist, { x: b[1], y: b[2] }); }
-    if (s.cv >= 150 && s.cv >= 0.06 * lead && !s.dock) {
+    const rich = Math.max(lead, 2000); // early on everybody is poor: that is no story yet
+    if (s.cv >= 0.075 * rich && !s.dock) {
       const e = enemyNear(a, 600);
-      add('f' + id, e ? 'duel' : 'follow', e ? [id, e[0]] : [id], 30 + 30 * Math.min(1, s.cv / Math.max(1, 0.25 * lead)) + (e ? 20 : 0));
+      add('f' + id, e ? 'duel' : 'follow', e ? [id, e[0]] : [id], 30 + 30 * Math.min(1, s.cv / (0.3 * rich)) + (e ? 15 : 0));
     }
     let q = a[7] & 1024 ? 30 : a[7] & 512 ? 20 : id === leader ? 18 : 0;
     if (p && !p.bot && !(a[7] & 64)) q = Math.max(q, 10 + Math.min(45, (castTick - (castSeenAt.has(id) ? castSeenAt.get(id) : castStart0)) / 3)); // everybody gets on TV
@@ -279,7 +284,7 @@ function castDirect() { // 5 times a second. Returns the strongest candidate
   if (!castCam) { castCut(top); return top; }
   const cur = mine ? mine.score - 3 * Math.max(0, held - (shot.kind === 'duel' ? 20 : 12)) : 0;
   if (top.key === shot.key || held < (urgent ? 1.5 : 3.5) || (castTick < castStay && !urgent)) return top;
-  if (top.score > Math.max(0, cur) * 1.25 + 8) castCut(top);
+  if (top.score > Math.max(0, cur) * 1.25 + 8 || (top.kill && !(mine && mine.kill))) castCut(top); // a kill is coming: always worth it
   return top;
 }
 function castAim(c) {

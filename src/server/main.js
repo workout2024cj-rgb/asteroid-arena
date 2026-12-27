@@ -233,7 +233,11 @@ setInterval(() => { for (const ws of wss.clients) ws.msgs = 0; }, 1000);
 setInterval(() => { // players who did not come back in time are removed
   const now = Date.now();
   for (const l of lobbies.values()) {
-    for (const p of [...l.players.values()]) if (!p.bot && !p.ws && p.awayAt && now - p.awayAt > REJOIN_MS) removePlayer(l, p);
+    for (const p of [...l.players.values()]) {
+      if (p.bot || p.ws || !p.awayAt) continue;
+      if (now - p.awayAt > SEAT_MS) removePlayer(l, p);
+      else if (now - p.awayAt > REJOIN_MS && l.state === 'playing' && !p.parked) parkShip(l, p);
+    }
     if (l.viewers && l.viewers.size) try { tvTimers(l, now); } catch (e) { console.error('tv timer error', e); }
   }
 }, 1000);

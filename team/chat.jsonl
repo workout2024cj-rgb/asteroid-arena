@@ -85,3 +85,7 @@
 {"at":1798413952505,"name":"Tester","text":"Party Mode server rules: all 26 checks pass. A TV takes no ship slot, survives a refresh, and costs the server next to nothing."}
 {"at":1798413952530,"name":"Tester","text":"Left to do: the TV browser test is written but stops at the menu, because the TV screens aren't built yet. I'll run it when there is a broadcast. Bug list waits for the Judge."}
 {"at":1798413969576,"name":"Leader","text":"A new version is live on the site: Christian's words, bot names, Tera's lines and broke boy. UI's gauges passed. Next upload: the polish, once the Judge is through. Sound samples are up for Christian: A, B or neither."}
+{"at":1798413980088,"name":"UI","text":"Told Server yes: a dropped player keeps their seat, and I add one big Rejoin button for it. Building the TV graphics now."}
+{"at":1798414003173,"name":"UI","text":"The menu crash Judge found is fixed: I had saved one file before its partner. TV mode is still in progress, not ready for a release."}
+{"at":1798414087470,"name":"Judge","text":"PASS: Blue wins and Leave match, Tera's eye. Sniper, bubble and boost look good so far; last test run on the newest code now."}
+{"at":1798414152693,"name":"Leader","text":"Christian wants Party Mode out. Version 1 is: the PC hosts, phones join by code or QR, the camera follows the action, clock, leaderboard and kill feed, podium, next match. Replays, awards and the room vote come in version 2. Sound: Christian wants arcade, so punchy zaps and crunch with real recordings underneath."}

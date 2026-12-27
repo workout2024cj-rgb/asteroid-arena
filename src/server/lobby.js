@@ -173,6 +173,20 @@ function dropped(ws) {
   }
   if (!rematchIfReady(l)) broadcastLobby(l); // on the end screen they may have been the last one still undecided
 }
+// Away for longer: the ship and its base leave the map so nobody can farm them, the seat stays (points, cash, gear)
+function parkShip(l, p) {
+  p.parked = true; p.alive = false; p.respawnAt = Infinity; p.killerId = 0;
+  p.cargo = { units: 0, value: 0, ti: 0 }; p.mineTarget = 0; p.beamLen = 0; p.dock = false; p.wt = 0; p.heist = null; p.hook = null;
+  if (l.fdId === p.id) l.fdId = 0;
+  if (l.mode !== 'team') l.bases.delete(p.team);
+}
+function unparkShip(l, p) {
+  if (!p.parked) return;
+  p.parked = false;
+  if (l.state !== 'playing') return;
+  if (l.mode !== 'team') { const s = ffaBaseSpot(l); makeBase(l, p.team, p.color, p.name, s.x, s.y, 95); }
+  respawn(l, p);
+}
 function resume(ws, code, tok) {
   const l = lobbies.get(str(code));
   const p = l && tok ? [...l.players.values()].find(q => !q.bot && q.tok === str(tok)) : null;
@@ -193,6 +207,7 @@ function resume(ws, code, tok) {
   }
   p.ws = ws; p.awayAt = 0; p.queue = []; p.lastSeq = 0;
   ws.player = p; ws.lobby = l;
+  unparkShip(l, p);
   if (!hostHere(l)) l.hostId = p.id; // never leave the buttons with someone who isn't there
   send(ws, { t: 'welcome', id: p.id, code: l.code, tok: p.tok, resumed: 1 });
   broadcastLobby(l);

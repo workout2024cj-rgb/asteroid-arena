@@ -228,7 +228,7 @@ function startMatch(l) {
     .map(([type, at]) => ({ type, at: l.dur * at - 10, done: false }));
   l.bubbleAt = 0;
   recolor(l);
-  for (const p of l.players.values()) { resetForMatch(p); p.cash = l.startCash; }
+  for (const p of l.players.values()) { resetForMatch(p); p.cash = l.startCash; p.parked = false; }
   makeBases(l);
   makeWorld(l);
   for (const t of ORE_TYPES) for (let i = 0; i < ORE[t].count; i++) spawnAsteroid(l, t);

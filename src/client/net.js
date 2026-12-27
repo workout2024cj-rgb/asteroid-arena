@@ -1,6 +1,7 @@
 // ---------- Networking ----------
-// Session kept for 30 s so a dropped phone (lock screen, app switch, bad signal) can rejoin its own ship
-const REJOIN_MS = 30000, TV_REJOIN_MS = 300000; // a TV keeps its place for 5 minutes
+// Session kept for 3 minutes, like the seat on the server: a phone that was locked or put down gets its ship, points
+// and cash back by itself (the ship itself waits on the map for 30 s)
+const REJOIN_MS = 180000, TV_REJOIN_MS = 300000; // a TV keeps its place for 5 minutes
 const rejoinMs = () => tv ? TV_REJOIN_MS : REJOIN_MS;
 let droppedAt = 0, lastMsgAt = 0;
 function getSess() {
@@ -18,6 +19,10 @@ function showReconn(on) {
   $('reconn').classList.toggle('hidden', !on);
   if (on) $('reconnT').textContent = say(STRINGS.misc.reconnSub, { s: Math.max(0, Math.ceil((rejoinMs() - (Date.now() - droppedAt)) / 1000)) });
 }
+// For the menu's Rejoin button: the seat still waiting for this phone, or null
+function lastSeat() { const o = getSess(); return o && !o.tv ? { code: o.code, left: Math.ceil((REJOIN_MS - (Date.now() - o.at)) / 1000) } : null; }
+function rejoinSeat() { const o = getSess(); if (o && connected) sendMsg({ t: 'resume', code: o.code, tok: o.tok }); } // not connected: it happens by itself on connecting
+let joinInstead = null; // typed the code of a lobby we still have a seat in: try the seat first
 // ---------- This screen as a TV (Party Mode) ----------
 // tvSet: the rules of the party this TV owns, kept with the session, so after a server restart it can open the same
 // party again under the same code. null = not our party (a second TV that only watches).
@@ -72,7 +77,11 @@ function connect() {
   };
   ws.onerror = () => {};
 }
-function sendMsg(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+function sendMsg(o) {
+  if (o.t === 'join' && !o.tv && !joinInstead) {
+    const s = getSess();
+    if (s && !s.tv && String(s.code) === String(o.code)) { joinInstead = o; o = { t: 'resume', code: s.code, tok: s.tok }; }
+  } if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 // A phone that switched from wifi to mobile keeps a socket that looks open but is dead, and closing it politely can
 // take minutes: walk away from it and start a new one (the ship is kept for 30 s).
 function abandon() {
@@ -108,7 +117,7 @@ function airMsg(m) {
         info = me = null; pending = []; droppedAt = 0; showReconn(false); setMenuStatus('');
         if (!m.resumed) { tvSet = tvRemake; if (phase !== 'menu') showLobby(); } // opened again after a restart: the old match is gone
       } else tvSet = tvRemake = null;
-      saveSess(m.tok);
+      saveSess(m.tok); joinInstead = null;
       if (m.resumed) { droppedAt = 0; showReconn(false); me = null; pending = []; snaps = []; setMenuStatus(''); }
       break;
     case 'resumeFail': {
@@ -119,7 +128,8 @@ function airMsg(m) {
         else tvJoin(s.code);
         break;
       }
-      if (phase !== 'menu') giveUp(STRINGS.menu.rejoinFail); else setMenuStatus('');
+      if (joinInstead) { sendMsg(joinInstead); joinInstead = null; break; }
+      if (phase !== 'menu') giveUp(STRINGS.menu.rejoinFail); else setMenuStatus(STRINGS.menu.rejoinFail);
       break;
     }
     case 'lobby':
