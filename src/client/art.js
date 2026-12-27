@@ -94,6 +94,24 @@ function hangarTail(g, base, w, h, t) {
   g.drawImage(base, lx - 4, 33, 9, 2, lx - 4, 33, 9, 2);
   if (t % 47 === 3 || t % 47 === 5) { g.fillStyle = PAL.B; g.fillRect(lx - 4, 33, 9, 2); }
 }
+// Out of the window: two pilots chase and shoot each other past the rocks, and now and then one blows up.
+// Everything follows from the frame number t, one pass every 6 seconds.
+const CHASERS = ['#5ff2f2', '#ff5c7a', '#ffd166', '#b79dff', '#3ee8a0', '#ff8cf0'];
+function chase(g, t, x0, y0, w, h) {
+  t += 14; // the first frame (and the still one) already has them in view
+  const n = t / 48 | 0, f = t % 48, dir = n & 1 ? -1 : 1, lane = y0 + Math.round(h * 0.55 + n * 37 % Math.max(1, h * 0.32)) /* low enough to pass under the game name */, dies = n % 3 === 2, boom = 20;
+  const at = (i, back) => { const u = i * 8 - 16 - back; return [Math.round(dir > 0 ? x0 + u : x0 + w - u), lane + Math.round(Math.sin((i - back / 8) / 3 + n) * 5)]; };
+  const ship = (p, color) => { g.save(); g.translate(p[0], p[1]); g.scale(dir, 1); g.drawImage(shipSprite(color), -10, -9); g.restore(); g.fillStyle = f & 1 ? PAL.y : PAL.o; g.fillRect(p[0] - dir * 11 - 1, p[1] - 1, 3, 2); };
+  const lead = CHASERS[n % 6], tail = CHASERS[(n + 2 + n % 3) % 6];
+  if (!dies || f < boom) ship(at(f, 0), lead);
+  else if (f < boom + 9) { // it blows up: a flash, then bits flying apart
+    const [x, y] = at(boom, 0), k = f - boom;
+    if (k < 2) { g.fillStyle = PAL.w; g.fillRect(x - 6, y - 4, 12, 8); g.fillRect(x - 4, y - 6, 8, 12); }
+    for (let i = 0; i < 10; i++) { const a = i * 0.63 + n, r = 3 + k * (2 + i % 3); g.fillStyle = [lead, PAL.y, PAL.o][i % 3]; g.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r), k < 5 ? 3 : 2, k < 5 ? 3 : 2); }
+  }
+  ship(at(f, 36), tail);
+  if (!dies || f <= boom) for (let i = f - 2; i <= f; i++) if (i % 3 === 0) { const p = at(i, 36), x = p[0] + dir * (13 + (f - i) * 11); if ((x - at(f, 0)[0]) * dir < -6) { g.fillStyle = tail; g.fillRect(x - 2, p[1], 5, 1); } }
+}
 function hangarScene(w, h, d) {
   seed = 11; const p = new Pix(w, h), fy = h - 62; wall(p, fy);
   // the bay door: a big window onto the belt
@@ -112,7 +130,7 @@ function hangarScene(w, h, d) {
     base: p, anchors: { ship: [58, h - 66, 96, 46], window: [wx, wy, ww, wh], floorY: fy },
     frame: t => t, draw(g, t, base) {
       g.save(); g.beginPath(); g.rect(wx, wy, ww, wh); g.clip();
-      for (const r of rocks) g.drawImage(r.c, wx + ((r.x + (t * r.sp / 40 | 0)) % (ww + 24)) - 20, wy + r.y);
+      for (const [i, r] of rocks.entries()) { if (i === 2) chase(g, t, wx, wy, ww, wh); g.drawImage(r.c, wx + ((r.x + (t * r.sp / 40 | 0)) % (ww + 24)) - 20, wy + r.y); } // some rocks behind the ships, some in front
       g.restore();
       for (const x of bars) { g.fillStyle = PAL.k; g.fillRect(x, wy, 2, wh); g.fillStyle = PAL.S; g.fillRect(x - 1, wy, 1, wh); }
       hangarTail(g, base, w, h, t);
@@ -224,7 +242,7 @@ const calm = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') 
 const shown = new Set(), cache = new Map();
 let timer = 0, tick = 0, talkUntil = 0;
 function render(a) {
-  const host = a.host, cw = host.clientWidth, ch = host.clientHeight; if (!cw || !ch) return false;
+  const host = a.host, cw = host.clientWidth || window.innerWidth, ch = host.clientHeight || window.innerHeight; if (!cw || !ch) return false; // hidden: size for the window, so the anchors always exist
   const S = Math.max(1, Math.min(Math.round(ch / 200), Math.floor(cw / 330))), w = Math.ceil(cw / S), h = Math.ceil(ch / S);
   const key = a.kind + w + 'x' + h + JSON.stringify(a.data);
   if (key === a.key) return false;
@@ -256,15 +274,12 @@ function show(host, kind, data = {}) {
     const canvas = document.createElement('canvas'); canvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;image-rendering:pixelated';
     host.insertBefore(canvas, host.firstChild); a = host._art = { host, canvas, L: {} }; shown.add(a);
     // also runs when a hidden screen opens or the window changes size
-    if (window.ResizeObserver) new ResizeObserver(() => { if (a.kind && render(a) && a.L.onresize) a.L.onresize(a.L); }).observe(host);
+    if (window.ResizeObserver) new ResizeObserver(() => { if (!a.kind || !host.clientWidth) return; render(a); if (a.told !== a.key) { a.told = a.key; if (a.L.onresize) a.L.onresize(a.L); } }).observe(host);
   }
   a.kind = kind; a.data = data; render(a);
   if (!timer) timer = setInterval(tock, 125);
   return a.L;
 }
 const talk = (ms = 1400) => { talkUntil = Date.now() + ms; };
-// for a screen that keeps its own canvas of the hangar: redraws just the cat's tail and the lamp
-const bits = new Map();
-function hangarBits(ctx, w, h, frame) { const k = w + 'x' + h; let b = bits.get(k); if (!b) bits.set(k, b = hangarScene(w, h, { ship: false }).base.canvas()); hangarTail(ctx, b, w, h, calm.matches ? 2 : frame); }
-return { PAL, Pix, show, talk, hangar: (w, h, d) => hangarScene(w, h, d || {}).base, hangarBits, shopScene, board, shipSide, shipSmall, keeper, crate, rock, gun, good, paintCan, logo, logoPix, CAT };
+return { PAL, Pix, show, talk, hangar: (w, h, d) => hangarScene(w, h, d || {}).base, shopScene, board, shipSide, shipSmall, keeper, crate, rock, gun, good, paintCan, logo, logoPix, CAT };
 })();
