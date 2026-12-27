@@ -117,3 +117,7 @@ To do -> In progress -> With Judge -> Done. The owner messages the Judge, the Ju
 
 As ordered: `team/dashboard/`, port 4000, 127.0.0.1 only, with group chat, pixel office and task board. Built and checked before anyone is spawned.
 **Problem:** this session runs on a cloud computer, so `http://localhost:4000` opens there, not on Christian's. See the question in chat.
+
+### Right after Party Mode is out (Christian asked, in this order)
+1. **Snappier aiming and shooting.** Causes found by the Leader: your gun is only turned in the 20 Hz tick (`renderMe.aim = me.aim` in main.js), so draw it from the live stick or mouse every frame; and your own shots wait for the server and are drawn 100 to 250 ms in the past, so show muzzle flash, sound and shot at once and keep your own shots in the present. Hits stay decided by the server.
+2. **Arcade sounds.** Christian picked version C. Sound makes the rest in that style (charge, full ping, fizzle, big save, the four TV sounds) and puts them in the game.

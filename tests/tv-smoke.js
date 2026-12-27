@@ -47,7 +47,7 @@ async function run(size) {
     await tv.goto(S.url); await tv.waitForFunction(() => !document.getElementById('practiceBtn').disabled);
     await shot('01-menu'); ok('the menu has a TV mode button', await btn(TV.menu).isVisible().catch(() => false));
     await tv.goto(S.url + '?tv=1&castlog=1'); await sleep(1200); await shot('02-ask');
-    if (!ok('?tv=1 asks: party or running game', await btn(TV.party).isVisible().catch(() => false) && await btn(TV.watch).isVisible().catch(() => false))) throw new Error('no way to start a party yet');
+    if (!ok('?tv=1 asks: party or running game', await btn(TV.party).isVisible().catch(() => false) && await btn(TV.watchGo).isVisible().catch(() => false))) throw new Error('no way to start a party yet');
     await btn(TV.party).click(); await waitFor(async () => srv('return l && l.party'), 4000);
     const code = srv('return l.code'); await tv.waitForSelector('#tvLobby', { state: 'visible' }); await sleep(900); await shot('03-lobby-empty');
     const digits = await tv.evaluate(code => { const e = [...document.querySelectorAll('#tvLobby *')].filter(e => e.textContent.replace(/\s/g, '') === code && e.getClientRects().length).pop(); return e ? { h: parseFloat(getComputedStyle(e).fontSize) * (e.currentCSSZoom || 1) } : null; }, code);

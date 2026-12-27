@@ -536,10 +536,10 @@ body.tv #volPanel { right: 16px; top: 64px; z-index: 61; }
 /* replay */
 .tvReplay { position: absolute; left: 50%; top: calc(130 * var(--u)); transform: translateX(-50%); background: var(--o); color: var(--w); font-size: calc(56 * var(--u)); line-height: 1; padding: calc(8 * var(--u)) calc(26 * var(--u)); text-shadow: calc(4 * var(--u)) calc(4 * var(--u)) 0 var(--r); box-shadow: 0 0 0 calc(5 * var(--u)) var(--k); }
 #tvAir.replaying .tvFeed, #tvAir.replaying .tvBoard, #tvAir.replaying .tvCard, #tvAir.replaying .tvTera, #tvAir.voting .tvLow, #tvAir.voting .tvCard, #tvAir.voting .tvTera, #tvAir.bare > * { display: none; }
-.tvWipe { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: repeating-linear-gradient(0deg, var(--S) 0 calc(80 * var(--u)), var(--s) calc(80 * var(--u)) calc(90 * var(--u))); transform: translateY(-101%); }
+.tvWipe { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: repeating-linear-gradient(0deg, var(--S) 0 calc(80 * var(--u)), var(--s) calc(80 * var(--u)) calc(90 * var(--u))); visibility: hidden; }
 .tvWipe b { font-weight: 400; font-size: calc(140 * var(--u)); color: var(--c); background: var(--k); padding: calc(10 * var(--u)) calc(50 * var(--u)); }
 .tvWipe.go { animation: tvWipe .6s steps(10); }
-@keyframes tvWipe { 0% { transform: translateY(-101%); } 40%, 60% { transform: none; } 100% { transform: translateY(101%); } }
+@keyframes tvWipe { 0% { visibility: visible; transform: translateY(-101%); } 40%, 60% { transform: none; } 100% { visibility: visible; transform: translateY(101%); } }
 .tvKeys { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); display: flex; gap: calc(28 * var(--u)); background: var(--k); color: var(--c); font-size: calc(28 * var(--u)); line-height: 1; padding: calc(10 * var(--u)) calc(20 * var(--u)); white-space: nowrap; } .tvKeys b { font-weight: 400; color: var(--y); margin-right: calc(8 * var(--u)); }
 /* TV lobby */
 .tvTicket { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: space-between; color: var(--k); line-height: 1; text-align: center; padding: calc(10 * var(--u)) 0; }

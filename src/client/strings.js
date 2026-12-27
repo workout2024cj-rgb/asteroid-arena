@@ -488,7 +488,7 @@ const STRINGS = {
   // ---- "Reconnecting" box and sound menu ----
   misc: {
     reconnTitle: 'Reconnecting…',
-    reconnSub: 'Your ship is waiting with shields up · {s}s',
+    reconnSub: 'Your seat and points are safe · {s}s',
     music: 'Music', effects: 'Effects', scanlines: 'Scanlines',
   },
 };
