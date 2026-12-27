@@ -74,8 +74,11 @@ const WEAPONS = {
   gravity:  { price: 2400, cd: 2.8,  dmg: 38,  speed: 520,  range: 1150, pull: 340, pullForce: 1300, blast: 180, debrisR: 110, debrisDps: 18 },
   // Sniper: hold to charge (seconds), let go to fire. Below minCharge = nothing. Damage grows from minDmg to maxDmg;
   // a FULL charge destroys any ship (bubble shield blocks it) and does fullDmg to the freighter and drones.
-  // cd = wait after a full shot (partial shots wait less). slow = your top speed while charging.
-  sniper:   { price: 2600, charge: 1.4, minCharge: 0.15, minDmg: 25, maxDmg: 90, fullDmg: 160, cd: 3.0, slow: 0.6, range: 1200 },
+  // cd = wait after a full shot (cdMin of it after a tiny one). slow = your top speed while charging. hitR = how close to the line hits.
+  // steady: swinging the aim faster than `track` rad/s (plus `slack` rad) spills `spill` charge per extra rad, never below `keep`:
+  // nobody can charge up facing away and snap onto you for a free kill.
+  sniper:   { price: 2600, charge: 1.4, minCharge: 0.15, minDmg: 20, maxDmg: 100, fullDmg: 160, cd: 3.0, cdMin: 0.2, slow: 0.6, range: 1200, hitR: 28,
+    track: 2.2, slack: 0.06, spill: 2.5, keep: 0.55 },
   ion:      { price: 2800, cd: 1.35, dmg: 33,  speed: 1400, range: 900, drain: 50, disable: 1 },
   // Mine Layer: drops behind you, arms after `arm` s, lights a short fuse when a ship gets within `trigger`, then blasts.
   // Shooting a mine destroys it harmlessly. At most `max` of yours at once.
@@ -101,6 +104,8 @@ const DIRECTOR = [
   { until: 540, gap: [65, 75],  pool: { derelict: 3, meteor: 3, blackhole: 2, shower: 2, freighter: 2, giant: 1, rush: 1 } },
   { until: 900, gap: [55, 65],  pool: { meteor: 3, blackhole: 3, derelict: 3, giant: 2, freighter: 2, rush: 1 } },
 ];
+// Room vote (only when a TV runs the party): at which share of the match it opens, and for how many seconds
+const ROOM_VOTE = { at: [0.36, 0.62], open: 15, types: ['meteor', 'blackhole', 'shower', 'ore2x', 'rush', 'giant'], gun: ['meteor', 'blackhole'] };
 const FINAL_DELIVERY_S = 30;   // last 30s: the richest unbanked cargo is revealed to everyone
 const DECOY = { price: 300, max: 2, life: 6, hp: 25 };
 // Bubble shield: blocks one whole hit (even a full sniper shot), then pops. Hold one at a time; lost on death.
@@ -160,11 +165,13 @@ const SHIP_R = 14;
 // Boost bar (safe to tweak; used by both the server and the phone's prediction)
 const BOOST_DRAIN_S = 1.6;   // seconds a full bar lasts while boost is held
 const BOOST_REFILL_S = 4;    // seconds to refill from empty to full
-const BOOST_DELAY_S = 0.5;   // pause after boosting before the bar refills
+const BOOST_DELAY_S = 0.55;  // pause after boosting before the bar refills
 const BOOST_UNLOCK = 0.25;   // after running dry, boost stays locked until the bar is this full
 const BOOST_TAP_S = 0.2;     // a quick tap still gives a dash this long
 const BOOST_KICK = 0.3;      // instant shove when boost starts, as a share of top speed
 const BOOST_CD = 4;          // old cooldown, only still read by the old HUD button
+// Boost numbers are kept as round as they are sent, or phone and server end a boost one step apart and the ship twitches
+const tidy = (v, k) => Math.round(v * k) / k;
 function step(s, inp, dt, walls, rocks) {
   let mx = inp.mx, my = inp.my;
   const m = Math.hypot(mx, my);
@@ -176,7 +183,7 @@ function step(s, inp, dt, walls, rocks) {
   const oc = s.oc > 0;
   if (oc) bl = 0;
   let kick = false;
-  if (inp.b && !dis && !bl && (bt > 0 || oc || en > 0.05)) {
+  if (inp.b && !dis && !bl && (bt > 0 || oc || en > 0)) {
     if (bt <= 0) { bt = BOOST_TAP_S; kick = true; }
     bt = Math.max(bt, dt * 1.5); // stays lit for as long as it is held
   }
@@ -231,13 +238,15 @@ function step(s, inp, dt, walls, rocks) {
     if (!oc) en -= dt / BOOST_DRAIN_S;
     s.bd = BOOST_DELAY_S;
     if (en <= 0) { en = 0; bl = 1; bt = 0; }
-  } else if (s.bd > 0) s.bd -= dt;
+  } else if (bl && inp.b) ; // ran dry with the button still down: it refills once you let go, and never restarts by itself
+  else if (s.bd > 0) s.bd = tidy(s.bd - dt, 100);
   else en = Math.min(1, en + dt * (s.rg || 1) / BOOST_REFILL_S);
+  en = tidy(en, 1e4);
   if (bl && en >= BOOST_UNLOCK) bl = 0;
   s.en = en; s.bl = bl;
-  s.boostT = Math.max(0, bt - dt);
-  if (s.oc > 0) s.oc = Math.max(0, s.oc - dt);
-  s.dis = Math.max(0, s.dis - dt);
+  s.boostT = Math.max(0, tidy(bt - dt, 100));
+  if (s.oc > 0) s.oc = Math.max(0, tidy(s.oc - dt, 100));
+  s.dis = Math.max(0, tidy(s.dis - dt, 100));
   if (m > 0.15) s.angle = Math.atan2(inp.my, inp.mx);
   const am = Math.hypot(inp.ax, inp.ay);
   s.aim = am > 0.25 ? Math.atan2(inp.ay, inp.ax) : s.angle;
@@ -402,7 +411,8 @@ function serveAudio(req, res, file) {
 const wss = new WebSocketServer({ server, maxPayload: 1024 });
 const lobbies = new Map();
 const MAX_LOBBIES = 150; // far more than 0.1 CPU can play; stops a script from filling the memory
-const REJOIN_MS = 30000; // how long a dropped player's ship waits for them
+const REJOIN_MS = 30000; // how long a dropped player's ship waits for them on the map
+const SEAT_MS = (Number(process.env.SEAT_KEEP_S) || 180) * 1000; // their seat, points, cash and gear wait this long
 const newToken = () => require('crypto').randomBytes(12).toString('hex');
 let nextPlayerId = 1;
 
@@ -457,7 +467,7 @@ function sendSnapshots(l) {
     if (l.world.nebulae.some(n => Math.hypot(n.x - p.x, n.y - p.y) < n.r)) flags |= 16;
     return [p.id, Math.round(p.x), Math.round(p.y), Math.round(p.vx), Math.round(p.vy), r2(p.angle), r2(p.aim), flags, Math.round(p.beamLen),
       p.mineTarget || 0, Math.round(100 * Math.max(0, p.hull) / p.maxHull), Math.round(100 * p.shield / p.maxShield),
-      Math.round(10 * p.cargo.units / p.cap), WEAPON_IDS.indexOf(p.weapon), Math.round(p.charge * 10), droneBits(p), 0];
+      Math.round(10 * p.cargo.units / p.cap), WEAPON_IDS.indexOf(p.weapon), sniperFull(p.charge) ? 10 : Math.min(9, Math.round(p.charge * 10)), droneBits(p), 0]; // 10 = truly full
   });
   const coarse = rows.map(a => JSON.stringify(a));
   const extra = l.decoys.map(d => JSON.stringify([d.id, Math.round(d.x), Math.round(d.y), Math.round(d.vx), Math.round(d.vy), r2(d.angle), r2(d.aim), 1, 0, 0, 100, 100, d.cargo, d.w, 0, d.dn, d.owner]));
@@ -478,9 +488,11 @@ function sendSnapshots(l) {
     const lb = [...l.players.values()].map(p => [p.id, Math.round(p.score), p.kills, p.deaths]);
     const ev = l.events.map(e => [e.id, EVENT_TYPES.indexOf(e.type), Math.round(e.x), Math.round(e.y), e.r,
       Math.max(0, Math.ceil((e.state === 'warn' ? e.startsAt : e.endsAt) - l.t)), e.state === 'warn' ? 1 : 0]);
-    g = `,"g":${JSON.stringify({ tl: Math.max(0, Math.ceil(l.dur - l.t)), lb, ev, ts: l.mode === 'team' ? ts.map(Math.round) : 0, fin: l.fin, fd: l.fdId ? [l.fdId, l.fdVal] : 0, sp: supplyState(l), bty: leaderBounty(l) })}`;
+    g = `,"g":${JSON.stringify({ tl: Math.max(0, Math.ceil(l.dur - l.t)), lb, ev, ts: l.mode === 'team' ? ts.map(Math.round) : 0, fin: l.fin, fd: l.fdId ? [l.fdId, l.fdVal] : 0, sp: supplyState(l), bty: leaderBounty(l),
+      vt: l.party && typeof voteState === 'function' ? voteState(l) || undefined : undefined })}`;
   }
   const common = `"st":${r2(l.t)},${mt.length ? `"mt":${JSON.stringify(mt)},` : ''}"ad":${JSON.stringify(ad)},"fx":${JSON.stringify(l.fx)}${g}`;
+  if (l.viewers && l.viewers.size) viewerSnapshots(l, coarse.concat(extra).join(','), mt, ad, g, bases, fr);
   l.fx = [];
   for (let i = 0; i < list.length; i++) {
     const p = list[i];
@@ -511,7 +523,7 @@ function sendSnapshots(l) {
     const me = {
       c: Math.floor(p.cash), sc: Math.round(p.score), cu: r1(p.cargo.units), cv: Math.round(p.cargo.value), cap: p.cap,
       h: Math.ceil(Math.max(0, p.hull)), mh: Math.round(p.maxHull), s: Math.ceil(p.shield), ms: Math.round(p.maxShield),
-      acc: r1(p.acc), spd: r1(p.spd), bt: r2(p.boostT), en: p.en === undefined ? undefined : r3(p.en), bl: p.bl ? 1 : 0, bb: p.bub ? 1 : 0,
+      acc: r1(p.acc), spd: r1(p.spd), bt: r2(p.boostT), en: p.en === undefined ? undefined : tidy(p.en, 1e4), bl: p.bl ? 1 : 0, bb: p.bub ? 1 : 0,
       bc: p.en === undefined ? r2(p.boostCd) : undefined, bd: p.bd > 0 ? r2(p.bd) : 0, oc: p.oc > 0 ? r2(p.oc) : 0, rg: p.rg || 1, hv: p.hv || 0, dis: r2(p.dis), pr: r1(p.prot),
       al: p.alive ? 1 : 0, rs: p.alive ? 0 : Math.max(0, Math.ceil(p.respawnAt - l.t)), k: p.killerId, dk: p.dock ? 1 : 0,
       own: [...p.owned].map(x => WEAPON_IDS.indexOf(x)), cm: r2(p.catchup), stk: p.streak, dc: p.decoys,
@@ -535,19 +547,72 @@ function sendSnapshots(l) {
   }
 }
 
+// A TV gets 10 snapshots a second (every other one) with everything on the map in them. Effects and rock changes of
+// the skipped ones wait for the next. No `me`, no cash, no items: only what may be shown to the whole room.
+function viewerSnapshots(l, sh, mt, ad, g, bases, fr) {
+  l.tvTurn = !l.tvTurn;
+  const due = [];
+  for (const v of viewers(l)) {
+    if (!v.ws) continue;
+    if (v.ws.bufferedAmount > 40000) { v.lagging = true; continue; }
+    if (v.lagging) { v.lagging = false; sendWorld(l, v); } // the new world already holds this tick's rocks
+    v.fx.push(...l.fx); v.ad.push(...ad);
+    if (g) v.g = g;
+    if (l.tvTurn) due.push(v);
+  }
+  l.tvLast = `"sh":[${sh}],"st":${r2(l.t)}`;
+  if (!due.length) return;
+  const pj = [], mn = [];
+  for (const b of l.proj) (b.kind === 'n' ? mn : pj).push([b.id, PROJ_KINDS.indexOf(b.kind), Math.round(b.x), Math.round(b.y), b.owner]);
+  const lt = l.loot.map(c => [c.id, Math.round(c.x), Math.round(c.y), Math.max(1, Math.round(c.units)), c.ti, 1, c.crate ? 1 : 0]);
+  const pk = l.pickups.map(k => [k.id, Math.round(k.x), Math.round(k.y), Math.max(0, PICKUP_KINDS.indexOf(k.kind))]);
+  const parts = [['bs', bases], ['lt', JSON.stringify(lt)], ['pk', JSON.stringify(pk)], ['fr', fr], ['pj', JSON.stringify(pj)], ['mn', JSON.stringify(mn)]];
+  let rows = '';
+  for (const v of due) {
+    const full = !v.sent, sent = v.sent || (v.sent = {});
+    let out = `"t":"s","a":0,${l.tvLast},${mt.length ? `"mt":${JSON.stringify(mt)},` : ''}"ad":${JSON.stringify(v.ad)},"fx":${JSON.stringify(v.fx)}`;
+    if (v.g) out += v.g + (rows = rows || `,"v":${JSON.stringify([...l.players.values()].map(viewerRow, l))}`);
+    if (full) out += ',"full":1';
+    for (const [k, s] of parts) if (sent[k] !== s) { sent[k] = s; out += `,"${k}":${s}`; }
+    v.fx = []; v.ad = []; v.g = '';
+    send(v.ws, `{${out}}`);
+  }
+}
+// [id, cargo value, heist %, docked, respawn s, revenge target, underdog, slot, slot, upgrades, damage dealt, best trip, best streak]
+function viewerRow(p) {
+  const s = p.st || {}, w = i => p.slots[i] ? WEAPON_IDS.indexOf(p.slots[i]) : -1, n = x => Math.round(x || 0);
+  return [p.id, n(p.cargo.value), p.heist ? n(100 * p.heist.t / HEIST.hold) : 0, p.dock ? 1 : 0, p.alive || p.parked ? 0 : Math.max(0, Math.ceil(p.respawnAt - this.t)),
+    p.revengeOn || 0, p.underdog || 0, w(0), w(1), UPGRADES.reduce((s, k) => s + (p.upg[k] || 0), 0), n(s.dealt), n(s.trip), n(s.streak)];
+}
+function flushViewers(l) {
+  for (const v of viewers(l)) {
+    v.fx.push(...l.fx);
+    if (v.ws && v.sent && l.tvLast && v.fx.length) send(v.ws, `{"t":"s","a":0,${l.tvLast},"ad":${JSON.stringify(v.ad)},"fx":${JSON.stringify(v.fx)}}`);
+    v.fx = []; v.ad = [];
+  }
+  l.tvLast = '';
+}
+
 // ---------- Messages ----------
+const PLAYER_ONLY = new Set(['i', 'm', 'em', 'dc', 'buy', 'wh', 'sw', 'eq', 'team']); // a TV has no ship
 function handle(ws, m) {
   if (!m || typeof m.t !== 'string') return;
-  const l = ws.lobby, p = ws.player;
-  const isHost = l && p && l.hostId === p.id;
+  const l = ws.lobby, p = ws.player, v = ws.viewer;
+  const isHost = l && (p || v) && l.hostId === (p || v).id, tvOwner = l && v && l.party === v.id;
+  if (v && PLAYER_ONLY.has(m.t)) return;
   switch (m.t) {
     case 'create': {
       if (l) return;
-      if (lobbies.size >= MAX_LOBBIES) for (const [c, q] of lobbies) if (!q.players.size) lobbies.delete(c);
-      const code = lobbies.size < MAX_LOBBIES ? newCode() : null;
+      if (lobbies.size >= MAX_LOBBIES) for (const [c, q] of lobbies) if (!q.players.size && !viewers(q).length) lobbies.delete(c);
+      let code = lobbies.size < MAX_LOBBIES ? newCode() : null;
+      if (code && m.tv && /^[1-9]\d{5}$/.test(str(m.want))) { // after a restart the TV asks for its old code
+        const q = lobbies.get(str(m.want));
+        if (!q || (!q.players.size && !viewers(q).length)) code = str(m.want);
+      }
       if (!code) return send(ws, { t: 'error', k: 'serverBusy', msg: 'Server is busy, try again.' });
       const lobby = { code, players: new Map(), hostId: null, state: 'lobby', mode: 'ffa', emptySince: null, bases: new Map(), dur: MATCH_SECONDS, twistPick: 'none', re: new Set() };
       lobbies.set(code, lobby);
+      if (m.tv) { addViewer(ws, lobby, true); return; }
       addHuman(ws, lobby, m.name, m.sk);
       if (m.practice) { // practice: three easy bots, start right away
         for (let i = 0; i < 3; i++) addBot(lobby, 0);
@@ -564,6 +629,15 @@ function handle(ws, m) {
       const code = str(m.code).replace(/\D/g, '');
       const lobby = lobbies.get(code);
       if (!lobby) return send(ws, { t: 'error', k: 'noLobby', msg: 'No lobby with that code.' });
+      if (m.tv) {
+        if (viewers(lobby).length >= MAX_VIEWERS) { // a TV that dropped out makes room, unless it owns the party
+          const old = viewers(lobby).find(q => !q.ws && q.id !== lobby.party);
+          if (!old) return send(ws, { t: 'error', k: 'tvFull', msg: 'Two TVs are already watching that lobby.' });
+          lobby.viewers.delete(old.id);
+        }
+        addViewer(ws, lobby, false);
+        return;
+      }
       if (lobby.players.size >= MAX_SHIPS) {
         const bot = [...lobby.players.values()].find(q => q.bot);
         if (!bot) return send(ws, { t: 'error', k: 'lobbyFull', msg: 'That lobby is full (8 ships).' });
@@ -602,6 +676,10 @@ function handle(ws, m) {
     }
     case 're': // end screen: vote for a rematch (the host can force it with now: 1)
       if (!l || l.state !== 'ended') return;
+      if (v) { // the TV starts the next match by itself
+        if (tvOwner && isHost && m.now && l.players.size >= 2 && humans(l).some(q => q.ws)) startMatch(l);
+        return;
+      }
       l.re = l.re || new Set(); l.re.add(p.id);
       if (isHost && m.now) startMatch(l); else if (!rematchIfReady(l)) broadcastLobby(l);
       break;
@@ -625,12 +703,22 @@ function handle(ws, m) {
       break;
     }
     case 'start':
-      if (!isHost || l.state !== 'lobby') return;
+      if (!isHost || l.state !== 'lobby' || (l.party && l.players.size < 2)) return;
       startMatch(l);
+      break;
+    case 'soon': // the TV runs its intro: phones show "Look up"
+      if (!tvOwner || !isHost || l.state === 'playing') return;
+      l.soon = m.on ? Date.now() : 0; broadcastLobby(l);
+      break;
+    case 'stop':
+      if (tvOwner && l.state === 'playing') endMatch(l);
+      break;
+    case 'vote': // room vote: which map event comes next
+      if (tvOwner && l.state === 'playing' && Number.isInteger(m.i) && m.i >= 0 && m.i <= 2 && typeof voteCast === 'function') voteCast(l, m.i);
       break;
     case 'again':
       if (!isHost || l.state !== 'ended') return;
-      l.state = 'lobby';
+      l.state = 'lobby'; l.soon = 0;
       for (const q of l.players.values()) resetForMatch(q);
       broadcastLobby(l);
       break;
@@ -694,6 +782,70 @@ wss.on('connection', ws => {
   ws.on('close', () => dropped(ws));
   ws.on('error', () => {});
 });
+// ---------- TV viewers (Party Mode, contract in .team/PARTY_MODE.md section 3) ----------
+// A TV watches: it lives in l.viewers, never in l.players, so it takes no ship slot. l.party = id of the TV that owns the lobby.
+const envS = (k, d) => (Number(process.env[k]) || d) * 1000; // testing only: shorter waits
+const TV_GONE_MS = envS('TV_GONE_S', 10);    // the TV may be gone this long before a player gets the host buttons
+const TV_KEEP_MS = envS('TV_KEEP_S', 300);   // and this long before it loses its place
+const TV_IDLE_MS = envS('TV_IDLE_S', 1200);  // a TV alone in a lobby or on the end screen is sent home
+const TV_ALONE_MS = envS('TV_ALONE_S', 60);  // every human left: the match goes on this long
+const TV_SOON_MS = 20000, TV_REMATCH_MS = 25000, MAX_VIEWERS = 2;
+const viewers = l => l.viewers ? [...l.viewers.values()] : [];
+const everyone = l => [...l.players.values(), ...viewers(l)];
+// is someone at the host buttons? (a TV that just dropped out keeps them for a moment)
+function hostHere(l) {
+  const h = l.players.get(l.hostId), v = l.viewers && l.viewers.get(l.hostId);
+  return h ? !!h.ws : !!v && (!!v.ws || Date.now() - v.awayAt < TV_GONE_MS);
+}
+function passHost(l) {
+  const v = l.viewers && l.viewers.get(l.party), h = humans(l).find(q => q.ws) || (v ? null : humans(l)[0]);
+  l.hostId = v && v.ws ? v.id : h ? h.id : v ? v.id : null;
+}
+function addViewer(ws, l, owner) {
+  const v = { id: nextPlayerId++, tv: 1, ws, tok: newToken(), awayAt: 0, sent: null, fx: [], ad: [], g: '' };
+  l.viewers = l.viewers || new Map(); l.viewers.set(v.id, v);
+  if (owner) l.party = l.hostId = v.id;
+  l.emptySince = null;
+  ws.viewer = v; ws.lobby = l;
+  send(ws, { t: 'welcome', id: v.id, code: l.code, tok: v.tok, tv: 1 });
+  broadcastLobby(l);
+  if (l.state === 'playing') sendWorld(l, v);
+}
+function removeViewer(l, v) {
+  l.viewers.delete(v.id);
+  if (l.party === v.id) { l.party = 0; l.soon = 0; }
+  if (l.hostId === v.id) passHost(l);
+  if (!wipeIfEmpty(l)) broadcastLobby(l);
+}
+function wipeIfEmpty(l) {
+  if (humans(l).length || viewers(l).length) return false;
+  l.players.clear();
+  l.state = 'lobby'; l.hostId = null; l.party = 0; l.soon = 0;
+  l.world = null; l.proj = []; l.loot = []; l.events = []; l.decoys = []; l.pickups = []; l.bases = new Map(); l.freighter = null;
+  l.emptySince = Date.now();
+  return true;
+}
+// once a second, for lobbies with a TV in them
+function tvTimers(l, now) {
+  for (const v of viewers(l)) if (!v.ws && now - v.awayAt > TV_KEEP_MS) removeViewer(l, v);
+  if (!viewers(l).length) return;
+  if (!hostHere(l) && humans(l).some(q => q.ws)) { passHost(l); broadcastLobby(l); }
+  if (l.soon && now - l.soon > TV_SOON_MS) { l.soon = 0; broadcastLobby(l); }
+  const n = humans(l);
+  if (n.length) l.aloneAt = 0;
+  else if (l.state === 'playing' && l.hadHumans) {
+    l.aloneAt = l.aloneAt || now;
+    if (now - l.aloneAt > TV_ALONE_MS) endMatch(l);
+  }
+  if (l.state === 'playing' || n.some(q => q.ws)) l.idleAt = 0;
+  else if (now - (l.idleAt = l.idleAt || now) > TV_IDLE_MS) {
+    for (const v of viewers(l)) if (v.ws) { send(v.ws, { t: 'closed', k: 'tvIdle' }); v.ws.lobby = v.ws.viewer = null; }
+    lobbies.delete(l.code);
+    return;
+  }
+  if (l.party) rematchIfReady(l); // the votes may have been in before the rematch was allowed
+}
+
 // ---------- Lobby ----------
 function teamKey(l, p) { return l.mode === 'team' ? 't' + p.teamIdx : 'p' + p.id; }
 function recolor(l) {
@@ -715,16 +867,18 @@ function lobbyMsg(l) {
       id: p.id, name: p.name, sk: p.sk, color: p.color, slot: p.slot, ti: p.teamIdx, bot: p.bot ? 1 : 0, diff: p.diff, away: !p.bot && !p.ws ? 1 : 0,
     })),
     results: l.state === 'ended' ? l.results : null,
+    ...(l.party || viewers(l).length ? { party: l.party || 0, tv: viewers(l).filter(v => v.ws).length, soon: l.soon ? 1 : 0 } : null),
   });
 }
 function broadcastLobby(l) {
   const msg = lobbyMsg(l);
-  for (const p of l.players.values()) send(p.ws, msg);
+  for (const p of everyone(l)) send(p.ws, msg);
 }
 // everyone who is still connected tapped Rematch: straight into the next match
 function rematchIfReady(l) {
   const here = humans(l).filter(q => q.ws);
   if (l.state !== 'ended' || !here.length || !l.re || !here.every(q => l.re.has(q.id))) return false;
+  if (l.party && (l.players.size < 2 || Date.now() - l.endedAt < TV_REMATCH_MS)) return false; // the TV shows the end first
   startMatch(l);
   return true;
 }
@@ -758,7 +912,7 @@ function cleanLook(v) {
 function addHuman(ws, l, rawName, look) {
   const p = makePlayer(l, cleanName(rawName), ws, false, 0);
   p.sk = cleanLook(look);
-  l.emptySince = null;
+  l.emptySince = null; l.hadHumans = true;
   if (l.hostId === null) l.hostId = p.id;
   ws.player = p; ws.lobby = l;
   send(ws, { t: 'welcome', id: p.id, code: l.code, tok: p.tok });
@@ -780,39 +934,56 @@ function removePlayer(l, p) {
     for (const q of l.players.values()) if (q.killerId === p.id) q.killerId = 0;
   }
   if (l.hostId === p.id) {
-    const h = humans(l).find(q => q.ws) || humans(l)[0]; // someone who is actually there, if possible
-    l.hostId = h ? h.id : null;
+    passHost(l); // someone who is actually there, if possible
   }
-  if (humans(l).length === 0) {
-    l.players.clear();
-    l.state = 'lobby';
-    l.world = null; l.proj = []; l.loot = []; l.events = []; l.decoys = []; l.pickups = []; l.bases = new Map(); l.freighter = null;
-    l.emptySince = Date.now();
-  } else if (!rematchIfReady(l)) {
-    broadcastLobby(l);
-  }
+  if (!wipeIfEmpty(l) && !rematchIfReady(l)) broadcastLobby(l);
 }
 function leave(ws) {
-  const l = ws.lobby, p = ws.player;
-  ws.lobby = null; ws.player = null;
+  const l = ws.lobby, p = ws.player, v = ws.viewer;
+  ws.lobby = null; ws.player = null; ws.viewer = null;
   if (l && p) removePlayer(l, p);
+  if (l && v) removeViewer(l, v);
 }
 // Connection dropped without pressing Leave: keep the ship for REJOIN_MS so the player can come back
 function dropped(ws) {
-  const l = ws.lobby, p = ws.player;
-  ws.lobby = null; ws.player = null;
+  const l = ws.lobby, p = ws.player, v = ws.viewer;
+  ws.lobby = null; ws.player = null; ws.viewer = null;
+  if (l && v && v.ws === ws) { v.ws = null; v.awayAt = Date.now(); v.fx = []; v.ad = []; v.g = ''; broadcastLobby(l); return; }
   if (!l || !p || p.ws !== ws) return;
-  p.ws = null; p.awayAt = Date.now(); p.queue = []; p.mineTarget = 0;
+  p.ws = null; p.awayAt = Date.now(); p.queue = []; p.mineTarget = 0; p.boostT = 0;
   p.lastInput = { mx: 0, my: 0, ax: 0, ay: 0, b: 0 };
   if (l.hostId === p.id) { // hand host to someone still connected
-    const h = humans(l).find(q => q.ws);
-    if (h) l.hostId = h.id;
+    if (humans(l).some(q => q.ws) || l.party) passHost(l);
   }
   if (!rematchIfReady(l)) broadcastLobby(l); // on the end screen they may have been the last one still undecided
+}
+// Away for longer: the ship and its base leave the map so nobody can farm them, the seat stays (points, cash, gear)
+function parkShip(l, p) {
+  p.parked = true; p.alive = false; p.respawnAt = Infinity; p.killerId = 0;
+  p.cargo = { units: 0, value: 0, ti: 0 }; p.mineTarget = 0; p.beamLen = 0; p.dock = false; p.wt = 0; p.heist = null; p.hook = null;
+  if (l.fdId === p.id) l.fdId = 0;
+  if (l.mode !== 'team') l.bases.delete(p.team);
+}
+function unparkShip(l, p) {
+  if (!p.parked) return;
+  p.parked = false;
+  if (l.state !== 'playing') return;
+  if (l.mode !== 'team') { const s = ffaBaseSpot(l); makeBase(l, p.team, p.color, p.name, s.x, s.y, 95); }
+  respawn(l, p);
 }
 function resume(ws, code, tok) {
   const l = lobbies.get(str(code));
   const p = l && tok ? [...l.players.values()].find(q => !q.bot && q.tok === str(tok)) : null;
+  const v = l && tok ? viewers(l).find(q => q.tok === str(tok)) : null;
+  if (v) {
+    if (v.ws && v.ws !== ws) { const old = v.ws; old.viewer = null; old.lobby = null; try { old.terminate(); } catch (e) { /* ignore */ } }
+    v.ws = ws; v.awayAt = 0; ws.viewer = v; ws.lobby = l;
+    if (l.party === v.id) l.hostId = v.id; // the party's TV gets its buttons back
+    send(ws, { t: 'welcome', id: v.id, code: l.code, tok: v.tok, tv: 1, resumed: 1 });
+    broadcastLobby(l);
+    if (l.state === 'playing') sendWorld(l, v);
+    return;
+  }
   if (!p) return send(ws, { t: 'resumeFail' });
   if (p.ws && p.ws !== ws) { // an old socket that never closed properly
     const old = p.ws; old.player = null; old.lobby = null;
@@ -820,8 +991,8 @@ function resume(ws, code, tok) {
   }
   p.ws = ws; p.awayAt = 0; p.queue = []; p.lastSeq = 0;
   ws.player = p; ws.lobby = l;
-  const host = l.players.get(l.hostId);
-  if (!host || !host.ws) l.hostId = p.id; // never leave the buttons with someone who isn't there
+  unparkShip(l, p);
+  if (!hostHere(l)) l.hostId = p.id; // never leave the buttons with someone who isn't there
   send(ws, { t: 'welcome', id: p.id, code: l.code, tok: p.tok, resumed: 1 });
   broadcastLobby(l);
   if (l.state === 'playing') sendWorld(l, p);
@@ -1044,7 +1215,7 @@ function startMatch(l) {
   l.proj = []; l.loot = []; l.events = []; l.fx = []; l.astChanged = new Set(); l.astMined = new Set();
   l.lastEvent = null; l.goldenStarted = false; l.finalGiant = false; l.freighter = null;
   l.decoys = []; l.pickups = []; l.fdId = 0; l.fdVal = 0; l.fdStarted = false; l.phase = 0; l.rocks = [];
-  l.results = null; l.re = new Set(); l.gunWinner = 0;
+  l.results = null; l.re = new Set(); l.gunWinner = 0; l.soon = 0; l.aloneAt = 0; l.hadHumans = humans(l).length > 0;
   // length, final phase (last 3 minutes, or the last fifth of a short match), head start for short matches, twist
   l.dur = l.dur || MATCH_SECONDS;
   l.fin = Math.min(FINAL_SECONDS, l.dur * 0.2);
@@ -1056,17 +1227,19 @@ function startMatch(l) {
     .map(([type, at]) => ({ type, at: l.dur * at - 10, done: false }));
   l.bubbleAt = 0;
   recolor(l);
-  for (const p of l.players.values()) { resetForMatch(p); p.cash = l.startCash; }
+  for (const p of l.players.values()) { resetForMatch(p); p.cash = l.startCash; p.parked = false; }
   makeBases(l);
   makeWorld(l);
   for (const t of ORE_TYPES) for (let i = 0; i < ORE[t].count; i++) spawnAsteroid(l, t);
   for (const p of l.players.values()) { spawnAtBase(l, p); if (l.mode === 'gun' && typeof gunSetup === 'function') gunSetup(l, p); }
+  if (l.party && typeof statsStart === 'function') statsStart(l);
   broadcastLobby(l);
-  for (const p of l.players.values()) sendWorld(l, p);
+  for (const p of everyone(l)) sendWorld(l, p);
 }
 function sendWorld(l, p) {
   if (!p.ws) return;
   p.sent = null; // next snapshot is a full one
+  if (p.tv) { p.fx = []; p.ad = []; p.g = ''; }
   const w = l.world;
   send(p.ws, {
     t: 'world', mode: l.mode, mapR: MAP_R, dur: l.dur, fin: l.fin, tw: l.twist,
@@ -1105,6 +1278,7 @@ function damage(l, v, amt, att, opts = {}) {
     const by = v.dmgBy || (v.dmgBy = {}), e = by[att.id], did = Math.min(amt, v.shield + v.hull);
     by[att.id] = [did + (e && l.t - e[1] < 10 ? e[0] : 0), l.t];
   }
+  if (l.party && typeof statsHit === 'function') statsHit(att, v, Math.min(amt, opts.hullOnly ? v.hull : v.shield + v.hull), opts.w); // TV numbers
   let rest = amt;
   if (!opts.hullOnly && v.shield > 0) { const s = Math.min(v.shield, rest); v.shield -= s; rest -= s; }
   if (rest > 0) v.hull -= rest;
@@ -1244,7 +1418,7 @@ function bossDown(l, f, att) {
     if (!p || share < BOSS_PRIZE.minShare) continue;
     const pts = Math.round(BOSS_PRIZE.points * share);
     p.score += pts; p.cash += Math.round(BOSS_PRIZE.cash * share * (l.cashMul || 1));
-    l.fx.push(['d', Math.round(p.x), Math.round(p.y), pts, p.id]);
+    l.fx.push(['d', Math.round(p.x), Math.round(p.y), pts, p.id, ...(l.party ? [1] : [])]); // 1 = a prize, not a delivery (stats.js)
   }
   if (att && att.alive) { att.bub = 1; att.oc = SUPPLY.overchargeS; att.en = 1; att.bl = 0; }
 }
@@ -1453,7 +1627,7 @@ function aimTarget(l, p, maxD, opts) {
   if (l.freighter) consider(-1, l.freighter.x, l.freighter.y);
   return best;
 }
-function castRay(l, p, dx, dy, range) {
+function castRay(l, p, dx, dy, range, shipR = SHIP_R * 1.5) {
   let best = range, hit = null, rock = null;
   for (const wl of l.world.walls) { const t = rayWall(p.x, p.y, dx, dy, best, wl, 2); if (t < best) { best = t; hit = null; } }
   for (const a of l.world.asteroids.values()) {
@@ -1463,7 +1637,7 @@ function castRay(l, p, dx, dy, range) {
   }
   for (const q of combatants(l)) {
     if (!enemyOf(p.team, q) || q.prot > 0) continue;
-    const t = rayCircle(p.x, p.y, dx, dy, best, q.x, q.y, SHIP_R * 1.5);
+    const t = rayCircle(p.x, p.y, dx, dy, best, q.x, q.y, shipR);
     if (t < best) { best = t; hit = q; rock = null; }
   }
   if (l.freighter) {
@@ -1509,11 +1683,11 @@ function fireWeapons(l, p) {
     p.lockId = am > 0.25 ? aimTarget(l, p, p.weapon === 'missiles' ? MISSILE_LOCK_RANGE : WEAPONS.drones.focusRange) : 0;
   } else p.lockId = 0;
   const firing = am >= 0.7;
-  if (p.weapon === 'drones') { if (firing && p.prot > 0) p.prot = 0; dronesTick(l, p, firing); return; }
   missionTick(l, p); // base robbery and contracts
   if (p.hook) harpoonTick(l, p);
-  if (p.weapon === 'sniper') { sniperTick(l, p, firing); return; }
-  setSlow(p, 0);
+  if (p.weapon !== 'sniper') setSlow(p, 0); // swapped away mid-charge: full speed again
+  if (p.weapon === 'drones') { if (firing && p.prot > 0) p.prot = 0; dronesTick(l, p, firing); return; }
+  if (p.weapon === 'sniper') { sniperTick(l, p, am); return; }
   if (p.weapon === 'laser' && !firing) p.charge = Math.max(0, p.charge - DT * WEAPONS.laser.coolDown);
   if (!firing) return;
   if (p.prot > 0) p.prot = 0;
@@ -1563,26 +1737,40 @@ function setSlow(p, mul) {
   else if (!mul && slowed) { p.spd = p.fastSpd; p.slowSpd = undefined; }
 }
 // Sniper: holding the stick charges, letting go fires along the last direction you were holding.
-function sniperTick(l, p, firing) {
-  const w = WEAPONS.sniper;
+// Once charging, a thumb that drifts inward keeps the charge: only really letting go (or the mouse button, 0.5) fires.
+const SNIPE_HOLD = 0.55;
+const sniperFull = c => c >= 0.99; // the one meaning of "full": the snapshot (net.js) uses it too, so a bar that shows full always kills
+function sniperTick(l, p, am) {
+  const w = WEAPONS.sniper, firing = am >= (p.charge > 0 ? SNIPE_HOLD : 0.7);
   // a dropped or badly lagging player must not fire by accident
   if (!p.bot && (!p.ws || (p.lastSeq > 0 && p.lastInput.seq === undefined))) { p.charge = 0; setSlow(p, 0); return; }
   if (firing) {
     if (p.prot > 0) p.prot = 0;
-    if (p.fireCd <= 0) { p.charge = Math.min(1, p.charge + DT * (p.oc > 0 ? SUPPLY.fireRate : 1) / w.charge); p.holdAim = Math.atan2(p.lastInput.ay, p.lastInput.ax); }
+    if (p.fireCd <= 0) {
+      const a = Math.atan2(p.lastInput.ay, p.lastInput.ax);
+      if (p.charge <= 0) p.steady = p.prevAim = p.prevAim2 = p.holdAim = a;
+      // the steady point follows the aim at a limited speed; whatever it cannot follow spills charge
+      const gap = angDiff(p.steady, a), step = w.track * DT, over = Math.abs(gap) - step - w.slack;
+      p.steady = over > 0 ? a : p.steady + Math.max(-step, Math.min(step, gap));
+      p.charge = Math.min(1, p.charge + DT * (p.oc > 0 ? SUPPLY.fireRate : 1) / w.charge);
+      if (over > 0) p.charge = Math.max(Math.min(p.charge, w.keep), p.charge - over * w.spill);
+      p.prevAim2 = p.prevAim; p.prevAim = p.holdAim; p.holdAim = a;
+    }
   } else if (p.charge > 0) {
-    if (p.charge >= w.minCharge) sniperShot(l, p, p.holdAim);
+    // a lifting thumb often rolls the stick in its last moment: if the aim was still until then, that roll does not count
+    const rolled = Math.abs(angDiff(p.holdAim, p.prevAim)) > 0.05 && Math.abs(angDiff(p.prevAim, p.prevAim2)) < 0.04;
+    if (p.charge >= w.minCharge) sniperShot(l, p, rolled ? p.prevAim : p.holdAim);
     p.charge = 0;
   }
   setSlow(p, p.charge > 0 ? w.slow : 0);
   // while charging, beamLen tells every phone how long to draw the warning laser
-  if (p.charge > 0) p.beamLen = Math.max(20, castRay(l, p, Math.cos(p.holdAim), Math.sin(p.holdAim), w.range).dist);
+  if (p.charge > 0) p.beamLen = Math.max(20, castRay(l, p, Math.cos(p.holdAim), Math.sin(p.holdAim), w.range, w.hitR).dist);
 }
 function sniperShot(l, p, aim) {
-  const w = WEAPONS.sniper, c = p.charge, full = c >= 0.99, dx = Math.cos(aim), dy = Math.sin(aim);
-  const dmg = (full ? w.fullDmg : w.minDmg + (w.maxDmg - w.minDmg) * c * c) * p.dmgMul;
-  p.fireCd = w.cd * (0.35 + 0.65 * c) * p.cdMul;
-  const r = castRay(l, p, dx, dy, w.range);
+  const w = WEAPONS.sniper, c = p.charge, full = sniperFull(c), dx = Math.cos(aim), dy = Math.sin(aim);
+  const dmg = (full ? w.fullDmg : w.minDmg + (w.maxDmg - w.minDmg) * Math.pow(c, 1.5)) * p.dmgMul;
+  p.fireCd = w.cd * (full ? 1 : w.cdMin + (1 - w.cdMin) * c * c) * p.cdMul;
+  const r = castRay(l, p, dx, dy, w.range, w.hitR);
   dronesOnLine(l, p.team, p.x, p.y, dx, dy, r.dist, 3, (q, i) => hurtDrone(l, q, i, dmg, p));
   shootMines(l, p.team, p.x, p.y, dx, dy, r.dist, 3);
   if (r.hit === 'f') damageFreighter(l, dmg, p);
@@ -2018,8 +2206,37 @@ function pickWeighted(entries) {
   for (const [t, w] of entries) { if ((r -= w) <= 0) return t; }
   return entries[entries.length - 1][0];
 }
+// ---------- Room vote: twice a match the TV offers three events and the room shouts one out ----------
+function voteTick(l) {
+  if (!l.party) { l.vote = null; return; }
+  if (l.voteWorld !== l.world) { l.voteWorld = l.world; l.voteN = 0; l.vote = null; } // new match
+  const v = l.vote;
+  if (v) {
+    if (l.t < v.until) return;
+    const room = v.pick >= 0, type = v.types[room ? v.pick : Math.floor(Math.random() * v.types.length)];
+    l.vote = null;
+    l.fx.push(['rv', EVENT_TYPES.indexOf(type), room ? 1 : 0]);
+    if (room) l.fx.push(['m', 'roomPick']);
+    addEvent(l, type);
+    return;
+  }
+  const at = ROOM_VOTE.at[l.voteN] * l.dur;
+  if (!(l.t >= at)) return;
+  l.voteN++;
+  if (l.t > at + 5 || l.dur - l.t < l.fin + 30) return;
+  const pool = (l.mode === 'gun' ? ROOM_VOTE.gun : ROOM_VOTE.types).filter(t => !(t === 'meteor' && l.twist === 'storm') && !l.events.some(e => e.type === t && e.state !== 'done'));
+  const types = [];
+  while (types.length < 3 && pool.length) types.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  if (types.length < 2) return;
+  l.vote = { types, until: l.t + ROOM_VOTE.open, pick: -1 };
+  l.nextEventAt = Math.max(l.nextEventAt, l.t + ROOM_VOTE.open + 40 * l.dur / 900); // the director holds back
+}
+// for g.vt: [seconds left, event, event, event], 0 = no vote open
+function voteState(l) { return l.vote ? [Math.max(0, Math.ceil(l.vote.until - l.t)), ...l.vote.types.map(t => EVENT_TYPES.indexOf(t))] : 0; }
+function voteCast(l, i) { if (l.vote && Number.isInteger(i) && i >= 0 && i < l.vote.types.length) l.vote.pick = i; } // the last press counts
 function updateEvents(l) {
   const left = l.dur - l.t;
+  voteTick(l);
   // fixed appointments: two supply drops and one mothership per match, whatever its length
   for (const s of l.schedule) if (!s.done && l.t >= s.at) { s.done = true; addEvent(l, s.type); }
   if (l.twist === 'storm' && left > 20 && !l.events.some(e => e.type === 'meteor')) { const was = l.lastEvent; addEvent(l, 'meteor').storm = true; l.lastEvent = was; }
@@ -2222,33 +2439,36 @@ function steer(p, tx, ty, stop, inp) {
 // Sniper bots hold until their chosen charge and a clear line, then let go (which fires).
 function botSniper(l, p, tg, d, inp) {
   const ai = p.ai, sk = BOT_SKILL[p.diff], clear = lineClear(l, p.x, p.y, tg.x, tg.y);
+  // they aim at where you were a moment ago, flying on straight: a late swerve or boost beats them
+  if (ai.seenOf !== tg) { ai.seenOf = tg; ai.seen = []; }
+  const seen = ai.seen;
+  seen.push([tg.x, tg.y, tg.vx || 0, tg.vy || 0]); if (seen.length > [8, 7, 5][p.diff]) seen.shift();
   if (p.charge <= 0) {
-    ai.want = [rand(0.4, 0.8), rand(0.6, 1), 1][p.diff]; ai.holdT = 0;
+    ai.want = [rand(0.4, 0.8), rand(0.6, 1), 1][p.diff]; ai.holdT = 0; ai.steadyT = rand(0.05, 0.45); ai.err = rand(-sk.err, sk.err) * 0.85;
     // good bots let go early when a part charge is already enough to finish the target off
     const w = WEAPONS.sniper, need = ((tg.hull + tg.shield) / p.dmgMul - w.minDmg) / (w.maxDmg - w.minDmg);
-    if (p.diff >= 1 && need < 0.9 && !tg.bub) ai.want = Math.max(w.minCharge + 0.1, Math.sqrt(Math.max(0, need)) + 0.05);
-    if (p.fireCd > 0 || d > WEAPONS.sniper.range * 0.95 || !clear) { inp.ax *= 0.5; inp.ay *= 0.5; }
-    return;
+    if (p.diff >= 1 && need < 0.9 && !tg.bub) ai.want = Math.max(w.minCharge + 0.1, Math.pow(Math.max(0, need), 2 / 3) + 0.05);
+    if (p.fireCd > 0 || d > WEAPONS.sniper.range * 0.95 || !clear) { inp.ax *= 0.5; inp.ay *= 0.5; return; }
   }
-  if (p.charge > ai.want - 0.3) { // line the shot up carefully just before letting go
-    if (p.charge < 0.7 || ai.err === undefined) ai.err = rand(-sk.err, sk.err) * 0.75;
-    // the shot goes off next tick, so aim where the target will be then
-    const a = Math.atan2(tg.y - p.y + ((tg.vy || 0) - p.vy) * DT, tg.x - p.x + ((tg.vx || 0) - p.vx) * DT) + ai.err;
-    ai.aimX = inp.ax = Math.cos(a); ai.aimY = inp.ay = Math.sin(a);
-  }
+  // the line settles onto the target while the charge builds
+  const s = seen[0], t = seen.length * DT, a = Math.atan2(s[1] + s[3] * t - p.y, s[0] + s[2] * t - p.x) + ai.err * (2 - p.charge);
+  ai.aimX = inp.ax = Math.cos(a); ai.aimY = inp.ay = Math.sin(a);
   if (p.charge >= ai.want - 0.001) {
     ai.holdT += DT;
-    if (clear || ai.holdT > 2) { inp.ax = 0; inp.ay = 0; }
+    if ((clear && ai.holdT > ai.steadyT) || ai.holdT > 2) { inp.ax = 0; inp.ay = 0; }
   }
 }
 // Step out of the way of an enemy's charging sniper laser (easy bots do not notice it)
 function dodgeSniper(l, p, inp) {
   if (p.diff < 1) return;
+  const ai = p.ai, noticed = ai.aimedT || 0; ai.aimedT = 0;
   for (const q of l.players.values()) {
     if (!q.alive || q.team === p.team || q.weapon !== 'sniper' || q.charge < (p.diff === 2 ? 0.45 : 0.65)) continue;
     const a = q.holdAim, dx = Math.cos(a), dy = Math.sin(a), rx = p.x - q.x, ry = p.y - q.y;
     const fwd = rx * dx + ry * dy, side = ry * dx - rx * dy;
     if (fwd < 0 || fwd > WEAPONS.sniper.range || Math.abs(side) > 75) continue;
+    ai.aimedT = noticed + DT;
+    if (ai.aimedT < (p.diff === 2 ? 0.25 : 0.45)) return; // needs a moment to react, like a person
     const s = side >= 0 ? 1 : -1;
     inp.mx = -dy * s; inp.my = dx * s;
     if (q.charge > 0.75) inp.b = 1;
@@ -2463,6 +2683,73 @@ function swapWeapon(p) {
   p.active = 1 - p.active; p.weapon = p.slots[p.active];
   p.charge = 0; p.fireCd = Math.max(p.fireCd, 0.2);
 }
+// ---------- Match numbers for the TV (party lobbies only) ----------
+// main/world call statsStart, statsTick and statsEnd; damage() calls statsHit. Each ship's numbers live on p.st.
+const STAT_AWARDS = [ // [key, number, least worth a prize], most fun first
+  ['hunter', p => p.kills, 2], ['robber', p => p.st.heists, 1], ['longshot', p => p.st.snipe, 400], ['bigtrip', p => p.st.trip, 50],
+  ['pirate', p => p.stolen, 50], ['topMiner', p => p.mined, 30], ['punchbag', p => p.st.taken, 200], ['unlucky', p => p.deaths, 2], ['boss', p => p.st.lead, 10],
+];
+const statsOf = p => p.st || (p.st = { dealt: 0, taken: 0, trip: 0, streak: 0, heists: 0, snipe: 0, lead: 0 });
+function statsStart(l) {
+  for (const p of l.players.values()) { p.st = null; statsOf(p); }
+  l.stats = { fx: null, at: 0, leader: null, leads: 0 };
+}
+// did = what really came off shield and hull
+function statsHit(att, v, did, w) {
+  statsOf(v).taken += did;
+  if (!att || att.id === v.id) return;
+  const s = statsOf(att);
+  s.dealt += did;
+  if (w === 'sniper') s.snipe = Math.max(s.snipe, dist(att, v));
+}
+function statsTick(l) {
+  const S = l.stats;
+  if (!S) return;
+  if (S.fx !== l.fx) { S.fx = l.fx; S.at = 0; } // the snapshot starts a new list; on catch-up ticks the old one goes on
+  for (; S.at < l.fx.length; S.at++) {
+    const f = l.fx[S.at], who = l.players.get(f[0] === 'd' ? f[4] : f[1]);
+    if (!who) continue;
+    if (f[0] === 'd' && !f[5]) statsOf(who).trip = Math.max(statsOf(who).trip, f[3]);
+    else if (f[0] === 'ht') statsOf(who).heists++;
+    else if (f[0] === 'kb') statsOf(who).streak = Math.max(statsOf(who).streak, f[6]);
+  }
+  // who leads (a tie keeps the old leader); teams: which team
+  let first = null;
+  for (const p of l.players.values()) if (p.score > 0 && (!first || p.score > first.score || (p.score === first.score && p.id === S.first))) first = p;
+  if (!first) return;
+  S.first = first.id;
+  statsOf(first).lead += DT;
+  let leader = first.id;
+  if (l.mode === 'team') {
+    const ts = [0, 0];
+    for (const p of l.players.values()) ts[p.teamIdx] += p.score;
+    leader = ts[0] === ts[1] ? S.leader : ts[0] > ts[1] ? 0 : 1;
+  }
+  if (leader !== S.leader) { if (S.leader !== null) S.leads++; S.leader = leader; }
+}
+// results.tv: { mvp: [id, rating] or 0, awards: [[key, id, n], ...], stats: [[id, dealt, mined, stolen, trip, streak, heists, snipe, leadS], ...], leads }
+function statsEnd(l) {
+  const all = [...l.players.values()], n = Math.round;
+  for (const p of all) statsOf(p);
+  const top = Math.max(1, ...all.map(p => p.score));
+  const rate = p => 100 * p.score / top + 8 * p.kills + 10 * p.st.heists + 5 * p.st.streak - 3 * p.deaths;
+  const mvp = all.slice().sort((a, b) => rate(b) - rate(a) || b.score - a.score)[0];
+  // every prize goes to whoever really was best at it (people before bots in a tie); then pick 5, sharing them out
+  const won = [];
+  for (const [key, num, least] of STAT_AWARDS) {
+    const p = all.slice().sort((a, b) => num(b) - num(a) || !!a.bot - !!b.bot)[0];
+    if (p && num(p) >= least) won.push([key, p, n(num(p))]);
+  }
+  won.sort((a, b) => !!a[1].bot - !!b[1].bot);
+  const got = new Set(), fresh = [], more = [];
+  for (const w of won) if (got.has(w[1])) more.push(w); else { got.add(w[1]); fresh.push(w); }
+  return {
+    mvp: mvp && rate(mvp) > 0 ? [mvp.id, n(rate(mvp))] : 0,
+    awards: fresh.concat(more).slice(0, 5).map(([key, p, v]) => [key, p.id, v]),
+    stats: all.map(p => [p.id, n(p.st.dealt), n(p.mined), n(p.stolen), n(p.st.trip), p.st.streak, p.st.heists, n(p.st.snipe), n(p.st.lead)]),
+    leads: l.stats ? l.stats.leads : 0,
+  };
+}
 // ---------- Main match tick ----------
 function tickMatch(l, quiet) { // quiet: a catch-up tick, its news goes out with the next snapshot
   l.t += DT; l.tick++;
@@ -2476,7 +2763,7 @@ function tickMatch(l, quiet) { // quiet: a catch-up tick, its news goes out with
 
   for (const p of l.players.values()) {
     if (!p.alive) { if (l.t >= p.respawnAt) respawn(l, p); continue; }
-    if (p.bot) { const inp = botThink(l, p); step(p, inp, DT, walls, rocks); p.lastInput = inp; }
+    if (p.bot) { const inp = botThink(l, p); if (p.bl) inp.b = 0; step(p, inp, DT, walls, rocks); p.lastInput = inp; }
     else {
       let n = 0;
       // one input per tick on average (bursts after a network hiccup are fine), so nobody can fly faster by sending more
@@ -2646,6 +2933,7 @@ function tickMatch(l, quiet) { // quiet: a catch-up tick, its news goes out with
   // asteroid respawns
   for (const a of l.world.asteroids.values()) if (a.dead && !a.event && l.t >= a.respawnAt) respawnAsteroid(l, a);
 
+  if (l.party && typeof statsTick === 'function') statsTick(l);
   if (l.t >= l.dur || l.gunWinner) endMatch(l);
   else if (!quiet) sendSnapshots(l);
 }
@@ -2672,7 +2960,9 @@ function endMatch(l) {
       ['survivor', surv ? surv.name : '-', surv ? surv.deaths : null],
     ],
   };
-  l.state = 'ended';
+  if (l.party && typeof statsEnd === 'function') l.results.tv = statsEnd(l);
+  flushViewers(l); // the last blow of the match still reaches the TV
+  l.state = 'ended'; l.endedAt = Date.now(); l.soon = 0;
   l.proj = []; l.loot = []; l.decoys = []; l.pickups = [];
   broadcastLobby(l);
 }
@@ -2695,12 +2985,17 @@ setInterval(() => { for (const ws of wss.clients) ws.msgs = 0; }, 1000);
 setInterval(() => { // players who did not come back in time are removed
   const now = Date.now();
   for (const l of lobbies.values()) {
-    for (const p of [...l.players.values()]) if (!p.bot && !p.ws && p.awayAt && now - p.awayAt > REJOIN_MS) removePlayer(l, p);
+    for (const p of [...l.players.values()]) {
+      if (p.bot || p.ws || !p.awayAt) continue;
+      if (now - p.awayAt > SEAT_MS) removePlayer(l, p);
+      else if (now - p.awayAt > REJOIN_MS && l.state === 'playing' && !p.parked) parkShip(l, p);
+    }
+    if (l.viewers && l.viewers.size) try { tvTimers(l, now); } catch (e) { console.error('tv timer error', e); }
   }
 }, 1000);
 setInterval(() => {
   const now = Date.now();
-  for (const [code, l] of lobbies) if (humans(l).length === 0 && l.emptySince && now - l.emptySince > 60000) lobbies.delete(code);
+  for (const [code, l] of lobbies) if (humans(l).length === 0 && !viewers(l).length && l.emptySince && now - l.emptySince > 60000) lobbies.delete(code);
 }, 10000);
 setInterval(() => {
   for (const ws of wss.clients) {
