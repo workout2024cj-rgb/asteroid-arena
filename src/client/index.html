@@ -21,62 +21,62 @@
 <div id="ui" class="hidden">
   <button id="lbBtn" aria-label="Leaderboard"></button>
   <button id="fsBtn" aria-label="Full screen" class="hidden"></button>
-  <button id="shopBtn" class="hidden">SHOP <span class="key pcOnly hidden">(B)</span></button>
+  <button id="shopBtn" class="hidden"><span data-s="hud.shop"></span> <span class="key pcOnly hidden">(B)</span></button>
   <div id="tut" class="hidden">
-    <div class="step" id="tutStep">HOW TO PLAY · 1/3</div>
+    <div class="step" id="tutStep"></div>
     <div class="txt" id="tutText"></div>
-    <div class="split"><button class="ghost" id="tutSkip">Skip</button><button id="tutNext">Next</button></div>
+    <div class="split"><button class="ghost" id="tutSkip" data-s="tutorial.skip"></button><button id="tutNext"></button></div>
   </div>
-  <button id="boostBtn">BOOST<br><span class="key pcOnly hidden">SPACE</span></button>
-  <button id="decoyBtn" class="hidden">DECOY<br><span id="decoyCount">1</span><br><span class="key pcOnly hidden">R</span></button>
+  <button id="boostBtn"><span data-s="hud.boost"></span><br><span class="key pcOnly hidden">SPACE</span></button>
+  <button id="decoyBtn" class="hidden"><span data-s="hud.decoy"></span><br><span id="decoyCount">1</span><br><span class="key pcOnly hidden">R</span></button>
   <button id="swapBtn" class="hidden"><span id="swapIcon"></span><br><span id="swapName">-</span><br><span class="key pcOnly hidden">Q</span></button>
   <div id="toast"></div>
   <div id="banner" class="hidden"><div class="b0" id="bannerTop"></div><div class="b1" id="bannerMain"></div><div class="b2" id="bannerSub"></div></div>
-  <div id="death" class="hidden"><div class="t1" id="deathT1">DESTROYED</div><div class="t2" id="deathT2"></div></div>
+  <div id="death" class="hidden"><div class="t1" id="deathT1"></div><div class="t2" id="deathT2"></div></div>
   <div id="shop" class="hidden">
     <div class="head">
       <span class="cash" id="shopCash">$0</span>
-      <div class="seg"><button id="tabUp" class="on">Upgrades</button><button id="tabWp">Weapons</button></div>
-      <button class="ghost" id="shopClose">Close</button>
+      <div class="seg"><button id="tabUp" class="on" data-s="shop.upgrades"></button><button id="tabWp" data-s="shop.weapons"></button></div>
+      <button class="ghost" id="shopClose" data-s="shop.close"></button>
     </div>
     <div class="list" id="shopList"></div>
   </div>
   <div id="board" class="hidden">
     <div class="head" style="display:flex;justify-content:space-between;align-items:center;font-weight:700">
-      <span>LEADERBOARD <small id="boardCode" style="color:var(--dim);font-family:'Press Start 2P',monospace;font-size:9px;margin-left:6px"></small></span><button class="x" id="boardClose"></button>
+      <span><span data-s="board.title"></span> <small id="boardCode" style="color:var(--dim);font-family:'Press Start 2P',monospace;font-size:9px;margin-left:6px"></small></span><button class="x" id="boardClose"></button>
     </div>
     <div id="boardTeams" class="teams hidden"></div>
     <div id="boardRows" style="margin-top:6px"></div>
-    <div class="split"><button class="ghost" id="howBtn">How to play</button><button class="ghost" id="quitBtn">Leave match</button></div>
+    <div class="split"><button class="ghost" id="howBtn" data-s="board.howTo"></button><button class="ghost" id="quitBtn" data-s="board.leave"></button></div>
   </div>
 </div>
 
 <button id="muteBtn" aria-label="Sound"></button>
 <div id="crt"></div>
 <div id="volPanel" class="hidden">
-  <label>Music <span id="volMv"></span><input id="volM" type="range" min="0" max="100" step="5"></label>
-  <label>Effects <span id="volSv"></span><input id="volS" type="range" min="0" max="100" step="5"></label>
-  <label class="chk"><input id="crtChk" type="checkbox"> Scanlines</label>
+  <label><b data-s="misc.music"></b> <span id="volMv"></span><input id="volM" type="range" min="0" max="100" step="5"></label>
+  <label><b data-s="misc.effects"></b> <span id="volSv"></span><input id="volS" type="range" min="0" max="100" step="5"></label>
+  <label class="chk"><input id="crtChk" type="checkbox"> <b data-s="misc.scanlines"></b></label>
 </div>
-<div id="reconn" class="hidden"><div>RECONNECTING…</div><div class="t2" id="reconnT">Your ship is waiting with shields up</div></div>
+<div id="reconn" class="hidden"><div data-s="misc.reconnTitle"></div><div class="t2" id="reconnT"></div></div>
 <div id="menu" class="screen">
   <div class="card">
     <div class="menuGrid">
       <div class="menuL">
-        <h1 id="menuTitle">ASTEROID<br>ARENA</h1>
-        <div class="sub"><span id="menuSub">Collect asteroids and bring them back to your base.</span><br><span id="menuSub2" style="color:var(--accent)">(And kill your friends in the process lol)</span></div>
-        <div class="iosTip hidden" id="iosTip">On iPhone, play full screen: tap <b>Share</b> <span id="shareIcon"></span> in Safari, choose <b>Add to Home Screen</b>, then open Asteroid Arena from your home screen.</div>
+        <h1 id="menuTitle"></h1>
+        <div class="sub"><span data-s="menu.sub"></span><br><span data-s="menu.sub2" style="color:var(--accent)"></span></div>
+        <div class="iosTip hidden" id="iosTip"></div>
       </div>
       <div class="menuR">
-        <input id="nameInput" maxlength="12" placeholder="Your name" autocomplete="off" spellcheck="false">
-        <button id="createBtn" disabled>Create lobby</button>
-        <div class="split"><button class="ghost" id="menuHowBtn">How to play</button><button class="ghost" id="practiceBtn" disabled>Practice vs bots</button></div>
-        <div class="or" id="menuOr">OR JOIN WITH A CODE</div>
+        <input id="nameInput" maxlength="12" data-ph="menu.namePlaceholder" autocomplete="off" spellcheck="false">
+        <button id="createBtn" data-s="menu.create" disabled></button>
+        <div class="split"><button class="ghost" id="menuHowBtn" data-s="menu.howTo"></button><button class="ghost" id="practiceBtn" data-s="menu.practice" disabled></button></div>
+        <div class="or" id="menuOr" data-s="menu.or"></div>
         <div class="row">
-          <input id="codeInput" maxlength="6" inputmode="numeric" pattern="[0-9]*" placeholder="6-digit code" autocomplete="off">
-          <button id="joinBtn" disabled>Join</button>
+          <input id="codeInput" maxlength="6" inputmode="numeric" pattern="[0-9]*" data-ph="menu.codePlaceholder" autocomplete="off">
+          <button id="joinBtn" data-s="menu.join" disabled></button>
         </div>
-        <div class="status" id="menuStatus">Connecting…</div>
+        <div class="status" id="menuStatus"></div>
       </div>
     </div>
   </div>
@@ -84,48 +84,41 @@
 
 <div id="howto" class="screen hidden">
   <div class="card">
-    <h1 style="font-size:18px">HOW TO PLAY</h1>
+    <h1 style="font-size:18px" data-s="how.title"></h1>
     <div class="howGrid">
       <div>
-        <h3>GOAL</h3>
-        <p>Bank the most points in 15 minutes. Points come from <b>delivering ore</b> to your base, and from <b>stealing</b> them in kills.</p>
-        <h3 id="ctrlTitle">CONTROLS</h3>
-        <div class="touchOnly">
-          <p><b>Left thumb</b>: drag to fly. <b>Right thumb</b>: drag to aim, <b>push to the edge to fire</b>. <b>BOOST</b> dashes, <b>&#8646;</b> swaps weapons. <b>Tap an asteroid</b> to mine it.</p>
-        </div>
-        <div class="pcOnly hidden">
-          <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly &middot; <b>mouse</b> aims &middot; <b>hold left click</b> to fire</p>
-          <p><kbd>Space</kbd> boost &middot; <kbd>Q</kbd> or <b>scroll</b> swap weapons</p>
-          <p><b>Right-click an asteroid</b> or <kbd>E</kbd> to mine &middot; <kbd>B</kbd> shop at base</p>
-          <p><kbd>R</kbd> holo decoy &middot; <kbd>Tab</kbd> scores &middot; <kbd>F</kbd> full screen &middot; <kbd>Esc</kbd> close menus</p>
-        </div>
-        <h3>MINING</h3>
-        <p>Common ore is near the edge. <b>Rare ore is only in the core</b>, inside the debris ring. Everyone wants it, so expect a fight.</p>
+        <h3 data-s="how.goalH"></h3>
+        <p data-s="how.goal"></p>
+        <h3 id="ctrlTitle" data-s="how.controlsH"></h3>
+        <div class="touchOnly"><p data-s="how.touch"></p></div>
+        <div class="pcOnly hidden"><p data-s="how.pc1"></p><p data-s="how.pc2"></p><p data-s="how.pc3"></p><p data-s="how.pc4"></p></div>
+        <h3 data-s="how.miningH"></h3>
+        <p data-s="how.mining"></p>
       </div>
       <div>
-        <h3>BANKING &amp; SHOP</h3>
-        <p>Follow the <b>H</b> arrow home. Cargo turns into points and cash. Spend cash in the <b>SHOP</b> at base. Weapons you buy are yours to keep; equip any two.</p>
-        <h3>COMBAT</h3>
-        <p>A kill drops their cargo (yours for 5s) and <b>steals some of their points</b>: the leader (&#9819;) loses the most, last place the least. Killing the leader pays a <b>big bounty</b>.</p>
-        <p style="margin-top:4px"><b>Missiles</b> lose their lock if you <b>boost</b> or duck behind an asteroid. A <b>Holo Decoy</b> (from derelict crates, or $300 in the shop) sends out a fake copy of your ship that fools enemies and missiles.</p>
-        <h3>COMEBACKS</h3>
-        <p>Players who are behind earn <b>up to +50%</b> per delivery. The <b>last 3 minutes score double</b>, and huge rare-ore drops land in the core. In the <b>last 30 seconds</b>, whoever carries the richest cargo is revealed to everyone: bank it for a big bonus, or hunt it down.</p>
+        <h3 data-s="how.bankH"></h3>
+        <p data-s="how.bank"></p>
+        <h3 data-s="how.combatH"></h3>
+        <p data-s="how.combat"></p>
+        <p style="margin-top:4px" data-s="how.items"></p>
+        <h3 data-s="how.comebackH"></h3>
+        <p data-s="how.comeback"></p>
       </div>
     </div>
-    <div class="split" style="margin-top:6px"><button class="ghost" id="howBack">Back</button><button id="howPractice">Practice vs bots</button></div>
+    <div class="split" style="margin-top:6px"><button class="ghost" id="howBack" data-s="how.back"></button><button id="howPractice" data-s="menu.practice"></button></div>
   </div>
 </div>
 
 <div id="installHelp" class="help hidden">
   <div class="card">
-    <div class="label">FULL SCREEN ON IPHONE</div>
+    <div class="label" data-s="menu.installTitle"></div>
     <ol>
-      <li>Tap the <b>Share</b> button in Safari (square with an arrow).</li>
-      <li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
-      <li>Open <b>Asteroid Arena</b> from your home screen. No tabs or bars.</li>
+      <li data-s="menu.install1"></li>
+      <li data-s="menu.install2"></li>
+      <li data-s="menu.install3"></li>
     </ol>
-    <div class="small">iPhone Safari doesn't let websites go full screen by themselves, so this is the way to do it.</div>
-    <button id="installOk">Got it</button>
+    <div class="small" data-s="menu.installNote"></div>
+    <button id="installOk" data-s="menu.gotIt"></button>
   </div>
 </div>
 
@@ -133,18 +126,18 @@
   <div class="card">
     <div class="lobbyGrid">
       <div>
-        <div class="label">LOBBY CODE</div>
+        <div class="label" data-s="lobby.code"></div>
         <div class="code" id="lobbyCode">------</div>
-        <div class="label" id="lobbyCount">1/8 ships</div>
-        <div class="seg"><button id="modeFfa" class="on">Free-for-All</button><button id="modeTeam">Teams</button></div>
-        <button id="teamBtn" class="ghost hidden">Switch team</button>
+        <div class="label" id="lobbyCount"></div>
+        <div class="seg"><button id="modeFfa" class="on" data-s="lobby.ffa"></button><button id="modeTeam" data-s="lobby.teams"></button></div>
+        <button id="teamBtn" class="ghost hidden" data-s="lobby.switchTeam"></button>
         <div id="botBox">
-          <div class="seg" id="diffSeg"><button data-d="0">Easy</button><button data-d="1" class="on">Normal</button><button data-d="2">Hard</button></div>
-          <button id="addBotBtn" class="ghost">Add bot</button>
+          <div class="seg" id="diffSeg"><button data-d="0" data-s="lobby.easy"></button><button data-d="1" class="on" data-s="lobby.normal"></button><button data-d="2" data-s="lobby.hard"></button></div>
+          <button id="addBotBtn" class="ghost" data-s="lobby.addBot"></button>
         </div>
-        <button id="startBtn" class="hidden">Start match</button>
-        <div class="status" id="waitMsg">Waiting for the host to start…</div>
-        <div class="split"><button id="shareBtn" class="ghost">Invite</button><button id="leaveBtn" class="ghost">Leave</button></div>
+        <button id="startBtn" class="hidden" data-s="lobby.start"></button>
+        <div class="status" id="waitMsg" data-s="lobby.waiting"></div>
+        <div class="split"><button id="shareBtn" class="ghost" data-s="lobby.invite"></button><button id="leaveBtn" class="ghost" data-s="lobby.leave"></button></div>
         <div class="status" id="lobbyStatus"></div>
       </div>
       <div><ul id="playerList"></ul></div>
@@ -154,22 +147,22 @@
 
 <div id="end" class="screen hidden">
   <div class="card">
-    <div class="label">MATCH OVER</div>
+    <div class="label" data-s="end.over"></div>
     <div id="endTitle"></div>
     <div id="endTeams" class="teams hidden"></div>
     <div class="endGrid">
       <div id="endRows" style="margin-top:4px"></div>
       <div>
         <div id="endAwards"></div>
-        <button id="againBtn" class="hidden">Play again</button>
-        <div class="status" id="endWait">Waiting for the host…</div>
-        <button id="endLeaveBtn" class="ghost">Leave</button>
+        <button id="againBtn" class="hidden" data-s="end.again"></button>
+        <div class="status" id="endWait" data-s="end.waitHost"></div>
+        <button id="endLeaveBtn" class="ghost" data-s="end.leave"></button>
       </div>
     </div>
   </div>
 </div>
 
-<div id="rotate">Turn your phone sideways to play</div>
+<div id="rotate" data-s="menu.rotate"></div>
 
 <script>
 /*@JS*/

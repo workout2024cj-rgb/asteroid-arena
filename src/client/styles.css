@@ -100,6 +100,7 @@
   body.playing #volPanel { right: calc(var(--sar) + 208px); }
   #volPanel label { display: block; font-size: 12px; font-weight: 700; letter-spacing: .5px; margin: 2px 0 8px; }
   #volPanel label span { float: right; opacity: .7; }
+  #volPanel label b { font-weight: inherit; }
   #volPanel input { display: block; width: 100%; margin-top: 4px; accent-color: #7df9ff; }
   #muteBtn small { position: absolute; bottom: 1px; left: 0; right: 0; font-size: 7px; font-weight: 800; letter-spacing: .5px; }
   #reconn {

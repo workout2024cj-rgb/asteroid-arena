@@ -96,7 +96,7 @@ function handleTap(sx, sy) {
   const mine = myShipArr();
   if (mine && mine[9] === best.id) { sendMsg({ t: 'm', id: 0 }); return; }
   if (Math.hypot(best.x - me.x, best.y - me.y) > info.mr + astR(best) + 40) {
-    floaters.push({ x: best.x, y: best.y - astR(best) - 10, text: 'Too far', life: 1, max: 1, color: '#8a97b8', size: 13 });
+    floaters.push({ x: best.x, y: best.y - astR(best) - 10, text: STRINGS.hud.tooFar, life: 1, max: 1, color: '#8a97b8', size: 13 });
     return;
   }
   sendMsg({ t: 'm', id: best.id });

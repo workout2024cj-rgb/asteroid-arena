@@ -1,3 +1,11 @@
+// ---------- Words (all of them live in strings.js) ----------
+const lookup = path => path.split('.').reduce((o, k) => o[k], STRINGS);
+for (const e of document.querySelectorAll('[data-s]')) e.innerHTML = say(lookup(e.dataset.s));
+for (const e of document.querySelectorAll('[data-ph]')) e.placeholder = say(lookup(e.dataset.ph));
+$('menuTitle').innerHTML = STRINGS.gameName.toUpperCase().split(' ').join('<br>');
+document.title = STRINGS.gameName;
+$('iosTip').innerHTML = say(STRINGS.menu.iosTip, { share: '<span id="shareIcon"></span>' });
+
 // ---------- Screens ----------
 function setMenuStatus(t) { $('menuStatus').textContent = t; }
 function updateButtons() { $('createBtn').disabled = !connected; $('joinBtn').disabled = !connected; $('practiceBtn').disabled = !connected; $('howPractice').disabled = !connected; }
@@ -42,10 +50,11 @@ function renderLobby() {
     const li = el('li');
     const dot = el('span', 'dot'); dot.style.background = p.color;
     const tags = [];
-    if (p.bot) tags.push(['Easy', 'Normal', 'Hard'][p.diff] + ' bot');
-    if (p.id === hostId) tags.push('host');
-    if (p.id === myId) tags.push('you');
-    if (p.away) tags.push('reconnecting…');
+    const L = STRINGS.lobby;
+    if (p.bot) tags.push(say(L.botTag, { level: [L.easy, L.normal, L.hard][p.diff] }));
+    if (p.id === hostId) tags.push(L.host);
+    if (p.id === myId) tags.push(L.you);
+    if (p.away) tags.push(L.away);
     li.append(dot, el('span', '', p.name), el('span', 'tag', tags.join(' · ')));
     if (isHost && p.bot) {
       const x = el('button', 'x', ''); x.innerHTML = iconSVG('close', 2);
@@ -54,7 +63,7 @@ function renderLobby() {
     }
     ul.append(li);
   }
-  $('lobbyCount').textContent = `${list.length}/8 ships`;
+  $('lobbyCount').textContent = say(STRINGS.lobby.ships, { n: list.length });
   $('modeFfa').classList.toggle('on', mode !== 'team');
   $('modeTeam').classList.toggle('on', mode === 'team');
   $('modeFfa').disabled = !isHost; $('modeTeam').disabled = !isHost;
@@ -69,28 +78,30 @@ function showEnd() {
   $('end').classList.remove('hidden');
   const r = results;
   if (!r) return;
-  $('endTitle').textContent = r.winner === 'Draw' ? "It's a draw!" : `${r.winner} wins!`;
+  $('endTitle').textContent = r.winner === 'Draw' ? STRINGS.end.draw : say(STRINGS.end.wins, { name: r.teams ? (r.winner === 'Blue' ? STRINGS.end.blue : STRINGS.end.red) : r.winner });
   const teams = $('endTeams');
   teams.classList.toggle('hidden', !r.teams);
   teams.innerHTML = '';
   if (r.teams) {
-    const a = el('span', '', `Blue ${r.teams[0].toLocaleString()}`); a.style.color = '#4fc3ff';
-    const b = el('span', '', `Red ${r.teams[1].toLocaleString()}`); b.style.color = '#ff6b6b';
+    const a = el('span', '', say(STRINGS.board.blue, { n: r.teams[0].toLocaleString() })); a.style.color = '#4fc3ff';
+    const b = el('span', '', say(STRINGS.board.red, { n: r.teams[1].toLocaleString() })); b.style.color = '#ff6b6b';
     teams.append(a, b);
   }
   const rows = $('endRows'); rows.innerHTML = '';
   r.standings.forEach((s, i) => {
     const row = el('div', 'lbRow' + (s[0] === myId ? ' me' : ''));
     const dot = el('span', 'dot'); dot.style.background = s[2];
-    row.append(el('span', 'rk', String(i + 1)), dot, el('span', '', s[1] + (s[7] ? ' (bot)' : '')),
+    row.append(el('span', 'rk', String(i + 1)), dot, el('span', '', s[1] + (s[7] ? ' ' + STRINGS.end.bot : '')),
       el('span', 'sc', s[4].toLocaleString()), el('span', 'kd', `${s[5]}/${s[6]}`));
     rows.append(row);
   });
   const aw = $('endAwards'); aw.innerHTML = '';
   for (const a of r.awards) {
     const row = el('div', 'award');
-    const left = el('span'); left.append(el('b', '', a[0]), document.createTextNode('  ' + a[1]));
-    row.append(left, el('span', 'tag', a[2]));
+    // a = [key, name, number], or an already written [title, name, detail]
+    const def = STRINGS.awards[a[0] === 'survivor' && a[2] === 1 ? 'survivorOne' : a[0]];
+    const left = el('span'); left.append(el('b', '', def ? def[0] : a[0]), document.createTextNode('  ' + a[1]));
+    row.append(left, el('span', 'tag', !def ? a[2] : a[2] == null ? '' : say(def[1], { n: a[2].toLocaleString() })));
     aw.append(row);
   }
   const isHost = hostId === myId;
@@ -118,17 +129,7 @@ $('fsBtn').onclick = () => { if (canFullscreen()) goFullscreen(); else $('instal
 $('installOk').onclick = () => $('installHelp').classList.add('hidden');
 
 // ---------- First-time tutorial ----------
-const TUT_TOUCH = [
-  'Fly: put your <b>left thumb</b> anywhere on the left side of the screen and drag.',
-  'Shoot: put your <b>right thumb</b> on the right side and drag to aim. <b>Push all the way to the edge to fire</b>: the circle turns red.',
-  'Mine: <b>tap an asteroid</b> to lock your mining laser on. When cargo is full, follow the <b>H</b> arrow home to bank it and open the <b>SHOP</b>.',
-];
-const TUT_PC = [
-  'Fly with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> (or the arrow keys). Tap <kbd>Space</kbd> to boost.',
-  'Aim with the <b>mouse</b> and <b>hold left click to fire</b>. Press <kbd>Q</kbd> or <b>scroll</b> to swap weapons.',
-  '<b>Right-click an asteroid</b> (or press <kbd>E</kbd> near one) to mine. When cargo is full, follow the <b>H</b> arrow home, then press <kbd>B</kbd> for the shop. <kbd>Tab</kbd> shows scores.',
-];
-const tutList = () => inputMode === 'pc' ? TUT_PC : TUT_TOUCH;
+const tutList = () => STRINGS.tutorial[inputMode === 'pc' ? 'pc' : 'touch'];
 let tutStep = -1;
 function showTut(i) {
   tutStep = i;
@@ -138,9 +139,9 @@ function showTut(i) {
     try { localStorage.setItem('aa_tut', '1'); } catch (_) {}
     return;
   }
-  $('tutStep').textContent = `HOW TO PLAY · ${i + 1}/${TUT.length}`;
-  $('tutText').innerHTML = TUT[i];
-  $('tutNext').textContent = i === TUT.length - 1 ? 'Got it' : 'Next';
+  $('tutStep').textContent = say(STRINGS.tutorial.step, { n: i + 1, total: TUT.length });
+  $('tutText').innerHTML = say(TUT[i]);
+  $('tutNext').textContent = i === TUT.length - 1 ? STRINGS.tutorial.done : STRINGS.tutorial.next;
   $('tut').classList.remove('hidden');
 }
 $('tutNext').onclick = () => showTut(tutStep + 1);
@@ -149,7 +150,7 @@ $('howBtn').onclick = () => { boardOpen = false; showTut(0); };
 let learned = { move: 0, fire: 0 };
 try { if (localStorage.getItem('aa_learned')) learned = { move: 99, fire: 99 }; } catch (_) {}
 function getName() {
-  const n = $('nameInput').value.trim() || 'Pilot';
+  const n = $('nameInput').value.trim() || STRINGS.menu.defaultName;
   try { localStorage.setItem('aa_name', n); } catch (_) {}
   return n;
 }
@@ -161,7 +162,7 @@ $('menuHowBtn').onclick = () => { $('menu').classList.add('hidden'); $('howto').
 $('howBack').onclick = () => { $('howto').classList.add('hidden'); $('menu').classList.remove('hidden'); };
 $('joinBtn').onclick = () => {
   const code = $('codeInput').value.replace(/\D/g, '');
-  if (code.length !== 6) { setMenuStatus('Codes are 6 digits.'); return; }
+  if (code.length !== 6) { setMenuStatus(STRINGS.menu.badCode); return; }
   goFullscreen(); sendMsg({ t: 'join', code, name: getName() });
 };
 $('codeInput').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); });
@@ -181,8 +182,8 @@ $('quitBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''
 $('againBtn').onclick = () => sendMsg({ t: 'again' });
 $('shareBtn').onclick = () => {
   const url = `${location.origin}/?code=${lobbyCode}`;
-  if (navigator.share) navigator.share({ title: 'Asteroid Arena', text: `Join my Asteroid Arena lobby: ${lobbyCode}`, url }).catch(() => {});
-  else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => { $('lobbyStatus').textContent = 'Invite link copied'; }).catch(() => {});
+  if (navigator.share) navigator.share({ title: STRINGS.gameName, text: say(STRINGS.lobby.shareText, { code: lobbyCode }), url }).catch(() => {});
+  else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => { $('lobbyStatus').textContent = STRINGS.lobby.copied; }).catch(() => {});
 };
 $('boostBtn').addEventListener('pointerdown', e => { e.preventDefault(); boostQueued = true; });
 $('swapBtn').addEventListener('pointerdown', e => { e.preventDefault(); sendMsg({ t: 'sw' }); });
@@ -216,14 +217,14 @@ if (urlCode) $('codeInput').value = urlCode.replace(/\D/g, '').slice(0, 6);
 // ---------- HTML panels (updated a few times a second) ----------
 let shopKey = '', boardKey = '';
 function updatePanels() {
-  $('boardCode').textContent = lobbyCode ? `CODE ${lobbyCode}${rtt ? ' · ' + Math.round(rtt) + 'MS' : ''}` : '';
+  $('boardCode').textContent = lobbyCode ? say(STRINGS.board.code, { code: lobbyCode }) + (rtt ? say(STRINGS.board.ms, { n: Math.round(rtt) }) : '') : '';
   if (phase !== 'playing' || !info) return;
   // death banner
   const dead = !info.al;
   $('death').classList.toggle('hidden', !dead);
   if (dead) {
-    $('deathT1').textContent = info.k ? `DESTROYED BY ${pname(info.k).toUpperCase()}` : 'DESTROYED';
-    $('deathT2').textContent = (lostPts ? `Lost ${lostPts.toLocaleString()} pts · ` : '') + `Respawning in ${info.rs}`;
+    $('deathT1').textContent = info.k ? say(STRINGS.death.by, { name: pname(info.k).toUpperCase() }) : STRINGS.death.title;
+    $('deathT2').textContent = (lostPts ? say(STRINGS.death.lost, { n: lostPts.toLocaleString() }) : '') + say(STRINGS.death.respawn, { s: info.rs });
   } else lostPts = 0;
   // shop
   if (!info.dk) { shopDismissed = false; shopForced = false; }
@@ -237,7 +238,7 @@ function updatePanels() {
   if (hasDecoy) $('decoyCount').textContent = '\u00D7' + info.dc;
   const two = info.al && info.sl && info.sl[1] >= 0;
   $('swapBtn').classList.toggle('hidden', !two || !!showShop);
-  if (two) $('swapName').textContent = WEAPONS[info.sl[1 - info.act]][4];
+  if (two) $('swapName').textContent = weaponText(info.sl[1 - info.act])[2];
   if (showShop) {
     const key = [shopTab, info.c, info.w, info.dc, info.sl.join(','), info.own.join(','), info.u.join('')].join('|');
     if (key !== shopKey) { shopKey = key; renderShop(); }
@@ -252,11 +253,13 @@ function updatePanels() {
     if (key !== boardKey) { boardKey = key; renderBoard(); }
   }
 }
+const weaponText = i => STRINGS.weapons[WEAPONS[i][0]] || [WEAPONS[i][1], WEAPONS[i][2], WEAPONS[i][4]];
 function renderShop() {
   $('shopCash').textContent = '$' + info.c.toLocaleString();
   const list = $('shopList'); list.innerHTML = '';
   if (shopTab === 'up') {
-    UPGRADES.forEach(([k, name, desc], i) => {
+    UPGRADES.forEach(([k], i) => {
+      const [name, desc] = STRINGS.upgrades[k];
       const lvl = info.u[i];
       const row = el('div', 'item');
       const left = el('div');
@@ -264,7 +267,7 @@ function renderShop() {
       const pips = el('div', 'pips');
       for (let j = 0; j < 5; j++) pips.append(el('i', j < lvl ? 'on' : ''));
       left.append(pips);
-      const btn = el('button', lvl >= 5 ? 'own' : '', lvl >= 5 ? 'MAX' : 'Buy $' + UPGRADE_COST[lvl]);
+      const btn = el('button', lvl >= 5 ? 'own' : '', lvl >= 5 ? STRINGS.shop.max : say(STRINGS.shop.buy, { n: UPGRADE_COST[lvl] }));
       btn.disabled = lvl >= 5 || info.c < UPGRADE_COST[lvl];
       if (!btn.disabled) row.classList.add('can');
       btn.onclick = () => sendMsg({ t: 'buy', u: k });
@@ -272,12 +275,12 @@ function renderShop() {
       list.append(row);
     });
   } else {
-    list.append(el('div', 'note', 'Weapons you buy are yours to keep. Two are equipped; the swap button switches between them. Equipping replaces the one in your hands.'));
+    list.append(el('div', 'note', STRINGS.shop.note));
     { // Holo Decoy charges
       const row = el('div', 'item');
       const left = el('div');
-      left.append(el('div', 'nm', `Holo Decoy  \u00D7${info.dc}/2`), el('div', 'ds', 'Fake copy of your ship. Fools enemies and their missiles.'));
-      const btn = el('button', info.dc >= 2 ? 'own' : '', info.dc >= 2 ? 'FULL' : 'Buy $300');
+      left.append(el('div', 'nm', say(STRINGS.shop.decoy, { n: info.dc })), el('div', 'ds', STRINGS.shop.decoyDesc));
+      const btn = el('button', info.dc >= 2 ? 'own' : '', info.dc >= 2 ? STRINGS.shop.full : say(STRINGS.shop.buy, { n: 300 }));
       btn.disabled = info.dc >= 2 || info.c < 300;
       if (!btn.disabled) row.classList.add('can');
       btn.onclick = () => sendMsg({ t: 'buy', d: 1 });
@@ -286,16 +289,16 @@ function renderShop() {
     }
     const order = WEAPONS.map((w, i) => i).sort((a, b) => WEAPONS[a][3] - WEAPONS[b][3]);
     for (const i of order) {
-      const [k, name, desc, price] = WEAPONS[i];
+      const [k, , , price] = WEAPONS[i], [name, desc] = weaponText(i);
       const row = el('div', 'item');
       const left = el('div');
       left.append(el('div', 'nm', name), el('div', 'ds', desc));
       const slot = info.sl.indexOf(i), owned = info.own.includes(i);
       let btn;
-      if (slot >= 0) { btn = el('button', 'own', info.act === slot ? 'IN HAND' : `EQUIPPED`); btn.disabled = true; }
-      else if (owned) { btn = el('button', '', 'Equip'); btn.onclick = () => sendMsg({ t: 'eq', w: k }); row.classList.add('can'); }
+      if (slot >= 0) { btn = el('button', 'own', info.act === slot ? STRINGS.shop.inHand : STRINGS.shop.equipped); btn.disabled = true; }
+      else if (owned) { btn = el('button', '', STRINGS.shop.equip); btn.onclick = () => sendMsg({ t: 'eq', w: k }); row.classList.add('can'); }
       else {
-        btn = el('button', '', 'Buy $' + price.toLocaleString());
+        btn = el('button', '', say(STRINGS.shop.buy, { n: price.toLocaleString() }));
         btn.disabled = info.c < price;
         if (!btn.disabled) row.classList.add('can');
         btn.onclick = () => sendMsg({ t: 'buy', w: k });
@@ -310,8 +313,8 @@ function renderBoard() {
   t.classList.toggle('hidden', !global.ts);
   t.innerHTML = '';
   if (global.ts) {
-    const a = el('span', '', `Blue ${global.ts[0].toLocaleString()}`); a.style.color = '#4fc3ff';
-    const b = el('span', '', `Red ${global.ts[1].toLocaleString()}`); b.style.color = '#ff6b6b';
+    const a = el('span', '', say(STRINGS.board.blue, { n: global.ts[0].toLocaleString() })); a.style.color = '#4fc3ff';
+    const b = el('span', '', say(STRINGS.board.red, { n: global.ts[1].toLocaleString() })); b.style.color = '#ff6b6b';
     t.append(a, b);
   }
   const rows = $('boardRows'); rows.innerHTML = '';

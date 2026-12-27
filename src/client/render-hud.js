@@ -24,17 +24,17 @@ function drawHud(shipList) {
   if (info) {
     ctx.font = '400 14px "Press Start 2P", monospace';
     const golden = activeType('golden'), rush = activeType('rush');
-    const parts = [[`${info.sc.toLocaleString()} PTS`, '#d6f9ff'], [`$${info.c.toLocaleString()}`, '#ffd166'],
+    const parts = [[say(STRINGS.hud.pts, { n: info.sc.toLocaleString() }), '#d6f9ff'], [`$${info.c.toLocaleString()}`, '#ffd166'],
       [fmtTime(global ? global.tl : 0), golden ? '#ffd166' : rush ? '#06d6a0' : '#5ff2f2']];
     let x = x0;
     for (const [t, c] of parts) { shadowText(t, x, 28, c); x += ctx.measureText(t).width + 18; }
     ctx.font = '400 8px "Press Start 2P", monospace'; ctx.fillStyle = '#8d88d6';
     const tags = [];
-    if (golden) tags.push('FINAL 3 MIN: 2X POINTS'); else if (rush) tags.push('RUSH +50%');
-    if (info.cm > 1.01) tags.push(`CATCH-UP +${Math.round((info.cm - 1) * 100)}%`);
-    if (info.al && leaderId() === myId) tags.push(`$${global && global.bty || ''} BOUNTY ON YOU`);
-    if (info.ud) tags.push(`UNDERDOG +${info.ud === 2 ? 35 : 20}% DMG`);
-    if (info.al) tags.push(WEAPONS[info.w][1].toUpperCase());
+    if (golden) tags.push(STRINGS.hud.goldenTag); else if (rush) tags.push(STRINGS.hud.rushTag);
+    if (info.cm > 1.01) tags.push(say(STRINGS.hud.catchUpTag, { n: Math.round((info.cm - 1) * 100) }));
+    if (info.al && leaderId() === myId) tags.push(say(STRINGS.hud.bountyOnYou, { n: global && global.bty || '' }));
+    if (info.ud) tags.push(say(STRINGS.hud.underdogTag, { n: info.ud === 2 ? 35 : 20 }));
+    if (info.al) tags.push(weaponText(info.w)[0].toUpperCase());
     ctx.fillText(tags.filter(Boolean).join(' · '), x0, 47);
   }
   // kill feed
@@ -43,7 +43,7 @@ function drawHud(shipList) {
   ctx.font = '400 12px "Jersey 10", monospace';
   killfeed.forEach((k, i) => {
     const y = (info && !info.al ? 96 : 64) + i * 17;
-    const kn = k.k ? pname(k.k) : 'Space', vn = pname(k.v);
+    const kn = k.k ? pname(k.k) : STRINGS.hud.space, vn = pname(k.v);
     const kw = ctx.measureText(kn).width, mid = '  >  ', mw = ctx.measureText(mid).width, vw = ctx.measureText(vn).width;
     let x = W / 2 - (kw + mw + vw) / 2;
     ctx.textAlign = 'left';
@@ -59,15 +59,15 @@ function drawHud(shipList) {
   pixBar(bx, by - 17, bw / 2 - 5, 8, info.s / info.ms, '#5ff2f2', 6);                              // shield
   pixBar(bx + bw / 2 + 5, by - 17, bw / 2 - 5, 8, Math.min(1, hf), hf > 0.4 ? '#3ee8a0' : '#ff5c7a', 6); // hull
   ctx.font = '400 8px "Press Start 2P", monospace'; ctx.textAlign = 'center';
-  shadowText(cf >= 0.999 ? `CARGO FULL · $${info.cv} · HEAD HOME` : `CARGO ${Math.floor(info.cu)}/${info.cap} · $${info.cv}`, W / 2, by - 27, '#d6f9ff');
+  shadowText(say(cf >= 0.999 ? STRINGS.hud.cargoFull : STRINGS.hud.cargo, { units: Math.floor(info.cu), cap: info.cap, value: info.cv }), W / 2, by - 27, '#d6f9ff');
   // status
   ctx.font = '700 13px "Silkscreen", monospace';
-  if (info.dis > 0) { ctx.fillStyle = '#7df9ff'; ctx.fillText('ENGINES OFFLINE', W / 2, H / 2 - 50); }
-  if (info.h / info.mh < 0.35) { ctx.fillStyle = '#ff5d5d'; ctx.fillText('HULL CRITICAL · REPAIR AT BASE', W / 2, by - 46); }
+  if (info.dis > 0) { ctx.fillStyle = '#7df9ff'; ctx.fillText(STRINGS.hud.enginesOffline, W / 2, H / 2 - 50); }
+  if (info.h / info.mh < 0.35) { ctx.fillStyle = '#ff5d5d'; ctx.fillText(STRINGS.hud.hullCritical, W / 2, by - 46); }
   if (renderMe) {
     for (const b of bases) {
       if (b[0] === info.tm) continue;
-      if (Math.hypot(b[1] - renderMe.x, b[2] - renderMe.y) < b[3] * 1.35) { ctx.fillStyle = '#ff4d4d'; ctx.fillText(b[4] ? 'TURRET LOCKING ON!' : 'ENEMY BASE', W / 2, H / 2 + 60); }
+      if (Math.hypot(b[1] - renderMe.x, b[2] - renderMe.y) < b[3] * 1.35) { ctx.fillStyle = '#ff4d4d'; ctx.fillText(b[4] ? STRINGS.hud.turretLock : STRINGS.hud.enemyBase, W / 2, H / 2 + 60); }
     }
   }
   // boost button cooldown
@@ -150,13 +150,13 @@ function drawStick(s) {
   }
   ctx.fillStyle = firing ? 'rgba(255,107,107,0.6)' : 'rgba(255,255,255,0.28)';
   circle(s.ox + s.x * STICK_R, s.oy + s.y * STICK_R, 22); ctx.fill();
-  if (firing) stickLabel('FIRE', s.ox, s.oy - STICK_R - 10, '#ff6b6b', 13);
-  else if (right && aimHold > 0.8 && learned.fire < 99 && inputMode === 'touch') stickLabel('push further to fire', s.ox, s.oy - STICK_R - 10, '#ffd166');
+  if (firing) stickLabel(STRINGS.hud.fire, s.ox, s.oy - STICK_R - 10, '#ff6b6b', 13);
+  else if (right && aimHold > 0.8 && learned.fire < 99 && inputMode === 'touch') stickLabel(STRINGS.hud.pushFurther, s.ox, s.oy - STICK_R - 10, '#ffd166');
 }
 // Computer: a small key legend until you've moved and fired a bit
 function drawKeyLegend() {
   if (learned.move >= 30 && learned.fire >= 30) return;
-  const lines = [['WASD', 'fly'], ['MOUSE', 'aim'], ['HOLD CLICK', 'fire'], ['SPACE', 'boost'], ['Q / SCROLL', 'swap'], ['RIGHT-CLICK / E', 'mine'], ['R', 'decoy'], ['B', 'shop'], ['TAB', 'scores']];
+  const lines = STRINGS.hud.keys;
   const x = SAL + 14, y0 = H - 20 - lines.length * 17;
   ctx.textAlign = 'left';
   lines.forEach(([k, v], i) => {
@@ -184,8 +184,8 @@ function drawStickGhosts() {
     ctx.globalAlpha = pulse; ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
     circle(x, y, STICK_R); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = 'rgba(255,255,255,0.18)'; circle(x, y, 22); ctx.fill(); ctx.globalAlpha = 1;
-    stickLabel('MOVE', x, y - STICK_R - 26, '#e8eefc', 13);
-    stickLabel('drag here', x, y - STICK_R - 10, 'rgba(232,238,252,0.8)', 11);
+    stickLabel(STRINGS.hud.move, x, y - STICK_R - 26, '#e8eefc', 13);
+    stickLabel(STRINGS.hud.dragHere, x, y - STICK_R - 10, 'rgba(232,238,252,0.8)', 11);
   }
   if (sticks.R.id === null && learned.fire < 30) {
     const x = Math.min(W - SAR - 190, W * 0.68);
@@ -195,8 +195,8 @@ function drawStickGhosts() {
     const k = (time * 0.8) % 1, a = -Math.PI / 4;
     ctx.fillStyle = 'rgba(255,107,107,0.4)'; circle(x + Math.cos(a) * STICK_R * k, y + Math.sin(a) * STICK_R * k, 20); ctx.fill();
     ctx.globalAlpha = 1;
-    stickLabel('AIM + FIRE', x, y - STICK_R - 26, '#ff8f8f', 13);
-    stickLabel('push to edge to fire', x, y - STICK_R - 10, 'rgba(232,238,252,0.8)', 11);
+    stickLabel(STRINGS.hud.aimFire, x, y - STICK_R - 26, '#ff8f8f', 13);
+    stickLabel(STRINGS.hud.pushEdge, x, y - STICK_R - 10, 'rgba(232,238,252,0.8)', 11);
   }
 }
 
