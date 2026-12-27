@@ -538,14 +538,16 @@ function born(id) {
   return t;
 }
 const friendly = owner => owner === myId || (mode === 'team' && players.get(owner) && players.get(myId) && players.get(owner).ti === players.get(myId).ti);
-// A mine: dim while arming (1 s), then a blinking light. Enemy mines show their danger circle.
+// Numbers mirror WEAPONS.mines in server/config.js
+const MINE_ARM = 0.7, MINE_TRIGGER = 100, MINE_FUSE = 0.4, MINE_BLAST = 140;
+// A mine: dim while arming, then a blinking light. Enemy mines show their danger circle.
 function drawMine(id, x, y, owner, color) {
-  const sx = SX(x), sy = SY(y), armed = time - born(id) >= 1, mine = friendly(owner), z = 9 * scale + 3;
+  const sx = SX(x), sy = SY(y), armed = time - born(id) >= MINE_ARM, mine = friendly(owner), z = 9 * scale + 3;
   const blink = armed && (time * 2.4 + id * 0.37) % 1 < 0.3;
   if (armed && !mine) {
-    ctx.fillStyle = 'rgba(255,59,92,0.07)'; circle(sx, sy, 110 * scale); ctx.fill();
+    ctx.fillStyle = 'rgba(255,59,92,0.07)'; circle(sx, sy, MINE_TRIGGER * scale); ctx.fill();
     ctx.strokeStyle = blink ? 'rgba(255,59,92,0.95)' : 'rgba(255,59,92,0.45)'; ctx.lineWidth = PIX; ctx.setLineDash([6, 8]); ctx.lineDashOffset = time * 14;
-    circle(sx, sy, 110 * scale); ctx.stroke(); ctx.setLineDash([]);
+    circle(sx, sy, MINE_TRIGGER * scale); ctx.stroke(); ctx.setLineDash([]);
   }
   ctx.fillStyle = color; // four prongs in the owner's color
   ctx.fillRect(sx - PIX / 2, sy - z - PIX * 2, PIX, PIX * 2); ctx.fillRect(sx - PIX / 2, sy + z, PIX, PIX * 2);
@@ -554,13 +556,13 @@ function drawMine(id, x, y, owner, color) {
   if (blink) glow(sx, sy, z * 2.6, mine ? color : '#ff3b5c', 0.9);
   ctx.fillStyle = !armed ? '#ffd166' : blink ? '#ffffff' : '#7a2038';
   ctx.fillRect(sx - PIX, sy - PIX, PIX * 2, PIX * 2);
-  if (!armed) { ctx.strokeStyle = '#ffd166'; ctx.beginPath(); ctx.arc(sx, sy, z + PIX * 2, -1.57, -1.57 + 6.28 * (time - born(id))); ctx.stroke(); }
+  if (!armed) { ctx.strokeStyle = '#ffd166'; ctx.beginPath(); ctx.arc(sx, sy, z + PIX * 2, -1.57, -1.57 + 6.28 * (time - born(id)) / MINE_ARM); ctx.stroke(); }
   else if (blink && !mine && Math.hypot(x - cam.x, y - cam.y) < 420) SND.play('mineTick', 0.6, x, y);
 }
 function drawTraps() { // triggered mines: a quick flashing fuse
   mineTrips = mineTrips.filter(m => time < m.until);
   for (const m of mineTrips) {
-    const k = 1 - (m.until - time) / 0.5, on = Math.sin(time * 60) > 0, sx = SX(m.x), sy = SY(m.y), r = 110 * scale;
+    const k = Math.min(1, 1 - (m.until - time) / MINE_FUSE), on = Math.sin(time * 60) > 0, sx = SX(m.x), sy = SY(m.y), r = MINE_BLAST * scale;
     ctx.fillStyle = on ? 'rgba(255,59,92,0.28)' : 'rgba(255,200,80,0.16)'; circle(sx, sy, r); ctx.fill();
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = PIX * 2; circle(sx, sy, r); ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.3)'; circle(sx, sy, r * k); ctx.fill();
@@ -677,6 +679,22 @@ function drawBossTells() {
     }
   }
 }
+// ---------- Match twists: a small standing reminder of which rules are on ----------
+function drawTwist() {
+  const k = matchTw;
+  if (k === 'heavy') { // rings falling into the core
+    ctx.strokeStyle = '#c77dff'; ctx.lineWidth = PIX;
+    for (let i = 0; i < 4; i++) { const t = (time * 0.12 + i / 4) % 1; ctx.globalAlpha = 0.3 * t; circle(SX(0), SY(0), (1 - t) * 1900 * scale + 40); ctx.stroke(); }
+  } else if (k === 'storm') { // grit streaking past
+    ctx.fillStyle = '#ffb36b'; ctx.globalAlpha = 0.45;
+    for (let i = 0; i < 14; i++) { const x = (i * 197 + time * 520) % (W + 60) - 30, y = (i * 131 + time * 300) % (H + 60) - 30; ctx.fillRect(x, y, PIX, PIX); ctx.fillRect(x - PIX, y - PIX, PIX, PIX); ctx.fillRect(x - PIX * 2, y - PIX * 2, PIX, PIX); }
+  } else if (k === 'rich') { // gold glints
+    ctx.fillStyle = '#ffd166';
+    for (let i = 0; i < 12; i++) { const t = (time * 0.7 + i * 0.37) % 1, c = Math.floor(time * 0.7 + i * 0.37), x = ((i * 311 + c * 173) % 997) / 997 * W, y = ((i * 547 + c * 89) % 991) / 991 * H, a = Math.sin(t * Math.PI); ctx.globalAlpha = a * 0.6; ctx.fillRect(x - PIX * 2, y, PIX * 5, PIX); ctx.fillRect(x, y - PIX * 2, PIX, PIX * 5); }
+  } else if (k === 'glass') vignette('#ff5c7a', 0.5, 0.8, 0.14);
+  else if (k === 'turbo') vignette('#5ff2f2', 0.5, 0.8, 0.14);
+  ctx.globalAlpha = 1;
+}
 // ---------- Heist alarm: your base is being robbed ----------
 function drawHeistAlarm(dt) {
   if (heistT <= 0) return;
@@ -695,6 +713,10 @@ function onFx(f) {
     const [, x, y, size, ti] = f;
     SND.play(size >= 3 ? 'rockBig' : 'rock', 1, x, y);
     const color = ti >= 0 ? ORE_COLORS[ti].spec : null;
+    if (size >= 5 && time - boss.at < 0.6 && Math.hypot(x - boss.x, y - boss.y) < 90) { // the mothership going down
+      rings.push({ x, y, r0: 20, r1: 320, life: 0.8, max: 0.8, color: '#3ee8a0', w: 12 }, { x, y, r0: 10, r1: 200, life: 0.5, max: 0.5, color: '#ffffff', w: 6 });
+      addShake(11); hitStop = 0.12;
+    }
     const n = size >= 5 ? 70 : size >= 3 ? 40 : 14;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, s = (size >= 3 ? 60 : 30) + Math.random() * (size * 60);
@@ -810,11 +832,11 @@ function onFx(f) {
     emotes.set(f[1], { e: f[2], until: time + 2.6 });
     SND.play('emote', f[1] === myId ? 0.8 : 0.6);
   } else if (type === 'mnt') { // a mine was tripped: half a second to get out
-    mineTrips.push({ x: f[1], y: f[2], until: time + 0.5 });
+    mineTrips.push({ x: f[1], y: f[2], until: time + MINE_FUSE });
     SND.play('mineTick', 1.4, f[1], f[2]);
   } else if (type === 'mx') {
     const [, x, y, owner] = f;
-    rings.push({ x, y, r0: 15, r1: 110, life: 0.35, max: 0.35, color: '#ff9f43', w: 8 });
+    rings.push({ x, y, r0: 15, r1: MINE_BLAST, life: 0.35, max: 0.35, color: '#ff9f43', w: 8 });
     rings.push({ x, y, r0: 5, r1: 80, life: 0.25, max: 0.25, color: pcolor(owner), w: 5 });
     addParticle(x, y, 0, 0, 0.2, 'flash', 50);
     for (let i = 0; i < 26; i++) { const a = Math.random() * Math.PI * 2, sp = 80 + Math.random() * 260; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.3 + Math.random() * 0.4, i % 2 ? '#ffd166' : '#ff5d3d', 0, { block: 2 + (i % 3 === 0) }); }

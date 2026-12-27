@@ -127,6 +127,7 @@ function frame(now) {
     drawFinalDelivery(list);
     drawNebulae();
     drawHitFeedback(dt);
+    drawTwist();
     cam.x -= shX; cam.y -= shY;
     drawScreenEffects(dt);
     drawHeistAlarm(dt);
