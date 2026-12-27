@@ -102,3 +102,25 @@ Order: H match length, I weapons, M streaks, J boss, K heist, L contracts, N rem
 - **ui**: H + twist pickers in the lobby; 12 weapons in the shop on a phone; icons and texts; L contract line, K alarm, M wanted marker, N button; How to Play stays short.
 - **fx**: visuals and sounds for I (mine blink, disc spin and sparks, harpoon line), J mothership, K alarm, M flames. Reuse sounds.
 - **qa**: matches of 5, 10, 15 and 20 minutes all start, ramp up, reach the final phase and end; new weapons in the sim, duel and smoke tests; veto anything unfair.
+
+## Round 3 (lead, 0:30). Formats first, then who does what
+### O. New mode: Gun Game (`mode: 'gun'`, third button next to Free-for-All and Teams)
+- Everyone starts with the same weapon. Every kill moves you to the next weapon in a fixed order (12 steps, easy weapons first, Pulse last as the final kill). First player to get a kill with every weapon wins at once; otherwise the highest step at time-up wins.
+- No shop, no banking, no cargo loss: spawn with a level-2 ship, respawn 2 s, bases only as spawn points without turrets, smaller play area feel (spawn nearer the middle). Dying to the player in last place sends you back one step.
+- Score = steps, so leaderboard, end screen and `lb` keep working. `me.gs` = [step, total, nextWeaponIdx]. Default length 10 min. Supply drops, bubbles, mines on the map stay; heists and contracts off. Bots play it.
+### P. More items (the Items tab is half empty)
+- **Cargo Insurance** $250, hold 1: when you die you keep half your cargo's value as cash. `{t:'buy', i:1}`, `me.ins`.
+- **Warp Home** $350, hold 1, button only shown when owned and away from base: stand by for 2 s (visible to everyone, being hit cancels it), then you jump to your base with your cargo. `{t:'wh'}`, `me.wh`, `me.wt` = time left, fx `['wp', playerId, x, y, stage]`.
+### Q. Volatile asteroids
+- About 6 on the map, glowing cracks. Shots damage them; they blow up (radius ~170, hurts everyone, chains to other volatile rocks and mines) and leave a few ore chunks. Can't be mined. Kill credit goes to whoever set it off. They come back elsewhere after 40 s. New asteroid type at the END of the type lists.
+### R. Ship looks you unlock with career levels
+- Trail and paint patterns (stripes, camo, circuit, gold, void...) unlocked by level, picked on the menu. Client sends `sk: [paint, trail]` (small ints, server clamps) with create/join, everyone sees them. Looks only, no advantage. No accounts: level stays on the device.
+
+### Who
+- **gameplay**: finish balancing all 12, then O rules, P, Q damage. **netcode**: O lobby/world/end parts, P/Q/R wire, Q in world.js. **ui**: polish list below, O and R menus, P. **fx**: Q, R, P warp effect, boss polish. **qa**: gate, plus a "feel" review: play each length and mode with bots and report what is confusing, unfair or boring.
+### Polish seen in lead's screenshots (ui)
+- "YOU ARE WANTED" is big and permanent: show it big for 2 s, then a small icon near the health bar. Same rule for every status text.
+- Heist: show a progress bar for the robbery, and a clear "ROBBING..." state.
+- Never more than 2 centre-screen texts at the same time; queue the rest.
+- Stick hint labels ("DRAG HERE", "PUSH TO EDGE") disappear for good once the player has used the stick.
+- Items tab: use the free space for the two new items; weapon cards could show small stat bars (damage, range, speed).
