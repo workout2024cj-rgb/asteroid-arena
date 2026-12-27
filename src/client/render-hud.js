@@ -155,8 +155,8 @@ function drawHud(shipList) {
     for (const [t, c] of parts) { shadowText(t, x, 28, c); x += ctx.measureText(t).width + 18; }
     const gs = gun && info.gs;
     if (gs && gs[4] > 1) for (let i = 0; i < gs[4]; i++) { // this weapon needs more than one kill
-      ctx.fillStyle = '#191320'; ctx.fillRect(x0 + i * 13, 70, 11, 8);
-      ctx.fillStyle = i < gs[3] ? '#efb144' : '#69677c'; ctx.fillRect(x0 + 2 + i * 13, 72, 7, 4);
+      ctx.fillStyle = '#191320'; ctx.fillRect(x + i * 14, 16, 12, 12); // one pip per kill, at the end of the top line
+      ctx.fillStyle = i < gs[3] ? '#efb144' : '#69677c'; ctx.fillRect(x + 2 + i * 14, 18, 8, 8);
     }
     ctx.font = '400 15px "Jersey 10", monospace'; ctx.fillStyle = '#c9ad84';
     const tags = [];
@@ -165,7 +165,7 @@ function drawHud(shipList) {
     if (info.al && mode !== 'gun' && leaderId() === myId) tags.push(say(STRINGS.hud.bountyOnYou, { n: global && global.bty || '' }));
     if (info.ud) tags.push(say(STRINGS.hud.underdogTag, { n: info.ud === 2 ? 35 : 20 }));
     if (info.oc > 0) tags.push(`${STRINGS.hud.overchargeTag} ${Math.ceil(info.oc)}s`);
-    if (info.al) tags.push(weaponText(info.w)[0].toUpperCase());
+    if (info.al) tags.push(weaponText(info.w)[0]);
     ctx.fillText(tags.filter(Boolean).join(' · '), x0, 47);
     drawContract(x0);
   }
@@ -287,12 +287,12 @@ function drawStick(s) {
 function drawKeyLegend() {
   if (learned.move >= 30 && learned.fire >= 30) return;
   const lines = STRINGS.hud.keys;
-  const x = SAL + 14, y0 = H - 20 - lines.length * 17;
+  const x = SAL + 14, y0 = H - 20 - lines.length * 18;
   ctx.textAlign = 'left';
   lines.forEach(([k, v], i) => {
-    const y = y0 + i * 17;
-    ctx.font = '400 11px "Jersey 10", monospace'; ctx.fillStyle = 'rgba(245,230,196,0.9)'; ctx.fillText(k, x, y);
-    ctx.font = '400 11px "Jersey 10", monospace'; ctx.fillStyle = 'rgba(201,173,132,0.95)'; ctx.fillText(v, x + 112, y);
+    const y = y0 + i * 18;
+    ctx.font = '400 16px "Jersey 10", monospace'; ctx.fillStyle = 'rgba(245,230,196,0.9)'; ctx.fillText(k, x, y);
+    ctx.font = '400 16px "Jersey 10", monospace'; ctx.fillStyle = 'rgba(201,173,132,0.95)'; ctx.fillText(v, x + 112, y);
   });
 }
 function drawCrosshair() {

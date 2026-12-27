@@ -33,7 +33,7 @@ const STRINGS = {
     rejoinFail: 'Could not rejoin: the match moved on without you.',
     restarted: 'The server restarted, so that match ended.',
     iosTip: 'On iPhone, play full screen: tap <b>Share</b> {share} in Safari, choose <b>Add to Home Screen</b>, then open {game} from your home screen.',
-    installTitle: 'FULL SCREEN ON IPHONE',
+    installTitle: 'Full screen on iPhone',
     install1: 'Tap the <b>Share</b> button in Safari (square with an arrow).',
     install2: 'Tap <b>Add to Home Screen</b>, then <b>Add</b>.',
     install3: 'Open <b>{game}</b> from your home screen. No tabs or bars.',
@@ -394,7 +394,7 @@ const STRINGS = {
 
   // ---- "Reconnecting" box and sound menu ----
   misc: {
-    reconnTitle: 'RECONNECTING…',
+    reconnTitle: 'Reconnecting…',
     reconnSub: 'Your ship is waiting with shields up · {s}s',
     music: 'Music', effects: 'Effects', scanlines: 'Scanlines',
   },

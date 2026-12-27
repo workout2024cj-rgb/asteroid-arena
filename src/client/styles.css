@@ -377,3 +377,5 @@ body:not(.playing) #crt, body:has(#shop:not(.hidden)) #crt, body:has(#board:not(
   .score, .aside, .manual { zoom: 1.25; }
   .score { width: min(420px, 36vw); }
 }
+/* the scoreboard opens on the left when you die: the death notice steps aside */
+#ui:has(#board.side:not(.hidden)) #death { left: max(64%, 420px); }
