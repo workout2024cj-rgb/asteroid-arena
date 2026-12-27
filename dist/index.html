@@ -192,7 +192,7 @@
   .award { display: flex; justify-content: space-between; font-size: 13px; padding: 5px 0; border-bottom: 1px solid var(--line); }
   .award b { color: var(--gold); }
   #banner {
-    position: absolute; top: 22%; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; z-index: 4;
+    position: absolute; top: 22%; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; z-index: 8;
   }
   #banner.pop { animation: pop .25s ease-out; }
   @keyframes pop { 0% { transform: translateX(-50%) scale(1.6); opacity: 0; } 100% { transform: translateX(-50%) scale(1); opacity: 1; } }
@@ -471,6 +471,30 @@
   }
   @media (orientation: landscape) and (max-height: 500px) { #lobby #lenSeg { gap: 2px; } #lobby #lenSeg button { flex: 1 1 0; min-width: 0; padding-left: 0; padding-right: 0; font-size: 11px; letter-spacing: 0; } }
   @media (orientation: landscape) and (max-width: 720px) { #lobby #lenSeg button { font-size: 9px; } }
+
+  /* warp home button, gun game, looks picker, weapon stat bars */
+  #warpBtn { position: absolute; right: calc(var(--sar) + 98px); bottom: 168px; width: 60px; height: 60px; margin: 0; padding: 0; font-size: 11px; line-height: 1.2; color: #c4fdff; background: rgba(123, 92, 255, .55); border: 3px solid #a891ff; box-shadow: none; }
+  #looksBtn { display: block; padding: 7px 10px 10px; font-size: 12px; min-height: 40px; }
+  #looks .card { width: min(720px, 100%); max-height: 100%; overflow: auto; background: var(--panel); border: 3px solid var(--line); padding: 10px 14px; }
+  .label.sm { margin-top: 8px; }
+  .lookRow { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
+  #trailRow { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .look { margin: 0; padding: 6px 2px 9px; min-height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 4px; font-size: 9px; letter-spacing: 0; }
+  .look canvas { position: static; width: 38px; height: 34px; image-rendering: pixelated; }
+  .look i { display: block; width: 80%; height: 14px; margin-top: 8px; }
+  button.look.on { background: var(--purple); color: #fff; }
+  .stats { display: flex; gap: 5px; margin-top: 2px; }
+  .stats span { flex: 1; font: 400 8px var(--pixfont); color: var(--dim); letter-spacing: 0; }
+  .stats i { display: block; height: 4px; background: linear-gradient(90deg, var(--accent) var(--v), var(--bg) var(--v)); }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #menu #looksBtn { margin-top: 5px; min-height: 34px; padding: 5px 10px 8px; }
+    #menu .iosTip { margin-top: 6px; padding: 5px 8px; }
+    #shop .item.big { padding: 6px 10px; }
+    #shop .item.wp .ds { min-height: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
+  /* three modes do not fit side by side in the narrow lobby column: Gun Game gets its own row */
+  #lobby .seg:has(#modeGun) { display: grid; grid-template-columns: 1fr 1fr; }
+  #lobby #modeGun { grid-column: 1 / -1; }
 </style>
 </head>
 <body>
@@ -480,6 +504,7 @@
   <button id="lbBtn" aria-label="Leaderboard"></button>
   <button id="fsBtn" aria-label="Full screen" class="hidden"></button>
   <button id="shopBtn" class="hidden"><span data-s="hud.shop"></span> <span class="key pcOnly hidden">(B)</span></button>
+  <button id="warpBtn" class="hidden"><span data-s="hud.warp"></span><br><span id="warpSub"></span></button>
   <button id="emBtn" aria-label="Quick chat"></button>
   <div id="emotes" class="hidden"></div>
   <div id="tut" class="hidden">
@@ -527,6 +552,7 @@
         <h1 id="menuTitle"></h1>
         <div class="sub"><span data-s="menu.sub"></span><br><span data-s="menu.sub2" style="color:var(--accent)"></span></div>
         <div id="menuCareer" class="career hidden"></div>
+        <button id="looksBtn" class="ghost" data-s="looks.button"></button>
         <div class="iosTip hidden" id="iosTip"></div>
       </div>
       <div class="menuR">
@@ -584,6 +610,17 @@
   </div>
 </div>
 
+<div id="looks" class="help hidden">
+  <div class="card">
+    <div class="label" data-s="looks.title"></div>
+    <div class="label sm" data-s="looks.paint"></div>
+    <div class="lookRow" id="paintRow"></div>
+    <div class="label sm" data-s="looks.trail"></div>
+    <div class="lookRow" id="trailRow"></div>
+    <button id="looksOk" data-s="looks.done"></button>
+  </div>
+</div>
+
 <div id="lobby" class="screen hidden">
   <div class="card">
     <div class="lobbyGrid">
@@ -591,9 +628,10 @@
         <div class="label" data-s="lobby.code"></div>
         <div class="code" id="lobbyCode">------</div>
         <div class="label" id="lobbyCount"></div>
-        <div class="seg"><button id="modeFfa" class="on" data-s="lobby.ffa"></button><button id="modeTeam" data-s="lobby.teams"></button></div>
+        <div class="seg"><button id="modeFfa" class="on" data-s="lobby.ffa"></button><button id="modeTeam" data-s="lobby.teams"></button><button id="modeGun" data-s="lobby.gun"></button></div>
         <button id="teamBtn" class="ghost hidden" data-s="lobby.switchTeam"></button>
         <div class="split"><button id="shareBtn" class="ghost" data-s="lobby.invite"></button><button id="leaveBtn" class="ghost" data-s="lobby.leave"></button></div>
+        <div class="status" id="gunNote" data-s="lobby.gunNote"></div>
         <div class="status" id="lobbyStatus"></div>
       </div>
       <div class="lbB">
@@ -663,6 +701,7 @@ function step(s, inp, dt, walls, rocks) {
     if (bt <= 0) { bt = BOOST_TAP_S; kick = true; }
     bt = Math.max(bt, dt * 1.5); // stays lit for as long as it is held
   }
+  if (s.wt > 0) { mx = 0; my = 0; bt = 0; s.vx *= 0.8; s.vy *= 0.8; } // standing by for Warp Home
   const boosting = bt > 0;
   if (boosting && m < 0.15) { mx = Math.cos(s.angle); my = Math.sin(s.angle); }
   if (kick) { const k = s.spd * BOOST_KICK / (Math.hypot(mx, my) || 1); s.vx += mx * k; s.vy += my * k; }
@@ -780,6 +819,8 @@ const STRINGS = {
     code: 'LOBBY CODE',
     ships: '{n}/8 ships',
     ffa: 'Free-for-All',
+    gun: 'Gun Game',
+    gunNote: 'Every kill gives you the next weapon. First through all of them wins.',
     teams: 'Teams',
     switchTeam: 'Switch team',
     easy: 'Easy', normal: 'Normal', hard: 'Hard',
@@ -833,6 +874,11 @@ const STRINGS = {
     intruder: 'INTRUDER AT YOUR BASE!',
     youWanted: 'YOU ARE WANTED',
     youOnFire: 'ON FIRE',
+    robbing: 'ROBBING...',
+    warp: 'WARP',
+    warping: 'WARPING HOME...',
+    gunStep: '{n}/{total} · NEXT: {weapon}',
+    gunLast: '{n}/{total} · FINAL KILL!',
     tooFar: 'Too far',
     space: 'Space',          // who "killed" you when it was the map
     turret: 'Turret',
@@ -844,7 +890,7 @@ const STRINGS = {
     aimFire: 'AIM + FIRE', pushEdge: 'push to edge to fire',
     // key list in the corner on computers
     keys: [['WASD', 'fly'], ['MOUSE', 'aim'], ['HOLD CLICK', 'fire'], ['HOLD SPACE', 'boost'], ['Q / SCROLL', 'swap'],
-      ['RIGHT-CLICK / E', 'mine'], ['R', 'decoy'], ['T', 'emote'], ['B', 'shop'], ['TAB', 'scores']],
+      ['RIGHT-CLICK / E', 'mine'], ['R', 'decoy'], ['H', 'warp home'], ['T', 'emote'], ['B', 'shop'], ['TAB', 'scores']],
   },
 
   // ---- Words drawn inside the game world ----
@@ -944,6 +990,11 @@ const STRINGS = {
     decoyDesc: 'Fake copy of your ship. Fools enemies and their missiles.',
     bubble: 'Bubble Shield  ×{n}/1',
     bubbleDesc: 'Blocks one hit, even a full sniper shot. Lost when you die.',
+    insurance: 'Cargo Insurance  ×{n}/1',
+    insuranceDesc: 'If you die, half your cargo\'s value still pays out as cash.',
+    warp: 'Warp Home  ×{n}/1',
+    warpDesc: 'Hold still 2 s, then jump to base with your cargo. A hit cancels it.',
+    stats: ['DMG', 'RANGE', 'SPEED'], // the little bars on each weapon card
   },
   upgrades: { // name, what one level gives
     cargo: ['Cargo Hold', '+20% capacity'],
@@ -996,6 +1047,7 @@ const STRINGS = {
     again: 'Play again', rematch: 'Rematch', ready: 'Ready! Waiting for the others…', toLobby: 'Back to lobby',
     wantRematch: '{n}/{total} want a rematch', waitHost: 'Waiting for the host…', leave: 'Leave',
     blue: 'Blue', red: 'Red',
+    step: 'step {n}',
   },
   awards: { // award name, then the number line under it
     topMiner: ['Top Miner', '{n} ore mined'],
@@ -1018,6 +1070,13 @@ const STRINGS = {
     xpMatch: 'Match', xpKills: 'Kills', xpPoints: 'Points', xpPlace: 'Placing',
   },
 
+  // ---- Ship looks (unlocked by career level) ----
+  looks: {
+    button: 'Ship looks', title: 'SHIP LOOKS', paint: 'PAINT', trail: 'BOOST TRAIL', locked: 'LVL {n}', done: 'Done',
+    paints: ['Stock', 'Stripes', 'Split', 'Chevron', 'Camo', 'Circuit', 'Gold', 'Void'],
+    trails: ['Standard', 'Twin', 'Sparks', 'Bubbles', 'Ember', 'Rainbow'],
+  },
+
   // ---- How to play screen ----
   how: {
     title: 'HOW TO PLAY',
@@ -1028,7 +1087,7 @@ const STRINGS = {
     pc1: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly &middot; <b>mouse</b> aims &middot; <b>hold left click</b> to fire',
     pc2: '<b>Hold</b> <kbd>Space</kbd> to boost &middot; <kbd>Q</kbd> or <b>scroll</b> swap weapons',
     pc3: '<b>Right-click an asteroid</b> or <kbd>E</kbd> to mine &middot; <kbd>B</kbd> shop at base',
-    pc4: '<kbd>R</kbd> holo decoy &middot; <kbd>T</kbd> emotes &middot; <kbd>Tab</kbd> scores &middot; <kbd>F</kbd> full screen &middot; <kbd>Esc</kbd> close menus',
+    pc4: '<kbd>R</kbd> holo decoy &middot; <kbd>H</kbd> warp home &middot; <kbd>T</kbd> emotes &middot; <kbd>Tab</kbd> scores &middot; <kbd>F</kbd> full screen &middot; <kbd>Esc</kbd> close menus',
     miningH: 'MINING',
     mining: 'Common ore is near the edge. <b>Rare ore is only in the core</b>, inside the debris ring. Everyone wants it, so expect a fight.',
     bankH: 'BANKING &amp; SHOP',
@@ -2761,6 +2820,7 @@ window.addEventListener('keydown', e => {
     if (k === 'q' && !e.repeat) sendMsg({ t: 'sw' });
     if (k === 'r' && !e.repeat) sendMsg({ t: 'dc' });
     if (k === 't' && !e.repeat) toggleEmotes();
+    if (k === 'h' && !e.repeat && info && info.wh) sendMsg({ t: 'wh' });
     if (k >= '1' && k <= '6' && !$('emotes').classList.contains('hidden')) $('emotes').children[k - 1].click();
     if (k === 'tab') { boardOpen = !boardOpen; e.preventDefault(); }
     if (k === 'b' && info && info.dk) { if ($('shop').classList.contains('hidden')) $('shopBtn').click(); else shopDismissed = true; }
@@ -2816,6 +2876,9 @@ function lockNearest() {
 function myShipArr() { const s = snaps[snaps.length - 1]; return s ? s.ships.get(myId) : null; }
 
 const r2 = v => Math.round(v * 100) / 100;
+const usedStick = { L: false, R: false }, usedTicks = { L: 0, R: 0 };
+try { for (const s of ['L', 'R']) usedStick[s] = !!localStorage.getItem('aa_stick' + s); } catch (_) {}
+function markUsed(s) { usedStick[s] = true; try { localStorage.setItem('aa_stick' + s, '1'); } catch (_) {} }
 let aimHold = 0;
 function readInput() {
   let mx = 0, my = 0, ax = 0, ay = 0;
@@ -2840,6 +2903,9 @@ function fixedTick() {
   boostQueued = false;
   if (learned.move < 30 && Math.hypot(inp.mx, inp.my) > 0.5) learned.move++;
   if (learned.fire < 30 && Math.hypot(inp.ax, inp.ay) >= 0.7) learned.fire++;
+  // a stick you have really used never shows its hint again
+  if (sticks.L.id !== null && Math.hypot(inp.mx, inp.my) > 0.5 && !usedStick.L && ++usedTicks.L > 6) markUsed('L');
+  if (sticks.R.id !== null && Math.hypot(inp.ax, inp.ay) >= 0.7 && !usedStick.R && ++usedTicks.R > 4) markUsed('R');
   if (learned.move >= 30 && learned.fire >= 30 && learned.move < 99) {
     learned = { move: 99, fire: 99 };
     try { localStorage.setItem('aa_learned', '1'); } catch (_) {}
@@ -2921,9 +2987,11 @@ function renderLobby() {
     ul.append(li);
   }
   $('lobbyCount').textContent = say(STRINGS.lobby.ships, { n: list.length });
-  $('modeFfa').classList.toggle('on', mode !== 'team');
+  $('modeFfa').classList.toggle('on', mode !== 'team' && mode !== 'gun');
   $('modeTeam').classList.toggle('on', mode === 'team');
-  $('modeFfa').disabled = !isHost; $('modeTeam').disabled = !isHost;
+  $('modeGun').classList.toggle('on', mode === 'gun');
+  $('modeFfa').disabled = $('modeTeam').disabled = $('modeGun').disabled = !isHost;
+  $('gunNote').classList.toggle('hidden', mode !== 'gun');
   $('teamBtn').classList.toggle('hidden', mode !== 'team');
   $('botBox').classList.toggle('hidden', !isHost);
   $('addBotBtn').disabled = list.length >= 8;
@@ -2977,13 +3045,14 @@ function showEnd() {
     const row = el('div', 'lbRow' + (s[0] === myId ? ' me' : ''));
     const dot = el('span', 'dot'); dot.style.background = s[2];
     row.append(el('span', 'rk', String(i + 1)), dot, el('span', '', s[1] + (s[7] ? ' ' + STRINGS.end.bot : '')),
-      el('span', 'sc', s[4].toLocaleString()), el('span', 'kd', `${s[5]}/${s[6]}`));
+      el('span', 'sc', mode === 'gun' ? say(STRINGS.end.step, { n: s[4] }) : s[4].toLocaleString()), el('span', 'kd', `${s[5]}/${s[6]}`));
     if (i < 3) row.classList.add('p' + (i + 1));
     if (i === 0) { const c = el('span', 'crown'); c.innerHTML = iconSVG('crown', 2); row.insertBefore(c, row.children[3]); }
     rows.append(row);
   });
   const aw = $('endAwards'); aw.innerHTML = '';
   for (const a of r.awards) {
+    if (a[1] === '-') continue; // nobody earned it (Gun Game has no mining)
     const row = el('div', 'award');
     // a = [key, name, number], or an already written [title, name, detail]
     const def = STRINGS.awards[a[0] === 'survivor' && a[2] === 1 ? 'survivorOne' : a[0]];
@@ -3048,8 +3117,8 @@ function getName() {
   try { localStorage.setItem('aa_name', n); } catch (_) {}
   return n;
 }
-$('createBtn').onclick = () => { goFullscreen(); sendMsg({ t: 'create', name: getName() }); };
-function startPractice() { forceTut = true; goFullscreen(); sendMsg({ t: 'create', name: getName(), practice: true }); }
+$('createBtn').onclick = () => { goFullscreen(); sendMsg({ t: 'create', name: getName(), sk: myLooks() }); };
+function startPractice() { forceTut = true; goFullscreen(); sendMsg({ t: 'create', name: getName(), practice: true, sk: myLooks() }); }
 $('practiceBtn').onclick = startPractice;
 $('howPractice').onclick = () => { $('howto').classList.add('hidden'); startPractice(); };
 $('menuHowBtn').onclick = () => { $('menu').classList.add('hidden'); $('howto').classList.remove('hidden'); };
@@ -3057,13 +3126,14 @@ $('howBack').onclick = () => { $('howto').classList.add('hidden'); $('menu').cla
 $('joinBtn').onclick = () => {
   const code = $('codeInput').value.replace(/\D/g, '');
   if (code.length !== 6) { setMenuStatus(STRINGS.menu.badCode); return; }
-  goFullscreen(); sendMsg({ t: 'join', code, name: getName() });
+  goFullscreen(); sendMsg({ t: 'join', code, name: getName(), sk: myLooks() });
 };
 $('codeInput').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); });
 $('codeInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('joinBtn').click(); });
 $('nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('codeInput').focus(); });
 $('modeFfa').onclick = () => sendMsg({ t: 'mode', m: 'ffa' });
 $('modeTeam').onclick = () => sendMsg({ t: 'mode', m: 'team' });
+$('modeGun').onclick = () => sendMsg({ t: 'mode', m: 'gun' });
 $('teamBtn').onclick = () => sendMsg({ t: 'team' });
 for (const b of $('diffSeg').querySelectorAll('button')) {
   b.onclick = () => { botDiff = Number(b.dataset.d); for (const o of $('diffSeg').querySelectorAll('button')) o.classList.toggle('on', o === b); };
@@ -3088,6 +3158,7 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('boos
 $('swapBtn').addEventListener('pointerdown', e => { e.preventDefault(); sendMsg({ t: 'sw' }); });
 $('lbBtn').onclick = () => { boardOpen = !boardOpen; };
 $('decoyBtn').addEventListener('pointerdown', e => { e.preventDefault(); sendMsg({ t: 'dc' }); });
+$('warpBtn').addEventListener('pointerdown', e => { e.preventDefault(); sendMsg({ t: 'wh' }); });
 $('boardClose').onclick = () => { boardOpen = false; };
 let crtOn = true;
 try { crtOn = localStorage.getItem('aa_crt') !== '0'; } catch (_) {}
@@ -3140,10 +3211,10 @@ function endCareer(r) {
   if (careerDue && mine >= 0) {
     careerDue = false; fresh = true;
     const s = r.standings[mine], C = STRINGS.career, before = career.xp;
-    const parts = [[C.xpMatch, 10 * (lobbyOpts.len || 15)], [C.xpKills, 20 * s[5]], [C.xpPoints, Math.round(s[4] / 20)], [C.xpPlace, [150, 90, 50][mine] || 0]];
+    const parts = [[C.xpMatch, 10 * (lobbyOpts.len || 15)], [C.xpKills, 20 * s[5]], [C.xpPoints, Math.round(mode === 'gun' ? s[4] * 25 : s[4] / 20)], [C.xpPlace, [150, 90, 50][mine] || 0]];
     const gain = parts.reduce((a, p) => a + p[1], 0);
-    const best = career.m > 0 && (s[4] > career.bp || s[5] > career.bk);
-    career.xp += gain; career.m++; career.k += s[5]; career.bp = Math.max(career.bp, s[4]); career.bk = Math.max(career.bk, s[5]);
+    const best = career.m > 0 && ((mode !== 'gun' && s[4] > career.bp) || s[5] > career.bk);
+    career.xp += gain; career.m++; career.k += s[5]; if (mode !== 'gun') career.bp = Math.max(career.bp, s[4]); career.bk = Math.max(career.bk, s[5]);
     try { localStorage.setItem('aa_career', JSON.stringify(career)); } catch (_) {}
     careerGain = { gain, best, parts, from: levelOf(before), up: levelOf(career.xp).lv > levelOf(before).lv };
   }
@@ -3164,6 +3235,42 @@ function endCareer(r) {
   }, 500);
 }
 renderCareer($('menuCareer'));
+
+// ---------- Ship looks: unlocked by career level, only for show ----------
+// a small picture of each boost trail, in fx's colours (twin uses your own colour)
+function trailCss(i) {
+  const c = (TRAIL_SWATCH[i] || []).length ? TRAIL_SWATCH[i] : ['#5ff2f2'], a = c[0];
+  if (i === 1) return `linear-gradient(${a} 30%, transparent 30% 70%, ${a} 70%)`;
+  if (i === 2) return `repeating-linear-gradient(90deg, ${a} 0 4px, transparent 4px 9px)`;
+  if (i === 3) return `radial-gradient(circle, ${a} 3px, transparent 4px) 0 0 / 12px 100%`;
+  return c.length > 1 ? `linear-gradient(90deg, ${c.join(',')})` : a;
+}
+function myLooks() {
+  const lv = levelOf(career.xp).lv;
+  let s = []; try { s = JSON.parse(localStorage.getItem('aa_sk') || '[]'); } catch (_) {}
+  const ok = (v, list) => list[v] <= lv ? v : 0;
+  return [ok(s[0] | 0, PAINT_LEVELS), ok(s[1] | 0, TRAIL_LEVELS)];
+}
+function renderLooks() {
+  const lv = levelOf(career.xp).lv, sel = myLooks(), L = STRINGS.looks;
+  [[$('paintRow'), L.paints, PAINT_LEVELS, 0], [$('trailRow'), L.trails, TRAIL_LEVELS, 1]].forEach(([row, names, need, part]) => {
+    row.innerHTML = '';
+    names.forEach((name, i) => {
+      const locked = need[i] > lv, b = el('button', 'ghost look' + (sel[part] === i ? ' on' : ''));
+      let art;
+      if (part === 0) {
+        art = document.createElement('canvas'); art.width = 19; art.height = 17;
+        art.getContext('2d').drawImage(shipSprite('#4fc3ff', i), 0, 0);
+      } else { art = el('i'); art.style.background = trailCss(i); }
+      b.append(art, el('span', '', locked ? say(L.locked, { n: need[i] }) : name));
+      b.disabled = locked;
+      b.onclick = () => { sel[part] = i; try { localStorage.setItem('aa_sk', JSON.stringify(sel)); } catch (_) {} renderLooks(); };
+      row.append(b);
+    });
+  });
+}
+$('looksBtn').onclick = () => { renderLooks(); $('looks').classList.remove('hidden'); };
+$('looksOk').onclick = () => $('looks').classList.add('hidden');
 
 // ---------- Quick chat ----------
 ICONS.chat = ['#########', '#.......#', '#.#.#.#.#', '#.......#', '#########', '..##.....', '..#......'];
@@ -3197,13 +3304,17 @@ function updatePanels() {
   // tell everyone which twist this match has
   if (!twistShown && matchTw !== 'none' && STRINGS.twists[matchTw] && tutStep < 0) {
     twistShown = true;
+    shopHoldUntil = Date.now() + 2100; // the shop must not open on top of the twist announcement
     banner(STRINGS.lobby.twist, STRINGS.twists[matchTw][0].toUpperCase(), STRINGS.twists[matchTw][1]);
   }
   // shop
   if (!info.dk) { shopDismissed = false; shopForced = false; }
-  const showShop = info.al && info.dk && !shopDismissed && tutStep < 0 && (shopForced || info.c >= 150);
+  const showShop = Date.now() > shopHoldUntil && mode !== 'gun' && info.al && info.dk && !shopDismissed && tutStep < 0 && (shopForced || info.c >= 150);
   $('shop').classList.toggle('hidden', !showShop);
-  $('shopBtn').classList.toggle('hidden', !(info.al && info.dk && !showShop));
+  $('shopBtn').classList.toggle('hidden', !(mode !== 'gun' && info.al && info.dk && !showShop));
+  const warping = info.wt > 0, showWarp = info.al && info.wh && (warping || !info.dk) && !showShop;
+  $('warpBtn').classList.toggle('hidden', !showWarp);
+  if (showWarp) $('warpSub').textContent = warping ? info.wt.toFixed(1) : '';
   $('boostBtn').classList.toggle('hidden', !!showShop);
   $('fsBtn').classList.toggle('hidden', !!(fsElement() || isStandalone() || (!canFullscreen() && !IS_IPHONE)));
   const hasDecoy = info.al && info.dc > 0;
@@ -3217,7 +3328,7 @@ function updatePanels() {
     if (swapShown !== w) { swapShown = w; $('swapIcon').innerHTML = bitsSVG(weaponIcon(w), 3); }
   }
   if (showShop) {
-    const key = [shopTab, info.c, info.w, info.dc, info.bb, info.sl.join(','), info.own.join(','), info.u.join('')].join('|');
+    const key = [shopTab, info.c, info.w, info.dc, info.bb, info.ins, info.wh, info.sl.join(','), info.own.join(','), info.u.join('')].join('|');
     if (key !== shopKey) { shopKey = key; renderShop(); }
   }
   $('tabUp').classList.toggle('on', shopTab === 'up');
@@ -3232,6 +3343,19 @@ function updatePanels() {
   }
 }
 const weaponText = i => STRINGS.weapons[WEAPONS[i][0]] || [WEAPONS[i][1], WEAPONS[i][2], WEAPONS[i][4]];
+// damage, range and speed of each weapon, 1 to 5 (a rough guide for the shop cards)
+const WSTATS = { pulse: [2, 3, 3], laser: [4, 3, 3], scatter: [4, 1, 2], missiles: [3, 4, 2], ion: [2, 3, 2], sniper: [5, 5, 1], drones: [2, 2, 4],
+  gravity: [4, 3, 1], chain: [3, 2, 3], mines: [4, 1, 2], ricochet: [3, 4, 3], harpoon: [1, 3, 2] };
+function statBars(k) {
+  const box = el('div', 'stats');
+  (WSTATS[k] || []).forEach((v, i) => {
+    const s = el('span', '', STRINGS.shop.stats[i]), bar = el('i');
+    bar.style.setProperty('--v', v * 20 + '%');
+    s.append(bar); box.append(s);
+  });
+  return box;
+}
+let shopHoldUntil = 0;
 function renderShop() {
   $('shopCash').textContent = '$' + info.c.toLocaleString();
   const list = $('shopList'); list.innerHTML = '';
@@ -3266,6 +3390,8 @@ function renderShop() {
     };
     item(STRINGS.shop.bubble, STRINGS.shop.bubbleDesc, info.bb || 0, 1, 400, { t: 'buy', b: 1 });
     item(STRINGS.shop.decoy, STRINGS.shop.decoyDesc, info.dc, 2, 300, { t: 'buy', d: 1 });
+    item(STRINGS.shop.insurance, STRINGS.shop.insuranceDesc, info.ins ? 1 : 0, 1, 250, { t: 'buy', i: 1 });
+    item(STRINGS.shop.warp, STRINGS.shop.warpDesc, info.wh ? 1 : 0, 1, 350, { t: 'buy', h: 1 });
   } else {
     list.append(el('div', 'note', STRINGS.shop.note));
     const order = WEAPONS.map((w, i) => i).sort((a, b) => WEAPONS[a][3] - WEAPONS[b][3]);
@@ -3275,7 +3401,7 @@ function renderShop() {
       const left = el('div'), head = el('div', 'nm');
       head.innerHTML = bitsSVG(weaponIcon(i), 2);
       head.append(el('span', '', name));
-      left.append(head, el('div', 'ds', desc));
+      left.append(head, el('div', 'ds', desc), statBars(k));
       const slot = info.sl.indexOf(i), owned = info.own.includes(i);
       let btn;
       if (slot >= 0) { btn = el('button', 'own', info.act === slot ? STRINGS.shop.inHand : STRINGS.shop.equipped); btn.disabled = true; }
@@ -3953,14 +4079,66 @@ function drawContract(x) {
   if (look !== ctSeen) { ctSeen = look; ctAt = time; }
   if (time - ctAt < 6) { ctx.font = '400 13px "Jersey 10", monospace'; ctx.textAlign = 'left'; shadowText(`${STRINGS.contracts.title}: ${contractText(ct)}`, x, 64, '#ffd166'); }
 }
+// ---------- Status texts: big for 2 s, then a small icon by the health bar. Never more than 2 big texts at once ----------
+const STATUS_BITS = {
+  wanted: ['#.....#', '.#...#.', '..#.#..', '...#...', '..#.#..', '##...##', '##...##'],
+  fire: ['...#...', '..##...', '..###..', '.####.#', '##.####', '##..###', '.####..'],
+  home: ['...#...', '..###..', '.#####.', '#######', '.#...#.', '.#.#.#.', '.#.#.#.'],
+  bolt: ['....##.', '...##..', '..##...', '.#####.', '...##..', '..##...', '.##....'],
+  hull: ['..###..', '..###..', '#######', '#######', '#######', '..###..', '..###..'],
+  gun: ['.......', '..####.', '.##..##', '.#.##.#', '.##..##', '..####.', '#######'],
+};
+const statusSeen = new Map();
+function drawStatus(bx, by) {
+  const mine = myShipArr(), fl = mine ? mine[7] : 0, home = bases.find(b => b[0] === info.tm), H_ = STRINGS.hud;
+  const near = renderMe && bases.find(b => b[0] !== info.tm && Math.hypot(b[1] - renderMe.x, b[2] - renderMe.y) < b[3] * 1.35);
+  const robbing = info.hs > 0, warping = info.wt > 0;
+  let slots = 2 - !$('banner').classList.contains('hidden') - $('toast').classList.contains('show') - robbing - warping;
+  if (robbing || warping) { // progress bar under the ship
+    const y = H / 2 + 62, f = robbing ? info.hs / 100 : 1 - info.wt / 2;
+    pixBar(W / 2 - 70, y, 140, 10, Math.max(0, Math.min(1, f)), robbing ? '#ffd166' : '#b79dff', 10);
+    ctx.textAlign = 'center'; stickLabel(robbing ? H_.robbing : H_.warping, W / 2, y - 9, robbing ? '#ffd166' : '#c4fdff', 13);
+  }
+  const blink = Math.sin(time * 9) > 0;
+  let chipX = bx - (info.bb ? 72 : 34), big = 0;
+  for (const [key, on, text, color] of [
+    ['home', home && home[4], H_.intruder, blink ? '#ff5c7a' : '#ffd166'],
+    ['bolt', info.dis > 0, H_.enginesOffline, '#7df9ff'],
+    ['gun', !robbing && near && near[4], H_.turretLock, '#ff5c7a'],
+    ['wanted', fl & 1024, H_.youWanted, '#ff5c7a'],
+    ['hull', info.h / info.mh < 0.35, H_.hullCritical, '#ff5d5d'],
+    ['fire', fl & 512 && !(fl & 1024), H_.youOnFire, '#ffb15a'],
+  ]) {
+    let st = statusSeen.get(key);
+    if (!on) { if (st && time - st.on > 3) statusSeen.delete(key); continue; } // a short gap does not make it shout again
+    if ((!st || time - st.at < 2) && slots > 0) {
+      if (!st) statusSeen.set(key, st = { at: time });
+      slots--;
+      ctx.textAlign = 'center'; stickLabel(text, W / 2, big++ ? H / 2 + (robbing || warping ? 92 : 64) : H / 2 - 64, color, 13);
+    } else {
+      ctx.fillStyle = '#0c0a26'; ctx.fillRect(chipX - 2, by - 22, 24, 22);
+      ctx.fillStyle = color; ctx.globalAlpha = 0.5; ctx.fillRect(chipX - 2, by - 2, 24, 2); ctx.globalAlpha = 1;
+      drawBits(STATUS_BITS[key], chipX + 3, by - 19, 2, color);
+      chipX -= 28;
+    }
+    if (st) st.on = time;
+  }
+}
+
 function drawHud(shipList) {
   const x0 = SAL + 14;
   ctx.textAlign = 'left';
   if (info) {
+    const gun = mode === 'gun';
     ctx.font = '400 14px "Press Start 2P", monospace';
     const golden = activeType('golden'), rush = activeType('rush');
     const parts = [[say(STRINGS.hud.pts, { n: info.sc.toLocaleString() }), '#d6f9ff'], [`$${info.c.toLocaleString()}`, '#ffd166'],
       [fmtTime(global ? global.tl : 0), golden ? '#ffd166' : rush ? '#06d6a0' : '#5ff2f2']];
+    if (gun) { // gun game: your step on the ladder instead of points and cash
+      const [n, total, next] = info.gs || [0, 12, 0];
+      parts.splice(0, 2, [say(n >= total - 1 ? STRINGS.hud.gunLast : STRINGS.hud.gunStep, { n: n + 1, total, weapon: (STRINGS.weapons[(WEAPONS[next] || [])[0]] || [''])[0] }), '#ffd166']);
+      ctx.font = '400 11px "Press Start 2P", monospace';
+    }
     let x = x0;
     for (const [t, c] of parts) { shadowText(t, x, 28, c); x += ctx.measureText(t).width + 18; }
     ctx.font = '400 8px "Press Start 2P", monospace'; ctx.fillStyle = '#8d88d6';
@@ -3992,33 +4170,13 @@ function drawHud(shipList) {
   // bottom bars
   const bw = 220, bx = W / 2 - bw / 2, by = H - 20;
   const cf = Math.min(1, info.cu / info.cap), hf = info.h / info.mh;
-  pixBar(bx, by, bw, 8, cf, cf >= 0.999 ? '#ffd166' : '#b79dff', 12);                              // cargo
+  if (mode !== 'gun') pixBar(bx, by, bw, 8, cf, cf >= 0.999 ? '#ffd166' : '#b79dff', 12);                              // cargo
   pixBar(bx, by - 17, bw / 2 - 5, 8, info.s / info.ms, '#5ff2f2', 6);                              // shield
   pixBar(bx + bw / 2 + 5, by - 17, bw / 2 - 5, 8, Math.min(1, hf), hf > 0.4 ? '#3ee8a0' : '#ff5c7a', 6); // hull
   ctx.font = '400 8px "Press Start 2P", monospace'; ctx.textAlign = 'center';
-  shadowText(say(cf >= 0.999 ? STRINGS.hud.cargoFull : STRINGS.hud.cargo, { units: Math.floor(info.cu), cap: info.cap, value: info.cv }), W / 2, by - 27, '#d6f9ff');
-  // status
-  ctx.font = '700 13px "Silkscreen", monospace';
-  if (info.dis > 0) { ctx.fillStyle = '#7df9ff'; ctx.fillText(STRINGS.hud.enginesOffline, W / 2, H / 2 - 50); }
-  if (info.h / info.mh < 0.35) { ctx.fillStyle = '#ff5d5d'; ctx.fillText(STRINGS.hud.hullCritical, W / 2, by - 46); }
-  if (renderMe) {
-    for (const b of bases) {
-      if (b[0] === info.tm) continue;
-      if (Math.hypot(b[1] - renderMe.x, b[2] - renderMe.y) < b[3] * 1.35) { ctx.fillStyle = '#ff4d4d'; ctx.fillText(b[4] ? STRINGS.hud.turretLock : STRINGS.hud.enemyBase, W / 2, H / 2 + 60); }
-    }
-  }
+  if (mode !== 'gun') shadowText(say(cf >= 0.999 ? STRINGS.hud.cargoFull : STRINGS.hud.cargo, { units: Math.floor(info.cu), cap: info.cap, value: info.cv }), W / 2, by - 27, '#d6f9ff');
   drawBoost();
-  const mineArr = myShipArr(), fl = mineArr ? mineArr[7] : 0, blink = Math.sin(time * 9) > 0;
-  ctx.textAlign = 'center';
-  if (fl & 1536) { // streaks: everybody can see you, so you should know too
-    ctx.font = '700 13px "Silkscreen", monospace';
-    shadowText(fl & 1024 ? STRINGS.hud.youWanted : STRINGS.hud.youOnFire, W / 2, by - 62, fl & 1024 && blink ? '#ff5c7a' : '#ffb15a');
-  }
-  const homeBase = bases.find(b => b[0] === info.tm);
-  if (homeBase && homeBase[4]) {
-    ctx.font = '700 14px "Silkscreen", monospace';
-    shadowText(STRINGS.hud.intruder, W / 2, H / 2 - 70, blink ? '#ff5c7a' : '#ffd166');
-  }
+  drawStatus(bx, by);
   if (info.bb) { // bubble shield is up: it takes the next hit for you
     drawBits(BUBBLE_BITS, bx - 40, by - 22, 4, '#7df9ff');
     ctx.fillStyle = '#c4fdff'; ctx.fillRect(bx - 32, by - 14, 4, 4);
@@ -4106,7 +4264,7 @@ function drawStick(s) {
     ctx.beginPath(); ctx.arc(s.ox, s.oy, STICK_R + 9, -Math.PI / 2, -Math.PI / 2 + charge * Math.PI * 2); ctx.stroke();
     drawChargeBar(Math.max(70, Math.min(W - SAR - 70, s.ox)), Math.max(80, s.oy - STICK_R - 34), charge);
   } else if (firing) stickLabel(STRINGS.hud.fire, s.ox, s.oy - STICK_R - 10, '#ff6b6b', 13);
-  else if (right && aimHold > 0.8 && learned.fire < 99 && inputMode === 'touch') stickLabel(STRINGS.hud.pushFurther, s.ox, s.oy - STICK_R - 10, '#ffd166');
+  else if (right && aimHold > 0.8 && !usedStick.R && inputMode === 'touch') stickLabel(STRINGS.hud.pushFurther, s.ox, s.oy - STICK_R - 10, '#ffd166');
 }
 // Computer: a small key legend until you've moved and fired a bit
 function drawKeyLegend() {
@@ -4136,7 +4294,7 @@ function drawStickGhosts() {
   if (inputMode === 'pc') { drawKeyLegend(); return; }
   const pulse = 0.55 + 0.25 * Math.sin(time * 4);
   const y = H * 0.66;
-  if (sticks.L.id === null && learned.move < 30) {
+  if (sticks.L.id === null && !usedStick.L) {
     const x = Math.max(SAL + 90, W * 0.15);
     ctx.globalAlpha = pulse; ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
     circle(x, y, STICK_R); ctx.stroke(); ctx.setLineDash([]);
@@ -4144,8 +4302,8 @@ function drawStickGhosts() {
     stickLabel(STRINGS.hud.move, x, y - STICK_R - 26, '#e8eefc', 13);
     stickLabel(STRINGS.hud.dragHere, x, y - STICK_R - 10, 'rgba(232,238,252,0.8)', 11);
   }
-  if (sticks.R.id === null && learned.fire < 30) {
-    const x = Math.min(W - SAR - 190, W * 0.68);
+  if (sticks.R.id === null && !usedStick.R) {
+    const x = Math.min(W - SAR - 240, W * 0.68); // leaves room for DECOY and WARP
     ctx.globalAlpha = pulse; ctx.strokeStyle = 'rgba(255,107,107,0.6)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
     circle(x, y, STICK_R); ctx.stroke();
     ctx.strokeStyle = 'rgba(255,107,107,0.4)'; circle(x, y, STICK_R * 0.7); ctx.stroke(); ctx.setLineDash([]);
