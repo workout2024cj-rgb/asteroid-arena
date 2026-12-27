@@ -374,7 +374,7 @@ const STRINGS = {
   // ---- First match: learn by doing. One thing at a time, it moves on when you do it ----
   tutorial: {
     step: 'FIRST FLIGHT · {n}/{total}', skip: 'Skip', next: 'Next', good: 'Nice!',
-    shopHint: 'This is your shop. Buy something, or press Close.', ready: 'You are ready. Good hunting!',
+    shopHint: 'This is your shop. Buy something, or press Leave.', ready: 'You are ready. Good hunting!',
     touch: [
       '<b>FLY:</b> drag with your <b>left thumb</b>.',
       '<b>SHOOT:</b> drag your <b>right thumb</b> all the way to the edge.',

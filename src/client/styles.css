@@ -1,44 +1,4 @@
-
-
-  /* In-game UI */
-
-  @keyframes pop { 0% { transform: translateX(-50%) scale(1.6); opacity: 0; } 100% { transform: translateX(-50%) scale(1); opacity: 1; } }
-
-  /* ================= PIXEL THEME (navy + cyan + purple) ================= */
 /*@FONTS*/
-
-  /* in-game buttons */
-
-  @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
-
-  /* ---- Phones held sideways (short screens): everything important fits without scrolling ---- */
-
-  /* boost: big enough to hit without looking, never scrolls or zooms */
-
-  /* alerts sit under the two top HUD lines */
-
-  /* lobby: code and players at the sides, match settings in the middle */
-
-  /* quick chat */
-
- /* bigger touch area than it looks */
-
-  /* weapon cards */
-
-  /* pilot career + end screen */
-
-  @keyframes blink { 50% { color: #fff; } }
-
-  /* lobby with a full 8 ships: names shorten before the kick button can fall off the edge */
-
-  /* warp home button, gun game, looks picker, weapon stat bars */
-
-  /* three modes do not fit side by side in the narrow lobby column: Gun Game gets its own row */
-
-  /* How to Play: tabs, four picture boxes, big buttons. Fits a 375 px tall phone without scrolling */
-
-  /* long names never push anything off screen */
-
 /* ===================== THE HANGAR ===================== */
 /* one palette (the same letters as ART.PAL), paper notes, one orange plate per screen. No glows, gradients or neon. */
 :root {
@@ -357,3 +317,5 @@ body.nocrt #crt { display: none; }
   .seg button, .sheet .seg button { font-size: 15px; padding: 4px 1px; }
   #codeInput { font-size: 20px; letter-spacing: 1px; padding-left: 2px; padding-right: 2px; }
 }
+#toadSay { width: min(250px, calc(35% - var(--sal) - 14px)); }
+.score { width: min(420px, calc(58vw - var(--sal) - var(--sar) - 20px)); }

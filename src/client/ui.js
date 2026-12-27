@@ -53,7 +53,7 @@ function renderLobby() {
   art.onresize = () => { if (phase === 'lobby') renderLobby(); };
   for (const p of list) {
     const li = el('li'), spot = art.spots[list.indexOf(p)];
-    if (spot) { li.style.left = Math.round(spot.x) + 'px'; li.style.top = Math.round(spot.y + 4) + 'px'; li.style.width = Math.floor(spot.w) + 'px'; }
+    if (spot) { li.style.left = Math.max(SAL, Math.min(innerWidth - SAR - spot.w, Math.round(spot.x))) + 'px'; li.style.top = Math.round(spot.y + 4) + 'px'; li.style.width = Math.floor(spot.w) + 'px'; }
     const dot = el('span', 'dot'); dot.style.background = p.color;
     const tags = [];
     const L = STRINGS.lobby;
