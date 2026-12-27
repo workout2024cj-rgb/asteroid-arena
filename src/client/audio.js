@@ -64,6 +64,7 @@ const SND = (() => {
     else if (name === 'snap') { key = 'hit'; rate = 0.55; }
     else if (name === 'bossCharge') { key = 'alarm'; rate = 1.35; }
     else if (name === 'heist') { key = 'alarm'; rate = 1.7; }
+    else if (name === 'warpUp') { key = 'warp'; rate = 0.5; }
     else if (name === 'bigshot') { key = 'gblast'; rate = 1.7; }                 // the crack of a full-charge shot
     if (name === 'hm' && extra) key = 'hmHull';
     if (name === 'laser' && extra) rate = 0.85 + 0.75 * extra; // pitch climbs as the beam heats up

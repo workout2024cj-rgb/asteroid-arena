@@ -5,8 +5,9 @@ let pRing = 0;
 function addParticle(x, y, vx, vy, life, color, size, extra) {
   const p = { x, y, vx, vy, life, max: life, color, size };
   if (extra) Object.assign(p, extra);
-  if (particles.length < MAX_PARTICLES) particles.push(p);
-  else particles[pRing = (pRing + 1) % MAX_PARTICLES] = p;
+  const cap = lowQ ? MAX_PARTICLES >> 1 : MAX_PARTICLES;
+  if (particles.length < cap) particles.push(p);
+  else particles[pRing = (pRing + 1) % cap] = p;
 }
 // Ships blow apart: flash, shockwave, hull shards in the ship's color, fire and smoke
 function shipExplosion(x, y, vid) {
@@ -78,7 +79,7 @@ function radialSprite(key, stops, size = 64) {
   return c;
 }
 function glow(x, y, r, color, alpha = 1) {
-  if (r <= 0 || alpha <= 0 || x + r < 0 || y + r < 0 || x - r > W || y - r > H) return;
+  if (r <= 0 || alpha <= 0 || (lowQ && alpha < 0.6) || x + r < 0 || y + r < 0 || x - r > W || y - r > H) return;
   const spr = sprites.get(color) || radialSprite(color, [[0, 'rgba(255,255,255,0.9)'], [0.25, rgba(color, 0.75)], [1, rgba(color, 0)]]);
   const op = ctx.globalCompositeOperation, ga = ctx.globalAlpha;
   ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = ga * Math.min(1, alpha);
@@ -373,6 +374,8 @@ function drawParticles() {
     } else if (p.block) { // chunky pixel fire: shrinks as it burns out
       const z = PIX * Math.max(1, Math.round(p.block * Math.min(1, a * 1.6)));
       ctx.globalAlpha = 1; ctx.fillStyle = p.color; ctx.fillRect(SX(p.x) - z / 2, SY(p.y) - z / 2, z, z);
+    } else if (p.bubble) {
+      ctx.globalAlpha = a; ctx.strokeStyle = p.color; ctx.lineWidth = PIX; circle(SX(p.x), SY(p.y), p.bubble * scale * (2 - a) + PIX); ctx.stroke();
     } else if (p.chunk) {
       p.rot += p.vr * 0.016;
       ctx.globalAlpha = Math.min(1, a * 2);
@@ -410,6 +413,7 @@ const emotes = new Map(), trails = new Map(), shipHp = new Map();
 let killMarks = [];
 // Boost trail: a fat tapering ribbon behind a boosting ship
 function drawTrail(s, color) {
+  if (lowQ) return;
   let t = trails.get(s.id);
   const on = (s.flags & 4) && !(s.flags & 32);
   if (!t) { if (!on) return; trails.set(s.id, t = []); }
@@ -562,7 +566,7 @@ function drawMine(id, x, y, owner, color) {
 function drawTraps() { // triggered mines: a quick flashing fuse
   mineTrips = mineTrips.filter(m => time < m.until);
   for (const m of mineTrips) {
-    const k = Math.min(1, 1 - (m.until - time) / MINE_FUSE), on = Math.sin(time * 60) > 0, sx = SX(m.x), sy = SY(m.y), r = MINE_BLAST * scale;
+    const k = Math.min(1, 1 - (m.until - time) / (m.dur || MINE_FUSE)), on = Math.sin(time * 60) > 0, sx = SX(m.x), sy = SY(m.y), r = (m.r || MINE_BLAST) * scale;
     ctx.fillStyle = on ? 'rgba(255,59,92,0.28)' : 'rgba(255,200,80,0.16)'; circle(sx, sy, r); ctx.fill();
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = PIX * 2; circle(sx, sy, r); ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.3)'; circle(sx, sy, r * k); ctx.fill();
@@ -653,6 +657,10 @@ function drawMothership(x, y, hull) {
     ctx.fillStyle = lit ? '#ffd166' : '#ff5c7a';
     ctx.fillRect(sx - Math.cos(a) * 84 * k - PIX, sy + 6 * k + Math.sin(a) * 26 * k, PIX * 2, PIX * 2);
   }
+  if (hull < 35 && Math.random() < 0.5) { // badly hurt: smoke and sparks
+    addParticle(x + (Math.random() - 0.5) * 140, y + (Math.random() - 0.5) * 60, 0, -40, 0.8, 'rgba(120,120,135,0.4)', 7, { smoke: true });
+    addParticle(x + (Math.random() - 0.5) * 140, y + (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 200, (Math.random() - 0.5) * 200, 0.35, '#ffd166', 0, { block: 2 });
+  }
   if (bossTells.length) glow(sx, sy + 20 * k, (40 + 30 * Math.sin(time * 30)) * k + 10, '#ff3b5c', 0.8);
   const bw = 120 * k + 30, by = sy - h / 2 - 8;
   ctx.fillStyle = '#0c0a26'; ctx.fillRect(sx - bw / 2 - PIX, by - PIX, bw + PIX * 2, 4 * PIX);
@@ -706,8 +714,98 @@ function drawHeistAlarm(dt) {
   SND.play('heist', 0.8);
 }
 
+// ---------- Cosmetic engine trails (career unlocks): 1 twin, 2 sparks, 3 bubbles, 4 ember, 5 rainbow ----------
+function drawSkinTrail(s, kind, color) {
+  if (lowQ || (s.flags & 32) || Math.random() > 0.55) return;
+  const c = Math.cos(s.angle), n = Math.sin(s.angle), x = s.x - c * 19, y = s.y - n * 19, j = () => (Math.random() - 0.5) * 24;
+  if (kind === 1) for (const o of [-9, 9]) addParticle(x - n * o, y + c * o, 0, 0, 0.35, color, 0, { block: 2 });
+  else if (kind === 2) addParticle(x, y, -c * 80 + j() * 6, -n * 80 + j() * 6, 0.35, Math.random() < 0.5 ? '#ffd166' : '#ffffff', 0, { block: 1 });
+  else if (kind === 3) addParticle(x + j() / 3, y + j() / 3, j(), j(), 0.7, '#9fe8ff', 0, { bubble: 2 + Math.random() * 3 });
+  else if (kind === 4) addParticle(x, y, j(), j() - 45, 0.6, Math.random() < 0.5 ? '#ff7a2f' : '#ff3b5c', 0, { block: 2 });
+  else if (kind === 5) addParticle(x, y, 0, 0, 0.6, TRAIL_SWATCH[5][Math.floor(time * 12) % 5], 0, { block: 3 });
+}
+// ---------- Warp Home ----------
+const warps = new Map();
+// while charging: rings closing in on the pilot and a column of light, so everyone can see it (and shoot them)
+function drawWarps(list) {
+  for (const [id, w] of warps) {
+    const s = list.find(o => o.id === id && (o.flags & 1)), p = (time - w.t) / 2;
+    if (p > 1.3 || (!s && p > 0.2)) { warps.delete(id); continue; }
+    if (!s) continue;
+    w.x = s.x; w.y = s.y;
+    const sx = SX(s.x), sy = SY(s.y), col = pcolor(id), bw = (8 + 34 * Math.min(1, p)) * scale + 3;
+    ctx.globalAlpha = 0.14 + 0.2 * Math.min(1, p); ctx.fillStyle = col; ctx.fillRect(sx - bw / 2, sy - 260 * scale, bw, 290 * scale);
+    ctx.globalAlpha = 0.9; ctx.strokeStyle = col; ctx.lineWidth = PIX;
+    for (let i = 0; i < 3; i++) { const t = (time * 1.7 + i / 3) % 1; ctx.beginPath(); ctx.ellipse(sx, sy + (14 - t * 40) * scale, (1 - t * 0.6) * 46 * scale + 4, (1 - t * 0.6) * 18 * scale + 2, 0, 0, 6.29); ctx.stroke(); }
+    ctx.fillStyle = '#ffffff'; // countdown pips
+    for (let i = 0; i < 4; i++) if (p * 4 > i) ctx.fillRect(sx - 11 * PIX / 2 + i * PIX * 3, sy + 28 * scale + 6, PIX * 2, PIX * 2);
+    ctx.globalAlpha = 1;
+    if (Math.random() < 0.6) addParticle(s.x + (Math.random() - 0.5) * 50, s.y + 20, 0, -120 - Math.random() * 100, 0.4, col, 0, { block: 2 });
+  }
+}
+function warpFlash(x, y, color) {
+  rings.push({ x, y, r0: 80, r1: 6, life: 0.3, max: 0.3, color, w: 6 }, { x, y, r0: 6, r1: 90, life: 0.4, max: 0.4, color: '#ffffff', w: 3 });
+  for (let i = 0; i < 24; i++) addParticle(x + (Math.random() - 0.5) * 28, y + (Math.random() - 0.5) * 30, 0, -80 - Math.random() * 340, 0.3 + Math.random() * 0.3, i % 3 ? color : '#ffffff', 0, { block: 2 });
+}
+// ---------- Volatile rocks: glowing, pulsing cracks. Don't stand next to one ----------
+function drawVolatile(a, sx, sy, sr) {
+  const beat = 0.5 + 0.5 * Math.sin(time * 3.5 + a.id);
+  glow(sx, sy, sr * (1.5 + 0.4 * beat), '#ff5d3d', 0.3 + 0.35 * beat);
+  ctx.strokeStyle = beat > 0.6 ? '#ffd166' : '#ff7a2f'; ctx.lineWidth = PIX;
+  const rot = a.shape.rot + time * 0.05 * ((a.id % 2) ? 1 : -1);
+  for (let i = 0; i < 5; i++) {
+    const t = rot + i * 1.257, len = sr * 0.72;
+    ctx.beginPath(); ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + Math.cos(t + 0.35) * len * 0.55, sy + Math.sin(t + 0.35) * len * 0.55);
+    ctx.lineTo(sx + Math.cos(t) * len, sy + Math.sin(t) * len);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#fff2c4'; ctx.fillRect(sx - PIX, sy - PIX, PIX * 2, PIX * 2);
+}
+function volatileBlast(x, y, r) {
+  rings.push({ x, y, r0: 20, r1: r, life: 0.5, max: 0.5, color: '#ff9f43', w: 12 }, { x, y, r0: 10, r1: r * 0.65, life: 0.3, max: 0.3, color: '#ffffff', w: 6 });
+  addParticle(x, y, 0, 0, 0.3, 'flash', r * 0.55);
+  for (let i = 0; i < 36; i++) { const a = Math.random() * 6.28, sp = 90 + Math.random() * 380; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.4 + Math.random() * 0.5, i % 3 ? '#ff7a2f' : '#ffd166', 0, { block: i % 3 ? 2 : 4 }); }
+  for (let i = 0; i < 10; i++) { const a = Math.random() * 6.28, sp = 70 + Math.random() * 190; addParticle(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 1 + Math.random() * 0.5, '#5a2a30', 7, { shard: true, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12 }); }
+  SND.play('boom', 1.3, x, y); SND.play('meteor', 0.8, x, y);
+  const d = Math.hypot(x - cam.x, y - cam.y);
+  if (d < 600) { addShake(d < r + 60 ? 10 : 5); if (d < r + 60) hitStop = 0.08; }
+}
+// ---------- Mothership shots ----------
+const bossShots = new Map();
+function isBossShot(id, x, y, owner) {
+  let v = bossShots.get(id);
+  if (v === undefined) {
+    bossShots.set(id, v = !owner && time - boss.at < 0.5 && Math.hypot(x - boss.x, y - boss.y) < 170);
+    if (bossShots.size > 300) bossShots.delete(bossShots.keys().next().value);
+  }
+  return v;
+}
+function drawBossShot(sx, sy) {
+  const z = 6 * scale + 3;
+  glow(sx, sy, z * 2.8, '#3ee8a0', 0.8);
+  ctx.fillStyle = '#3ee8a0'; ctx.beginPath(); ctx.moveTo(sx, sy - z); ctx.lineTo(sx + z, sy); ctx.lineTo(sx, sy + z); ctx.lineTo(sx - z, sy); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = Math.sin(time * 22) > 0 ? '#ffffff' : '#d6ffe9'; ctx.fillRect(sx - PIX, sy - PIX, PIX * 2, PIX * 2);
+}
+// ---------- Quality fallback: a phone that can't hold 50 fps quietly gets fewer effects, and gets them back ----------
+let lowQ = false, qFrames = 0, qTime = 0, qBad = 0, qGood = 0, qNeed = 8;
+function watchFrameRate(seconds) {
+  if (seconds > 0.5 || document.visibilityState !== 'visible') { qFrames = qTime = 0; return; } // it was in the background
+  qFrames++; qTime += seconds;
+  if (qTime < 1) return;
+  const fps = qFrames / qTime; qFrames = qTime = 0;
+  qBad = fps < 50 ? qBad + 1 : 0; qGood = fps > 56 ? qGood + 1 : 0;
+  if (!lowQ && qBad >= 3) setLowQ(true);
+  else if (lowQ && qGood >= qNeed) { setLowQ(false); qNeed *= 2; } // wait longer each time so it can't flicker
+}
+function setLowQ(on) {
+  lowQ = on; qBad = qGood = 0;
+  $('crt').style.display = on ? 'none' : ''; // the player's own scanline setting is left alone
+  if (on && particles.length > MAX_PARTICLES / 2) particles.length = MAX_PARTICLES >> 1;
+}
+
 // ---------- Server effect events (fx list in each snapshot) ----------
-function resetFx() { emotes.clear(); trails.clear(); shipHp.clear(); bubbled.clear(); tethers.clear(); discs.clear(); pjBorn.clear(); mineTrips = []; bossTells = []; killMarks = []; heistT = 0; hitStop = 0; punch = 0; }
+function resetFx() { warps.clear(); bossShots.clear(); emotes.clear(); trails.clear(); shipHp.clear(); bubbled.clear(); tethers.clear(); discs.clear(); pjBorn.clear(); mineTrips = []; bossTells = []; killMarks = []; heistT = 0; hitStop = 0; punch = 0; }
 function onFx(f) {
   const [type] = f;
   if (type === 'x' && f[5]) { shipExplosion(f[1], f[2], f[5]); SND.play('boom', f[5] === myId ? 1.2 : 1, f[1], f[2]); return; }
@@ -880,6 +978,18 @@ function onFx(f) {
     if (t) for (let i = 0; i < 20; i++) { const a = Math.random() * Math.PI * 2, r = 70 + Math.random() * 50; addParticle(t[1] + Math.cos(a) * r, t[2] + Math.sin(a) * r, -Math.cos(a) * r * 2.4, -Math.sin(a) * r * 2.4, 0.55, '#ffd166', 0, { block: 2 }); }
   } else if (type === 'cd') { // a contract was completed
     if (f[1] === myId) { toast(say(STRINGS.toast.contractDone, { reward: f[3] })); SND.play('cash', 1); }
+  } else if (type === 'wp') { // warp home: 0 charging, 1 jumped (x,y = where to), 2 interrupted
+    const [, pid, x, y, stage] = f, w = warps.get(pid);
+    if (!stage) { warps.set(pid, { t: time, x, y }); SND.play('warpUp', pid === myId ? 1 : 0.8, x, y); return; }
+    warps.delete(pid);
+    if (stage === 1) { if (w) warpFlash(w.x, w.y, pcolor(pid)); warpFlash(x, y, pcolor(pid)); SND.play('warp', 1.2, x, y); if (pid === myId) SND.play('respawn'); }
+    else { rings.push({ x, y, r0: 40, r1: 8, life: 0.25, max: 0.25, color: '#8a86b8', w: 4 }); SND.play('snap', 1.2, x, y); }
+  } else if (type === 'vf') { // volatile rock about to go
+    mineTrips.push({ x: f[1], y: f[2], until: time + f[3], dur: f[3], r: 170 });
+    SND.play('mineTick', 1.3, f[1], f[2]);
+  } else if (type === 'vx') {
+    volatileBlast(f[1], f[2], f[3] || 170);
+    mineTrips = mineTrips.filter(m => Math.hypot(m.x - f[1], m.y - f[2]) > 30);
   } else if (type === 'fl') { // core solar flare
     rings.push({ x: 0, y: 0, r0: 40, r1: CORE_R, life: 0.6, max: 0.6, color: '#ff8a3d', w: 18 });
     if (Math.hypot(cam.x, cam.y) < CORE_R + 300) addShake(8);

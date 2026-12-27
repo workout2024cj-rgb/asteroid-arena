@@ -153,7 +153,7 @@ function drawBases() {
 function drawAsteroids(myMine) {
   for (const a of world.ast.values()) {
     if (a.amount <= 0) continue;
-    const rr = astR(a);
+    const vol = a.ti === VOLATILE, rr = astR(a);
     if (!onScreen(a.x, a.y, rr + 10)) continue;
     const sx = SX(a.x), sy = SY(a.y), c = ORE_COLORS[a.ti], sr = rr * scale;
     if (a.ti >= 4) glow(sx, sy, sr * 1.6, c.spec, a.r > 70 ? 0.5 : 0.35);
@@ -167,6 +167,7 @@ function drawAsteroids(myMine) {
     ctx.fillStyle = c.spec;
     for (const s of a.shape.specks) { circle(s[0] * sr, s[1] * sr, Math.max(1.5, s[2] * sr)); ctx.fill(); }
     ctx.restore();
+    if (vol) drawVolatile(a, sx, sy, sr);
     if (a.id === myMine) {
       ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 5]); ctx.lineDashOffset = time * 10;
       circle(sx, sy, sr + 8); ctx.stroke(); ctx.setLineDash([]);
@@ -320,7 +321,9 @@ function drawShip(s, isMe) {
   ctx.restore();
   drawTrail(s, color);
   glow(sx, sy, 22 * k + 6, color, isMe ? 0.5 : 0.35);
-  drawShipSprite(color, sx, sy, s.angle, prot || myDecoy ? 0.55 : 1);
+  const sk = (p && p.sk) || [0, 0];
+  drawShipSprite(color, sx, sy, s.angle, prot || myDecoy ? 0.55 : 1, sk[0] | 0);
+  if (sk[1] && speed > 60) drawSkinTrail(s, sk[1] | 0, color);
   if (!isMe) flashShip(s, sx, sy);
   if (s.cargo >= 5) { // gold cargo pips on the hull
     ctx.fillStyle = s.cargo >= 9 ? '#ffd166' : 'rgba(255,209,102,0.7)';
@@ -476,7 +479,8 @@ function drawProjectiles(ip, list) {
     } else if (kind === 7) { drawMine(id, x, y, b[4], color);
     } else if (kind === 8) { drawDisc(id, x, y, color);
     } else if (kind === 9) { drawHook(id, x, y, d ? Math.atan2(dy, dx) : 0, b[4], color, list);
-    } else if (kind === 4) { // turrets and the mothership's shots
+    } else if (kind === 4 && isBossShot(id, b[2], b[3], b[4])) { drawBossShot(sx, sy);
+    } else if (kind === 4) { // base turrets
       glow(sx, sy, 16 * scale + 5, color, 1);
     } else {                 // anything newer than this build: a plain dot
       glow(sx, sy, 8 * scale + 3, color, 1);

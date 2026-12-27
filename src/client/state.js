@@ -9,8 +9,14 @@ const ORE_COLORS = [
   { fill: '#4a4020', edge: '#d1a832', spec: '#ffdd55' },   // gold
   { fill: '#46203f', edge: '#d8489f', spec: '#ff6cc8' },   // plasma
   { fill: '#2a1f46', edge: '#9d6dff', spec: '#d3b4ff' },   // void
+  { fill: '#3a1420', edge: '#ff5d3d', spec: '#ffb15a' },   // volatile (explodes)
 ];
-const ORE_NAMES = ['Iron', 'Copper', 'Ice', 'Gold', 'Plasma', 'Void Crystal'];
+const ORE_NAMES = ['Iron', 'Copper', 'Ice', 'Gold', 'Plasma', 'Void Crystal', 'Volatile Rock'];
+const VOLATILE = 6;
+// Ship looks unlocked by career level (index = id sent as sk:[paint, trail]). Names are in STRINGS.
+const PAINT_LEVELS = [1, 2, 4, 6, 9, 12, 16, 22];   // stock, stripes, split, chevron, camo, circuit, gold, void
+const TRAIL_LEVELS = [1, 3, 5, 8, 14, 20];          // standard, twin, sparks, bubbles, ember, rainbow
+const TRAIL_SWATCH = [['#ffb15a'], ['#5ff2f2'], ['#ffd166', '#ffffff'], ['#9fe8ff'], ['#ff7a2f', '#ff3b5c'], ['#ff5c7a', '#ffd166', '#3ee8a0', '#5ff2f2', '#b79dff']];
 const EVENT_TYPES = ['ore2x', 'shower', 'giant', 'rush', 'freighter', 'blackhole', 'golden', 'derelict', 'meteor', 'supply', 'boss'];
 const UPGRADES = [
   ['cargo', 'Cargo Hold', '+20% capacity'], ['mining', 'Mining Laser', '+15% speed, +10% range'],
@@ -88,8 +94,22 @@ function mixHex(hex, to, k) {
   const c = i => Math.round(((a >> i) & 255) * (1 - k) + ((b >> i) & 255) * k);
   return `rgb(${c(16)},${c(8)},${c(0)})`;
 }
-function shipSprite(color) {
-  if (shipSprites.has(color)) return shipSprites.get(color);
+// Paint jobs: only the hull metal changes, so the player's color stays on the core and you can still tell who is who
+function paintPixel(paint, ch, x, y, color) {
+  if (ch !== 'K' && ch !== 'M' && ch !== 'L') return null;
+  const light = ch === 'L', k = ch === 'K', h = ((x >> 1) * 7 + (y >> 1) * 13 + (x >> 1) * (y >> 1)) % 5;
+  if (paint === 1) return !k && x % 4 === 2 ? color : null;
+  if (paint === 2) return !k && y > 7 ? mixHex(color, '#0c0a26', light ? 0.2 : 0.5) : null;
+  if (paint === 3) return !k && [6, 7, 10].includes(x + Math.abs(y - 7)) ? '#ffffff' : null;
+  if (paint === 4) return k ? '#1e2a1c' : ['#4d6b3c', '#6f8a4a', '#35492f', '#8c8a5c', '#4d6b3c'][h];
+  if (paint === 5) return k ? '#06343a' : (x * 3 + y * 5) % 7 === 0 ? '#7dffd8' : light ? '#1c6e73' : '#0f474f';
+  if (paint === 6) return k ? '#5a3d00' : (x + y) % 6 === 0 ? '#fff6cf' : light ? '#ffd166' : '#b8861e';
+  if (paint === 7) return k ? '#05020f' : (x * 5 + y * 11) % 17 === 0 ? '#f0e4ff' : light ? '#5a2d9c' : '#2a1650';
+  return null;
+}
+function shipSprite(color, paint = 0) {
+  const key = paint ? color + paint : color;
+  if (shipSprites.has(key)) return shipSprites.get(key);
   const h = SHIP_ART.length, w = SHIP_ART[0].length, c = document.createElement('canvas');
   c.width = w + 2; c.height = h + 2;
   const g = c.getContext('2d');
@@ -103,14 +123,14 @@ function shipSprite(color) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const ch = SHIP_ART[y][x];
     if (ch === '.') continue;
-    g.fillStyle = pal[ch]; g.fillRect(x + 1, y + 1, 1, 1);
+    g.fillStyle = (paint && paintPixel(paint, ch, x, y, color)) || pal[ch]; g.fillRect(x + 1, y + 1, 1, 1);
   }
-  shipSprites.set(color, c);
+  shipSprites.set(key, c);
   return c;
 }
 // draw the sprite centred at screen (sx,sy) rotated by angle, snapped to 32 directions and to the pixel grid
-function drawShipSprite(color, sx, sy, angle, alpha) {
-  const spr = shipSprite(color), step = Math.PI / 16;
+function drawShipSprite(color, sx, sy, angle, alpha, paint = 0) {
+  const spr = shipSprite(color, paint), step = Math.PI / 16;
   const a = Math.round(angle / step) * step;
   ctx.save();
   ctx.imageSmoothingEnabled = false;

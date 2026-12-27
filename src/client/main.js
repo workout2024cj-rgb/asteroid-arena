@@ -53,6 +53,8 @@ function drawMenuShips(dt) {
 }
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
+  if (phase === 'playing') watchFrameRate((now - last) / 1000);
+  else if (lowQ) setLowQ(false);
   last = now; time += dt;
   SND.update();
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -117,6 +119,7 @@ function frame(now) {
     if (renderMe) drawShip(renderMe, true);
     drawDrones(all);
     drawTethers(all);
+    drawWarps(all);
     drawTraps();
     drawEmotes();
     drawShots(fxDt);
