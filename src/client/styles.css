@@ -359,3 +359,29 @@
   #toast.show { opacity: 1; }
   #ui:has(#death:not(.hidden)) #toast { top: 74px; }
   #ui:has(#tut:not(.hidden)) #toast { display: none; }
+
+  /* lobby: code and players at the sides, match settings in the middle */
+  .pick { display: flex; align-items: stretch; gap: 6px; margin-top: 4px; }
+  .pick button { width: 40px; flex: none; margin: 0; padding: 6px 0 9px; }
+  .pick div { flex: 1; min-width: 0; text-align: center; background: var(--bg); border: 3px solid var(--line); padding: 2px 4px; }
+  .pick b { display: block; font: 700 12px var(--pixfont); color: var(--accent); text-transform: uppercase; }
+  .pick span { display: block; font-size: 14px; line-height: 1; color: var(--dim); }
+  #botBox { margin-top: 8px; }
+  #lenSeg button { white-space: nowrap; }
+  @media (min-width: 760px) {
+    #lobby .card { width: min(820px, calc(100% - 96px)); }
+    #lobby .lobbyGrid { grid-template-columns: 1fr 1.25fr 1fr; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #lobby .card { width: min(820px, calc(100% - 12px)); margin-top: auto; }
+    #lobby .lobbyGrid { grid-template-columns: 1fr 1.25fr 1fr; gap: 12px; }
+    #lobby .screen, #lobby { padding-top: 6px; }
+    #lobby .lbC { padding-top: 40px; } /* stays clear of the sound button */
+    #lobby #playerList { max-height: calc(100vh - 80px); }
+    #lobby #playerList li { padding: 2px; gap: 6px; }
+    #lobby #playerList .tag { font-size: 8px; }
+    #lobby .pick button { margin: 0; padding: 6px 0 9px; }
+    #lobby .seg button { font-size: 12px; min-height: 36px; }
+    #lobby #botBox { margin-top: 6px; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) { #lobby #modeFfa, #lobby #modeTeam { font-size: 10px; white-space: nowrap; letter-spacing: 0; } }

@@ -74,7 +74,7 @@ function drawHud(shipList) {
     for (const [t, c] of parts) { shadowText(t, x, 28, c); x += ctx.measureText(t).width + 18; }
     ctx.font = '400 8px "Press Start 2P", monospace'; ctx.fillStyle = '#8d88d6';
     const tags = [];
-    if (golden) tags.push(STRINGS.hud.goldenTag); else if (rush) tags.push(STRINGS.hud.rushTag);
+    if (golden) tags.push(say(STRINGS.hud.goldenTag, { time: fmtTime(global && global.fin || 180) })); else if (rush) tags.push(STRINGS.hud.rushTag);
     if (info.cm > 1.01) tags.push(say(STRINGS.hud.catchUpTag, { n: Math.round((info.cm - 1) * 100) }));
     if (info.al && leaderId() === myId) tags.push(say(STRINGS.hud.bountyOnYou, { n: global && global.bty || '' }));
     if (info.ud) tags.push(say(STRINGS.hud.underdogTag, { n: info.ud === 2 ? 35 : 20 }));

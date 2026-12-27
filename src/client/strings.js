@@ -30,6 +30,7 @@ const STRINGS = {
     rejoining: 'Rejoining your match…',
     lostLobby: 'Lost connection to the lobby.',
     rejoinFail: 'Could not rejoin: the match moved on without you.',
+    restarted: 'The server restarted, so that match ended.',
     iosTip: 'On iPhone, play full screen: tap <b>Share</b> {share} in Safari, choose <b>Add to Home Screen</b>, then open {game} from your home screen.',
     installTitle: 'FULL SCREEN ON IPHONE',
     install1: 'Tap the <b>Share</b> button in Safari (square with an arrow).',
@@ -67,6 +68,8 @@ const STRINGS = {
     copied: 'Invite link copied',
     shareText: 'Join my {game} lobby: {code}',
     twist: 'MATCH TWIST',
+    length: 'MATCH LENGTH',
+    min: '{n} min',
   },
 
   // ---- Match twists (the host picks one in the lobby). Name, then what it does ----
@@ -88,7 +91,7 @@ const STRINGS = {
     shop: 'SHOP',
     emote: 'EMOTE',
     pts: '{n} PTS',
-    goldenTag: 'FINAL 3 MIN: 2X POINTS',
+    goldenTag: 'FINAL {time}: 2X POINTS',
     rushTag: 'RUSH +50%',
     catchUpTag: 'CATCH-UP +{n}%',
     bountyOnYou: '${n} BOUNTY ON YOU',
@@ -184,10 +187,11 @@ const STRINGS = {
     rush: ['', 'Resource Rush! Deliveries pay +50%'],
     freighter: ['Cargo freighter arriving in 10s', 'Freighter in range: blow it up!'],
     blackhole: ['Black hole forming in 10s', 'Black hole! Rich plasma on its edge'],
-    golden: ['', 'FINAL 3 MINUTES: deliveries score double!'],
+    golden: ['', 'FINAL {time}: deliveries score double!'],
     derelict: ['A derelict ship is drifting in: 10s', 'Derelict ship! Shoot it open for crates'],
     meteor: ['Meteor storm incoming in 10s', 'Meteor storm! Dodge the red markers, grab the ore'],
     supply: ['Supply drop inbound: 10s', 'Supply pod landed! Hold the zone alone to crack it'],
+    boss: ['Something huge is coming: 10s', 'ALIEN MOTHERSHIP! Shoot it for cash'],
   },
 
   // ---- Shop ----
@@ -233,7 +237,8 @@ const STRINGS = {
   // ---- End of match ----
   end: {
     over: 'MATCH OVER', draw: 'It\'s a draw!', wins: '{name} wins!', bot: '(bot)',
-    again: 'Play again', waitHost: 'Waiting for the host…', leave: 'Leave',
+    again: 'Play again', rematch: 'Rematch', ready: 'Ready! Waiting for the others…', toLobby: 'Back to lobby',
+    wantRematch: '{n}/{total} want a rematch', waitHost: 'Waiting for the host…', leave: 'Leave',
     blue: 'Blue', red: 'Red',
   },
   awards: { // award name, then the number line under it
@@ -261,7 +266,7 @@ const STRINGS = {
   how: {
     title: 'HOW TO PLAY',
     goalH: 'GOAL',
-    goal: 'Bank the most points in 15 minutes. Points come from <b>delivering ore</b> to your base, and from <b>stealing</b> them in kills.',
+    goal: 'Bank the most points before the timer runs out. Points come from <b>delivering ore</b> to your base, and from <b>stealing</b> them in kills.',
     controlsH: 'CONTROLS',
     touch: '<b>Left thumb</b>: drag to fly. <b>Right thumb</b>: drag to aim, <b>push to the edge to fire</b>. <b>Hold BOOST</b> to dash, <b>&#8646;</b> swaps weapons. <b>Tap an asteroid</b> to mine it.',
     pc1: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly &middot; <b>mouse</b> aims &middot; <b>hold left click</b> to fire',
@@ -276,7 +281,7 @@ const STRINGS = {
     combat: 'A kill drops their cargo (yours for 5s) and <b>steals some of their points</b>: the leader (&#9819;) loses the most, last place the least. Killing the leader pays a <b>big bounty</b>.',
     items: '<b>Missiles</b> lose their lock if you <b>boost</b> or duck behind an asteroid. A <b>Holo Decoy</b> fools enemies and missiles. A <b>Bubble Shield</b> blocks one hit. The <b>Sniper</b> charges while you hold fire: watch for its aiming laser.',
     comebackH: 'COMEBACKS',
-    comeback: 'Players who are behind earn <b>up to +50%</b> per delivery. The <b>last 3 minutes score double</b>, and huge rare-ore drops land in the core. In the <b>last 30 seconds</b>, whoever carries the richest cargo is revealed to everyone: bank it for a big bonus, or hunt it down.',
+    comeback: 'Players who are behind earn <b>up to +50%</b> per delivery. The <b>final stretch scores double</b>, and huge rare-ore drops land in the core. In the <b>last 30 seconds</b>, whoever carries the richest cargo is revealed to everyone: bank it for a big bonus, or hunt it down.',
     back: 'Back',
   },
 

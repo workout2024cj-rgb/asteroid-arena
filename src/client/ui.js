@@ -72,7 +72,35 @@ function renderLobby() {
   $('addBotBtn').disabled = list.length >= 8;
   $('startBtn').classList.toggle('hidden', !isHost);
   $('waitMsg').classList.toggle('hidden', isHost);
+  renderPickers(isHost);
 }
+// ---------- Match length and twist: the host picks, everyone sees ----------
+const TWISTS = ['none', 'random', 'turbo', 'glass', 'rich', 'heavy', 'storm'];
+let prefsSentFor = null;
+const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) {} return null; };
+function renderPickers(isHost) {
+  if (isHost && prefsSentFor !== lobbyCode) { // a new lobby of mine starts with what I picked last time
+    prefsSentFor = lobbyCode;
+    const m = Number(pref('aa_len')), k = pref('aa_twist');
+    if (m && m !== lobbyOpts.len) sendMsg({ t: 'len', m });
+    if (TWISTS.includes(k) && k !== lobbyOpts.tw) sendMsg({ t: 'twist', k });
+  }
+  for (const b of $('lenSeg').querySelectorAll('button')) {
+    b.textContent = say(STRINGS.lobby.min, { n: b.dataset.m });
+    b.classList.toggle('on', Number(b.dataset.m) === lobbyOpts.len);
+    b.disabled = !isHost;
+  }
+  const t = STRINGS.twists[lobbyOpts.tw] || STRINGS.twists.none;
+  $('twName').textContent = t[0]; $('twDesc').textContent = t[1];
+  $('twPrev').disabled = $('twNext').disabled = !isHost;
+}
+function stepTwist(d) {
+  const k = TWISTS[(TWISTS.indexOf(lobbyOpts.tw) + d + TWISTS.length) % TWISTS.length];
+  pref('aa_twist', k); sendMsg({ t: 'twist', k });
+}
+$('twPrev').onclick = () => stepTwist(-1);
+$('twNext').onclick = () => stepTwist(1);
+for (const b of $('lenSeg').querySelectorAll('button')) b.onclick = () => { pref('aa_len', b.dataset.m); sendMsg({ t: 'len', m: Number(b.dataset.m) }); };
 function showEnd() {
   phase = 'ended'; hideAll();
   $('end').classList.remove('hidden');
@@ -104,9 +132,15 @@ function showEnd() {
     row.append(left, el('span', 'tag', !def ? a[2] : a[2] == null ? '' : say(def[1], { n: a[2].toLocaleString() })));
     aw.append(row);
   }
-  const isHost = hostId === myId;
-  $('againBtn').classList.toggle('hidden', !isHost);
-  $('endWait').classList.toggle('hidden', isHost);
+  renderRematch();
+}
+function renderRematch() {
+  const isHost = hostId === myId, re = lobbyOpts.re || [];
+  const humans = [...players.values()].filter(p => !p.bot && !p.away).length, ready = re.includes(myId);
+  $('againBtn').textContent = isHost ? STRINGS.end.again : STRINGS.end.rematch;
+  $('againBtn').disabled = !isHost && ready;
+  $('toLobbyBtn').classList.toggle('hidden', !isHost);
+  $('endWait').textContent = re.length ? say(STRINGS.end.wantRematch, { n: re.length, total: humans }) : ready ? STRINGS.end.ready : '';
 }
 
 const IS_IPHONE = /iPhone|iPod/.test(navigator.userAgent);
@@ -179,7 +213,8 @@ $('startBtn').onclick = () => { goFullscreen(); sendMsg({ t: 'start' }); };
 $('leaveBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
 $('endLeaveBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
 $('quitBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
-$('againBtn').onclick = () => sendMsg({ t: 'again' });
+$('againBtn').onclick = () => sendMsg(hostId === myId ? { t: 're', now: 1 } : { t: 're' });
+$('toLobbyBtn').onclick = () => sendMsg({ t: 'again' });
 $('shareBtn').onclick = () => {
   const url = `${location.origin}/?code=${lobbyCode}`;
   if (navigator.share) navigator.share({ title: STRINGS.gameName, text: say(STRINGS.lobby.shareText, { code: lobbyCode }), url }).catch(() => {});
