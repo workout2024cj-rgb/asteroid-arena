@@ -18,11 +18,12 @@ const STRINGS = {
     sub2: '(And kill your friends in the process lol)',
     namePlaceholder: 'Your name',
     defaultName: 'Pilot',
-    create: 'Create lobby',
+    create: 'Host a game',
     howTo: 'How to play',
-    practice: 'Practice vs bots',
-    or: 'OR JOIN WITH A CODE',
-    codePlaceholder: '6-digit code',
+    practice: 'Practice',
+    practiceSub: 'vs bots',
+    or: 'Got a code?',
+    codePlaceholder: '000000',
     join: 'Join',
     badCode: 'Codes are 6 digits.',
     connecting: 'Connecting… (a sleeping server can take about a minute to wake up)',
@@ -50,11 +51,11 @@ const STRINGS = {
 
   // ---- Lobby ----
   lobby: {
-    code: 'LOBBY CODE',
+    code: 'Lobby code',
     ships: '{n}/8 ships',
     ffa: 'Free-for-All',
     gun: 'Gun Game',
-    gunNote: 'Every kill gives you the next weapon. First through all of them wins.',
+    gunNote: 'Kills give you the next weapon. First through all of them wins.',
     teams: 'Teams',
     switchTeam: 'Switch team',
     easy: 'Easy', normal: 'Normal', hard: 'Hard',
@@ -69,8 +70,8 @@ const STRINGS = {
     leave: 'Leave',
     copied: 'Invite link copied',
     shareText: 'Join my {game} lobby: {code}',
-    twist: 'MATCH TWIST',
-    length: 'MATCH LENGTH',
+    twist: 'Match twist',
+    length: 'Match length',
     min: '{n} min',
   },
 
@@ -87,44 +88,44 @@ const STRINGS = {
 
   // ---- Buttons and labels during a match ----
   hud: {
-    boost: 'BOOST',
-    boostEmpty: 'EMPTY',
-    decoy: 'DECOY',
-    shop: 'SHOP',
-    emote: 'EMOTE',
-    pts: '{n} PTS',
-    goldenTag: 'FINAL {time}: 2X POINTS',
-    rushTag: 'RUSH +50%',
-    catchUpTag: 'CATCH-UP +{n}%',
-    bountyOnYou: '${n} BOUNTY ON YOU',
-    underdogTag: 'UNDERDOG +{n}% DMG',
-    overchargeTag: 'OVERCHARGE',
-    cargo: 'CARGO {units}/{cap} · ${value}',
-    cargoFull: 'CARGO FULL · ${value} · HEAD HOME',
-    enginesOffline: 'ENGINES OFFLINE',
-    hullCritical: 'HULL CRITICAL · REPAIR AT BASE',
-    turretLock: 'TURRET LOCKING ON!',
-    enemyBase: 'ENEMY BASE',
-    intruder: 'INTRUDER AT YOUR BASE!',
-    youWanted: 'YOU ARE WANTED',
-    youOnFire: 'ON FIRE',
-    robbing: 'ROBBING...',
-    warp: 'WARP',
-    warping: 'WARPING HOME...',
-    gunStep: '{n}/{total} · NEXT: {weapon}',
-    gunLast: '{n}/{total} · FINAL KILL!',
+    boost: 'Boost',
+    boostEmpty: 'Empty',
+    decoy: 'Decoy',
+    shop: 'Shop',
+    emote: 'Emote',
+    pts: '{n} Pts',
+    goldenTag: 'Final {time}: 2x points',
+    rushTag: 'Rush +50%',
+    catchUpTag: 'Catch-up +{n}%',
+    bountyOnYou: '${n} Bounty on you',
+    underdogTag: 'Underdog +{n}% dmg',
+    overchargeTag: 'Overcharge',
+    cargo: 'Cargo {units}/{cap} · ${value}',
+    cargoFull: 'Cargo full · ${value} · Head home',
+    enginesOffline: 'Engines offline',
+    hullCritical: 'Hull critical · Repair at base',
+    turretLock: 'Turret locking on!',
+    enemyBase: 'Enemy base',
+    intruder: 'Intruder at your base!',
+    youWanted: 'You are wanted',
+    youOnFire: 'On fire',
+    robbing: 'Robbing...',
+    warp: 'Warp',
+    warping: 'Warping home...',
+    gunStep: '{n}/{total} · Next: {weapon}',
+    gunLast: '{n}/{total} · Final kill!',
     tooFar: 'Too far',
     space: 'Space',          // who "killed" you when it was the map
     turret: 'Turret',
-    release: 'RELEASE!',
-    charging: 'CHARGING',
-    fire: 'FIRE',
+    release: 'Release!',
+    charging: 'Charging',
+    fire: 'Fire',
     pushFurther: 'push further to fire',
-    move: 'MOVE', dragHere: 'drag here',
-    aimFire: 'AIM + FIRE', pushEdge: 'push to edge to fire',
+    move: 'Move', dragHere: 'drag here',
+    aimFire: 'Aim + fire', pushEdge: 'push to edge to fire',
     // key list in the corner on computers
-    keys: [['WASD', 'fly'], ['MOUSE', 'aim'], ['HOLD CLICK', 'fire'], ['HOLD SPACE', 'boost'], ['Q / SCROLL', 'swap'],
-      ['RIGHT-CLICK / E', 'mine'], ['R', 'decoy'], ['H', 'warp home'], ['T', 'emote'], ['B', 'shop'], ['TAB', 'scores']],
+    keys: [['WASD', 'fly'], ['Mouse', 'aim'], ['Hold click', 'fire'], ['Hold space', 'boost'], ['Q / scroll', 'swap'],
+      ['Right-click / E', 'mine'], ['R', 'decoy'], ['H', 'warp home'], ['T', 'emote'], ['B', 'shop'], ['Tab', 'scores']],
   },
 
   // ---- Words drawn inside the game world ----
@@ -217,9 +218,12 @@ const STRINGS = {
 
   // ---- Shop ----
   shop: {
-    upgrades: 'Upgrades', weapons: 'Weapons', itemsTab: 'Items', close: 'Close',
-    buy: 'Buy ${n}', max: 'MAX', full: 'FULL', equip: 'Equip', equipped: 'EQUIPPED', inHand: 'IN HAND',
-    note: 'Weapons you buy are yours to keep. Two are equipped; the swap button switches between them. Equipping replaces the one in your hands.',
+    upgrades: 'Upgrades', weapons: 'Guns', itemsTab: 'Odds & ends', close: 'Leave',
+    // the big button on the counter
+    buy: 'Buy ${n}', need: 'Need ${n} more', max: 'Maxed out', full: 'Full up', equip: 'Equip', equipped: 'Equipped', inHand: 'In hand',
+    // the paper tags on the shelves
+    yours: 'yours', hand: 'in hand', maxTag: 'max', fullTag: 'full',
+    note: 'Yours to keep. You carry two; swap switches.',
     decoy: 'Holo Decoy  ×{n}/2',
     decoyDesc: 'Fake copy of your ship. Fools enemies and their missiles.',
     bubble: 'Bubble Shield  ×{n}/1',
@@ -228,7 +232,30 @@ const STRINGS = {
     insuranceDesc: 'If you die, half your cargo\'s value still pays out as cash.',
     warp: 'Warp Home  ×{n}/1',
     warpDesc: 'Hold still 2 s, then jump to base with your cargo. A hit cancels it.',
-    stats: ['DMG', 'RANGE', 'SPEED'], // the little bars on each weapon card
+    level: 'level {n}/5',
+    stats: ['DMG', 'RANGE', 'SPEED'], // the little bars for each gun
+  },
+  // ---- What the shopkeeper says (placeholder lines, rewrite in your own voice) ----
+  toad: {
+    hello: 'What are you after?',
+    poor: 'Come back with more.',
+    sold: 'Good pick. No refunds.',
+    upgrades: 'Bolted on while you wait.',
+    items: 'Bits and pieces. Might save you.',
+    guns: {
+      pulse: 'Old reliable. It was free for a reason.',
+      scatter: 'Get close. Closer than that.',
+      laser: 'Hold it on them. Patience.',
+      mines: 'Leave them where your friends fly.',
+      missiles: 'Point roughly. They do the rest.',
+      ricochet: 'Bounce it off a rock. They never look behind the rock.',
+      drones: 'Little friends. Feed them nothing.',
+      chain: 'One zap, several sorry people.',
+      harpoon: 'Hook them, then help yourself.',
+      gravity: 'Everyone in. Then boom.',
+      sniper: 'Hold your breath. Let go.',
+      ion: 'Stops their engines. Rude.',
+    },
   },
   upgrades: { // name, what one level gives
     cargo: ['Cargo Hold', '+20% capacity'],
@@ -306,14 +333,14 @@ const STRINGS = {
 
   // ---- Ship looks (unlocked by career level) ----
   looks: {
-    button: 'Ship looks', title: 'SHIP LOOKS', paint: 'PAINT', trail: 'BOOST TRAIL', locked: 'LVL {n}', done: 'Done',
+    button: 'Paint shop', title: 'Paint', paint: 'PAINT', trail: 'Boost trail', locked: 'LVL {n}', done: 'Done',
     paints: ['Stock', 'Stripes', 'Split', 'Chevron', 'Camo', 'Circuit', 'Gold', 'Void'],
     trails: ['Standard', 'Twin', 'Sparks', 'Bubbles', 'Ember', 'Rainbow'],
   },
 
   // ---- How to play screen ----
   how: {
-    title: 'HOW TO PLAY', back: 'Back', prev: 'Previous', next: 'Next page',
+    title: 'How to play', back: 'Back', prev: 'Previous', next: 'Next page',
     // 4 pages. Each box is: ['picture', 'HEADING', 'text on phones', 'text on computers (leave out if the same)'].
     // Don't change the first word of a box: it picks the picture.
     pages: [
@@ -339,7 +366,7 @@ const STRINGS = {
         ['star', 'EVENTS', 'Gold marks on the map: supply drops, meteors, a Mothership. Go there for loot.'],
         ['bomb', 'DANGER', 'Cracked glowing rocks explode. Robbing an empty base steals points.'],
         ['double', 'FINALE', 'The last stretch <b>scores double</b>.'],
-        ['gun', 'GUN GAME', 'No shop, no ore. Every kill gives you the next weapon.'],
+        ['gun', 'GUN GAME', 'No shop, no ore. Kills give you the next weapon.'],
       ] },
     ],
   },

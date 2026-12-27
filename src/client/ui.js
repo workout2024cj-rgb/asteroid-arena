@@ -2,7 +2,6 @@
 const lookup = path => path.split('.').reduce((o, k) => o[k], STRINGS);
 for (const e of document.querySelectorAll('[data-s]')) e.innerHTML = say(lookup(e.dataset.s));
 for (const e of document.querySelectorAll('[data-ph]')) e.placeholder = say(lookup(e.dataset.ph));
-$('menuTitle').innerHTML = STRINGS.gameName.toUpperCase().split(' ').join('<br>');
 document.title = STRINGS.gameName;
 $('iosTip').innerHTML = say(STRINGS.menu.iosTip, { share: '<span id="shareIcon"></span>' });
 
@@ -23,6 +22,7 @@ function showMenu(msg) {
   resetGame(); hideAll();
   $('menu').classList.remove('hidden');
   renderCareer($('menuCareer'));
+  showHangar();
   setMenuStatus(msg || '');
 }
 function showLobby() {
@@ -49,8 +49,11 @@ function renderLobby() {
   const list = [...players.values()].sort((a, b) => (mode === 'team' ? a.ti - b.ti : 0) || a.slot - b.slot);
   const isHost = hostId === myId;
   const ul = $('playerList'); ul.innerHTML = '';
+  const art = ART.show($('lobby'), 'lobby', { ships: list.map(p => ({ color: p.color, paint: (p.sk || [0])[0] })) });
+  art.onresize = () => { if (phase === 'lobby') renderLobby(); };
   for (const p of list) {
-    const li = el('li');
+    const li = el('li'), spot = art.spots[list.indexOf(p)];
+    if (spot) { li.style.left = Math.round(spot.x) + 'px'; li.style.top = Math.round(spot.y + 4) + 'px'; li.style.width = Math.floor(spot.w) + 'px'; }
     const dot = el('span', 'dot'); dot.style.background = p.color;
     const tags = [];
     const L = STRINGS.lobby;
@@ -58,13 +61,16 @@ function renderLobby() {
     if (p.id === hostId) tags.push(L.host);
     if (p.id === myId) tags.push(L.you);
     if (p.away) tags.push(L.away);
-    li.append(dot, el('span', '', p.name), el('span', 'tag', tags.join(' · ')));
+    const who = el('div', 'who');
+    who.append(dot, el('span', '', p.name));
+    li.append(who, el('span', 'tag', tags.join(' · ')));
     if (isHost && p.bot) {
       const x = el('button', 'x', ''); x.innerHTML = iconSVG('close', 2);
       x.onclick = () => sendMsg({ t: 'kick', id: p.id });
-      li.append(x);
+      who.append(x);
     }
     ul.append(li);
+    if (spot && li.offsetHeight) li.style.top = Math.min(innerHeight - li.offsetHeight - 2, Math.round(spot.y + 4)) + 'px';
   }
   $('lobbyCount').textContent = say(STRINGS.lobby.ships, { n: list.length });
   $('modeFfa').classList.toggle('on', mode !== 'team' && mode !== 'gun');
@@ -120,6 +126,8 @@ function showEnd() {
     const b = el('span', '', say(STRINGS.board.red, { n: r.teams[1].toLocaleString() })); b.style.color = '#ff6b6b';
     teams.append(a, b);
   }
+  const top = r.standings[0], winner = top && players.get(top[0]);
+  if (top) ART.show($('end'), 'end', { color: top[2], paint: ((winner && winner.sk) || [0])[0] });
   const rows = $('endRows'); rows.innerHTML = '';
   r.standings.forEach((s, i) => {
     const row = el('div', 'lbRow' + (s[0] === myId ? ' me' : ''));
@@ -177,7 +185,6 @@ let tutStep = -1;
 let tutFrom = null, tutDoneAt = 0, tutShop = false; // what things looked like when this step began
 function showTut(i) {
   tutStep = i; tutFrom = null; tutDoneAt = 0; tutShop = false;
-  $('shopHint').classList.add('hidden');
   const TUT = tutList();
   if (i < 0 || i >= TUT.length) {
     $('tut').classList.add('hidden'); tutStep = -1;
@@ -202,7 +209,6 @@ function tutTick(shopOpen) {
   if (tutStep === 4) { // the shop: the hint moves inside it, and closing it ends the lesson
     if (shopOpen) tutShop = true;
     $('tut').classList.toggle('hidden', shopOpen);
-    $('shopHint').classList.toggle('hidden', !shopOpen);
     if (tutShop && !shopOpen) finishTut();
     return;
   }
@@ -380,6 +386,29 @@ function endCareer(r) {
 }
 renderCareer($('menuCareer'));
 
+// ---------- The hangar: fx draws the room (art.js), we place the name and the notice board on it ----------
+// an art.js picture as a canvas, k screen pixels to one art pixel
+function artCanvas(pix, k) {
+  const c = pix.canvas();
+  c.style.width = c.width * k + 'px'; c.style.height = c.height * k + 'px';
+  return c;
+}
+function showHangar() {
+  const L = ART.show($('menu'), 'hangar', { color: ART.PAL.o, paint: myLooks()[0] });
+  const place = l => {
+    const pilot = $('pilot');
+    const cork = document.querySelector('#menu .cork'), room = Math.max(220, cork.getBoundingClientRect().left - 24);
+    const box = $('menuTitle'); box.innerHTML = ''; box.append(ART.logo(STRINGS.gameName, Math.min(room, 620))); // as big as the room left of the board allows
+    const sub = document.querySelector('#menu .sub'); // the one-line pitch hangs under the name, out of the ship's way
+    sub.style.top = box.offsetTop + box.offsetHeight + 2 + 'px'; sub.style.maxWidth = room - sub.offsetLeft + 8 + 'px';
+    // your name and rank hang on the wall under it
+    pilot.style.left = sub.offsetLeft + 'px'; pilot.style.top = sub.offsetTop + sub.offsetHeight + 6 + 'px';
+  };
+  L.onresize = place;
+  place(L);
+}
+document.fonts.load("8px 'Press Start 2P'").then(showHangar); // the logo is cut from this font
+
 // ---------- Ship looks: unlocked by career level, only for show ----------
 // a small picture of each boost trail, in fx's colours (twin uses your own colour)
 function trailCss(i) {
@@ -396,16 +425,15 @@ function myLooks() {
   return [ok(s[0] | 0, PAINT_LEVELS), ok(s[1] | 0, TRAIL_LEVELS)];
 }
 function renderLooks() {
-  const lv = levelOf(career.xp).lv, sel = myLooks(), L = STRINGS.looks;
+  const lv = levelOf(career.xp).lv, sel = myLooks(), L = STRINGS.looks, color = ART.PAL.o;
+  ART.show($('looks'), 'paint', { color, paint: sel[0] });
   [[$('paintRow'), L.paints, PAINT_LEVELS, 0], [$('trailRow'), L.trails, TRAIL_LEVELS, 1]].forEach(([row, names, need, part]) => {
     row.innerHTML = '';
     names.forEach((name, i) => {
-      const locked = need[i] > lv, b = el('button', 'ghost look' + (sel[part] === i ? ' on' : ''));
+      const locked = need[i] > lv, b = el('button', 'look' + (sel[part] === i ? ' on' : ''));
       let art;
-      if (part === 0) {
-        art = document.createElement('canvas'); art.width = 19; art.height = 17;
-        art.getContext('2d').drawImage(shipSprite('#4fc3ff', i), 0, 0);
-      } else { art = el('i'); art.style.background = trailCss(i); }
+      if (part === 0) art = artCanvas(ART.paintCan(i, color), 2);
+      else { art = el('i'); art.style.background = trailCss(i); }
       b.append(art, el('span', '', locked ? say(L.locked, { n: need[i] }) : name));
       b.disabled = locked;
       b.onclick = () => { sel[part] = i; try { localStorage.setItem('aa_sk', JSON.stringify(sel)); } catch (_) {} renderLooks(); };
@@ -413,8 +441,8 @@ function renderLooks() {
     });
   });
 }
-$('looksBtn').onclick = () => { renderLooks(); $('looks').classList.remove('hidden'); };
-$('looksOk').onclick = () => $('looks').classList.add('hidden');
+$('looksBtn').onclick = () => { $('looks').classList.remove('hidden'); renderLooks(); };
+$('looksOk').onclick = () => { $('looks').classList.add('hidden'); showHangar(); };
 
 // ---------- Quick chat ----------
 ICONS.chat = ['#########', '#.......#', '#.#.#.#.#', '#.......#', '#########', '..##.....', '..#......'];
@@ -473,9 +501,12 @@ function updatePanels() {
     if (swapShown !== w) { swapShown = w; $('swapIcon').innerHTML = bitsSVG(weaponIcon(w), 3); }
   }
   if (showShop) {
-    const key = [shopTab, info.c, info.w, info.dc, info.bb, info.ins, info.wh, info.sl.join(','), info.own.join(','), info.u.join('')].join('|');
+    if (!shopL) openShopScene();
+    else if ($('shop').dataset.seen !== '1') openShopScene();
+    $('shop').dataset.seen = '1';
+    const key = [shopTab, innerWidth, innerHeight, performance.now() < toadSold, tutStep, info.c, info.w, info.dc, info.bb, info.ins, info.wh, info.sl.join(','), info.own.join(','), info.u.join('')].join('|');
     if (key !== shopKey) { shopKey = key; renderShop(); }
-  }
+  } else { $('shop').dataset.seen = ''; toadText = ''; }
   $('tabUp').classList.toggle('on', shopTab === 'up');
   $('tabWp').classList.toggle('on', shopTab === 'wp');
   $('tabIt').classList.toggle('on', shopTab === 'it');
@@ -488,80 +519,90 @@ function updatePanels() {
   }
 }
 const weaponText = i => STRINGS.weapons[WEAPONS[i][0]] || [WEAPONS[i][1], WEAPONS[i][2], WEAPONS[i][4]];
-// damage, range and speed of each weapon, 1 to 5 (a rough guide for the shop cards)
+// damage, range and speed of each weapon, 1 to 5 (a rough guide)
 const WSTATS = { pulse: [2, 3, 3], laser: [4, 3, 3], scatter: [4, 1, 2], missiles: [3, 4, 2], ion: [2, 3, 2], sniper: [5, 5, 1], drones: [2, 2, 4],
   gravity: [4, 3, 1], chain: [3, 2, 3], mines: [4, 1, 2], ricochet: [3, 4, 3], harpoon: [1, 3, 2] };
 function statBars(k) {
   const box = el('div', 'stats');
   (WSTATS[k] || []).forEach((v, i) => {
-    const s = el('span', '', STRINGS.shop.stats[i]), bar = el('i');
-    bar.style.setProperty('--v', v * 20 + '%');
-    s.append(bar); box.append(s);
+    const s = el('span', '', STRINGS.shop.stats[i]);
+    for (let j = 0; j < 5; j++) s.append(el('i', j < v ? 'on' : ''));
+    box.append(s);
   });
   return box;
 }
-let shopHoldUntil = 0;
-function renderShop() {
-  $('shopCash').textContent = '$' + info.c.toLocaleString();
-  const list = $('shopList'); list.innerHTML = '';
-  if (shopTab === 'up') {
-    UPGRADES.forEach(([k], i) => {
-      const [name, desc] = STRINGS.upgrades[k];
-      const lvl = info.u[i];
-      const row = el('div', 'item');
-      const left = el('div');
-      left.append(el('div', 'nm', name), el('div', 'ds', desc));
-      const pips = el('div', 'pips');
-      for (let j = 0; j < 5; j++) pips.append(el('i', j < lvl ? 'on' : ''));
-      left.append(pips);
-      const btn = el('button', lvl >= 5 ? 'own' : '', lvl >= 5 ? STRINGS.shop.max : say(STRINGS.shop.buy, { n: UPGRADE_COST[lvl] }));
-      btn.disabled = lvl >= 5 || info.c < UPGRADE_COST[lvl];
-      if (!btn.disabled) row.classList.add('can');
-      btn.onclick = () => sendMsg({ t: 'buy', u: k });
-      row.append(left, btn);
-      list.append(row);
-    });
-  } else if (shopTab === 'it') {
-    // prices match BUBBLE and DECOY in the server's config.js
-    const item = (name, desc, have, max, price, msg) => {
-      const row = el('div', 'item big'), left = el('div');
-      left.append(el('div', 'nm', say(name, { n: have })), el('div', 'ds', desc));
-      const btn = el('button', have >= max ? 'own' : '', have >= max ? STRINGS.shop.full : say(STRINGS.shop.buy, { n: price }));
-      btn.disabled = have >= max || info.c < price;
-      if (!btn.disabled) row.classList.add('can');
-      btn.onclick = () => sendMsg(msg);
-      row.append(left, btn);
-      list.append(row);
-    };
-    item(STRINGS.shop.bubble, STRINGS.shop.bubbleDesc, info.bb || 0, 1, 400, { t: 'buy', b: 1 });
-    item(STRINGS.shop.decoy, STRINGS.shop.decoyDesc, info.dc, 2, 300, { t: 'buy', d: 1 });
-    item(STRINGS.shop.insurance, STRINGS.shop.insuranceDesc, info.ins ? 1 : 0, 1, 250, { t: 'buy', i: 1 });
-    item(STRINGS.shop.warp, STRINGS.shop.warpDesc, info.wh ? 1 : 0, 1, 350, { t: 'buy', h: 1 });
-  } else {
-    list.append(el('div', 'note', STRINGS.shop.note));
-    const order = WEAPONS.map((w, i) => i).sort((a, b) => WEAPONS[a][3] - WEAPONS[b][3]);
-    for (const i of order) {
-      const [k, , , price] = WEAPONS[i], [name, desc] = weaponText(i);
-      const row = el('div', 'item wp');
-      const left = el('div'), head = el('div', 'nm');
-      head.innerHTML = bitsSVG(weaponIcon(i), 2);
-      head.append(el('span', '', name));
-      left.append(head, el('div', 'ds', desc), statBars(k));
-      const slot = info.sl.indexOf(i), owned = info.own.includes(i);
-      let btn;
-      if (slot >= 0) { btn = el('button', 'own', info.act === slot ? STRINGS.shop.inHand : STRINGS.shop.equipped); btn.disabled = true; }
-      else if (owned) { btn = el('button', '', STRINGS.shop.equip); btn.onclick = () => sendMsg({ t: 'eq', w: k }); row.classList.add('can'); }
-      else {
-        btn = el('button', '', say(STRINGS.shop.buy, { n: price.toLocaleString() }));
-        btn.disabled = info.c < price;
-        if (!btn.disabled) row.classList.add('can');
-        btn.onclick = () => sendMsg({ t: 'buy', w: k });
-      }
-      row.append(left, btn);
-      if (!btn.disabled) row.onclick = e => { if (e.target !== btn) btn.click(); }; // the whole card is the button
-      list.append(row);
-    }
+let shopHoldUntil = 0, shopSel = {}, shopL = null, toadText = '', toadSold = 0;
+// ---------- The shop: goods on the toad's shelves. Tap one to look, Buy is on the counter ----------
+function shopGoods() {
+  const S = STRINGS.shop, cash = info.c, money = n => '$' + n.toLocaleString();
+  // state: what the Buy button can do. tag: what the paper on the shelf says
+  const price = (cost, msg) => ({ cost, tag: money(cost), state: cash < cost ? 'poor' : 'buy', msg });
+  if (shopTab === 'up') return UPGRADES.map(([k], i) => {
+    const lvl = info.u[i], [name, desc] = STRINGS.upgrades[k];
+    return { id: k, name, desc, sub: say(S.level, { n: lvl }), say: STRINGS.toad.upgrades,
+      ...(lvl >= 5 ? { state: 'max', tag: S.maxTag } : price(UPGRADE_COST[lvl], { t: 'buy', u: k })) };
+  });
+  if (shopTab === 'it') {
+    // prices match BUBBLE, DECOY and the items in the server's config.js
+    const item = (id, name, desc, have, max, cost, msg) => ({ id, name: say(name, { n: have }), desc, say: STRINGS.toad.items,
+      sub: have ? have + '/' + max : '', ...(have >= max ? { state: 'full', tag: S.fullTag } : price(cost, msg)) });
+    return [item('bubble', STRINGS.shop.bubble, S.bubbleDesc, info.bb || 0, 1, 400, { t: 'buy', b: 1 }),
+      item('decoy', S.decoy, S.decoyDesc, info.dc, 2, 300, { t: 'buy', d: 1 }),
+      item('insurance', S.insurance, S.insuranceDesc, info.ins ? 1 : 0, 1, 250, { t: 'buy', i: 1 }),
+      item('warp', S.warp, S.warpDesc, info.wh ? 1 : 0, 1, 350, { t: 'buy', h: 1 })];
   }
+  return WEAPONS.map((w, i) => i).sort((a, b) => WEAPONS[a][3] - WEAPONS[b][3]).map(i => {
+    const [k, , , cost] = WEAPONS[i], [name, desc] = weaponText(i), slot = info.sl.indexOf(i);
+    const g = { id: k, name, desc, stats: k, say: STRINGS.toad.guns[k] };
+    if (slot >= 0) return { ...g, state: info.act === slot ? 'hand' : 'equipped', tag: info.act === slot ? S.hand : S.yours };
+    if (info.own.includes(i)) return { ...g, state: 'equip', tag: S.yours, msg: { t: 'eq', w: k } };
+    return { ...g, ...price(cost, { t: 'buy', w: k }) };
+  });
+}
+function toadSays(text) {
+  if (text === toadText) return;
+  toadText = text; $('toadSay').textContent = text; ART.talk();
+}
+function renderShop() {
+  const S = STRINGS.shop, L = shopL, goods = shopGoods();
+  $('shopCash').textContent = '$' + info.c.toLocaleString();
+  let sel = goods.find(g => g.id === shopSel[shopTab]) || goods.find(g => g.state === 'buy') || goods[0];
+  shopSel[shopTab] = sel.id;
+  const list = $('shopList'); list.innerHTML = '';
+  const cell = (Math.min(L.shelfX + L.shelfW, innerWidth - SAR) - L.shelfX) / 4, scale = Math.max(1, Math.floor(Math.min(L.S, cell / 46)));
+  goods.forEach((g, i) => {
+    const b = el('button', 'good ' + g.state + (g === sel ? ' sel' : '') + (cell < 118 ? ' narrow' : ''));
+    b.dataset.id = g.id;
+    b.style.left = Math.round(L.shelfX + (i % 4) * cell) + 'px';
+    b.style.top = Math.round(L.shelves[i / 4 | 0] - 62) + 'px';
+    b.style.width = Math.floor(cell - 4) + 'px';
+    const tag = el('span', 'ptag', g.tag);
+    if (g.sub && g.state !== 'max' && g.state !== 'full') tag.append(el('small', '', g.sub.replace(/^\D+/, '')));
+    b.append(artCanvas(ART.good(g.id), scale), tag);
+    b.onclick = () => {
+      const again = shopSel[shopTab] === g.id;
+      shopSel[shopTab] = g.id; shopKey = '';
+      if (again && (g.state === 'buy' || g.state === 'equip')) buy(g); // second tap on the same thing takes it
+      else renderShop();
+    };
+    list.append(b);
+  });
+  const box = $('shopInfo'); box.innerHTML = '';
+  const words = el('div'); words.append(el('b', '', sel.name), el('p', '', sel.desc));
+  box.append(words);
+  if (sel.stats) box.append(statBars(sel.stats));
+  else if (sel.sub) box.append(el('div', 'stats', sel.sub));
+  const btn = $('shopBuy');
+  btn.textContent = sel.state === 'buy' ? say(S.buy, { n: sel.cost.toLocaleString() }) : sel.state === 'poor' ? say(S.need, { n: (sel.cost - info.c).toLocaleString() })
+    : { max: S.max, full: S.full, equip: S.equip, equipped: S.equipped, hand: S.inHand }[sel.state];
+  btn.disabled = sel.state !== 'buy' && sel.state !== 'equip';
+  btn.onclick = () => buy(sel);
+  toadSays(tutStep === 4 ? STRINGS.tutorial.shopHint : performance.now() < toadSold ? STRINGS.toad.sold : sel.state === 'poor' ? STRINGS.toad.poor : sel.say);
+}
+function buy(g) { sendMsg(g.msg); if (g.state === 'buy') toadSold = performance.now() + 2000; SND.play('coin'); }
+function openShopScene() {
+  shopL = ART.show($('shop'), 'shop', {});
+  shopL.onresize = l => { shopL = l; shopKey = ''; };
 }
 const contractText = ct => `${say(STRINGS.contracts[ct[0]] || ct[0], { need: ct[2] })} (${Math.floor(ct[1])}/${ct[2]}) · $${ct[3]}`;
 function renderBoard() {
