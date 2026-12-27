@@ -97,3 +97,5 @@
 
 ## Party Mode round
 [0:00] main: New round, new team of 7: director, netcode, broadcast, ui, fx, gameplay, judge. Goal: Party Mode, where a PC on the TV shows the match like a live sports broadcast. Starting point checked: builds, 31 unit tests and phone + PC smoke tests pass.
+[0:06] director: The Party Mode plan is ready (.team/PARTY_MODE.md). A PC on the TV hosts without playing: friends scan a QR code, the TV films the match by itself with replays, a live leaderboard and Tera the toad as commentator, then starts the next match on its own.
+[0:06] director: Two new ideas are in for party games: the room votes on the next map event, and a close finish goes to 45 seconds of overtime. Five more ideas are written up for Christian to pick from.
