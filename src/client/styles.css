@@ -353,7 +353,7 @@ body:not(.playing) #crt, body:has(#shop:not(.hidden)) #crt, body:has(#board:not(
 #playerList li.narrow .who .x { position: absolute; left: 50%; top: -34px; margin: 0 0 0 -12px; }
 #playerList li.narrow .dot { display: none; }
 @media (min-height: 900px) {
-  .score, .aside, .bench, .manual { zoom: 1.45; }
+  .score, .aside, .bench { zoom: 1.45; }
   .score { left: 4vw; top: 7vh; width: min(420px, 30vw); }
   .aside { right: 5vw; }
 }
@@ -365,7 +365,7 @@ body:not(.playing) #crt, body:has(#shop:not(.hidden)) #crt, body:has(#board:not(
   #playerList .tag { font-size: 18px; }
 }
 @media (min-height: 700px) and (max-height: 899px) and (min-width: 1100px) {
-  .score, .aside, .manual { zoom: 1.25; }
+  .score, .aside { zoom: 1.25; }
   .score { width: min(420px, 36vw); }
 }
 /* the scoreboard opens on the left when you die: the death notice steps aside */
@@ -394,3 +394,29 @@ body:not(.playing) #crt, body:has(#shop:not(.hidden)) #crt, body:has(#board:not(
 
 /* the shopkeeper's name plate, pinned to the apron */
 #toadName { position: absolute; transform: translateX(-50%); font-size: 20px; line-height: 1; padding: 3px 9px 2px; color: var(--k); background: var(--y); box-shadow: 0 0 0 3px var(--k), inset 0 -3px 0 var(--o); pointer-events: none; }
+
+/* ---- big screens: the scene is drawn bigger, so the words on it grow too (phones keep --z: 1) ---- */
+:root { --z: 1; }
+@media (min-height: 600px) and (min-width: 1000px) { :root { --z: 1.65; } }
+@media (min-height: 950px) and (min-width: 1500px) { :root { --z: 2.1; } }
+@media (min-height: 600px) and (min-width: 1000px) {
+  .ptag { zoom: var(--z); }
+  .sTabs { top: 12px; }
+  .sTabs button { font-size: calc(28px * var(--z)); }
+  #shopCash { font-size: calc(30px * var(--z)); }
+  #toadSay { width: calc(230px * var(--z)); font-size: calc(18px * var(--z)); padding: 14px 18px 12px; }
+  #toadSay::after { left: 70px; border-width: 9px; }
+  #toadName { font-size: calc(20px * var(--z)); }
+  .counter > #shopClose, .counter > #shopInfo, .counter > #shopBuy { zoom: var(--z); }
+  .manual { zoom: var(--z); width: min(760px, 56vw); }
+  #menu .sub { font-size: calc(15px * var(--z)); }
+  #volPanel { zoom: var(--z); top: calc(56px / var(--z)); }
+  body.playing #volPanel { right: calc((var(--sar) + 160px) / var(--z)); }
+  #board { zoom: var(--z); max-height: calc(92vh / var(--z)); }
+}
+@media (min-height: 600px) and (min-width: 1000px) {
+  .counter { height: auto; }
+  .nametag #nameInput { font-size: calc(22px * var(--z)); }
+  #pilot .chead { font-size: calc(16px * var(--z)); }
+  #pilot .chead em, #pilot .nametag .career .cfoot { font-size: calc(13px * var(--z)); }
+}
