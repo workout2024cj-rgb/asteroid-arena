@@ -123,7 +123,8 @@ body.pc.playing canvas { cursor: none; }
 #ui button { margin: 0; }
 #boostBtn, #swapBtn, #decoyBtn, #warpBtn { position: absolute; padding: 0; min-height: 0; color: var(--c); background: var(--n); font-size: 18px; line-height: 1; text-shadow: 2px 2px 0 var(--k); box-shadow: 0 0 0 3px var(--k), 0 6px 0 3px rgba(25, 19, 32, .6); }
 #boostBtn:active, #swapBtn:active, #decoyBtn:active, #warpBtn:active { transform: translateY(3px); box-shadow: 0 0 0 3px var(--k); }
-#boostBtn { width: 76px; height: 76px; right: calc(var(--sar) + 18px); bottom: 92px; background: var(--t); font-size: 20px; touch-action: none; }
+#boostBtn { width: 76px; height: 76px; right: calc(var(--sar) + 18px); bottom: 92px; background: var(--o); font-size: 20px; touch-action: none; }
+#boostBtn::after { content: ''; position: absolute; inset: -5px -18px -14px -6px; } /* out to the edge of the screen: a thumb that lands wide still boosts */
 #swapBtn { width: 56px; height: 56px; right: calc(var(--sar) + 108px); bottom: 100px; font-size: 14px; }
 #decoyBtn { width: 56px; height: 56px; right: calc(var(--sar) + 24px); bottom: 180px; font-size: 14px; }
 #warpBtn { width: 60px; height: 60px; right: calc(var(--sar) + 104px); bottom: 170px; background: var(--p); }

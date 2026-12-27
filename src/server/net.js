@@ -177,7 +177,7 @@ function sendSnapshots(l) {
     if (l.world.nebulae.some(n => Math.hypot(n.x - p.x, n.y - p.y) < n.r)) flags |= 16;
     return [p.id, Math.round(p.x), Math.round(p.y), Math.round(p.vx), Math.round(p.vy), r2(p.angle), r2(p.aim), flags, Math.round(p.beamLen),
       p.mineTarget || 0, Math.round(100 * Math.max(0, p.hull) / p.maxHull), Math.round(100 * p.shield / p.maxShield),
-      Math.round(10 * p.cargo.units / p.cap), WEAPON_IDS.indexOf(p.weapon), Math.round(p.charge * 10), droneBits(p), 0];
+      Math.round(10 * p.cargo.units / p.cap), WEAPON_IDS.indexOf(p.weapon), sniperFull(p.charge) ? 10 : Math.min(9, Math.round(p.charge * 10)), droneBits(p), 0]; // 10 = truly full
   });
   const coarse = rows.map(a => JSON.stringify(a));
   const extra = l.decoys.map(d => JSON.stringify([d.id, Math.round(d.x), Math.round(d.y), Math.round(d.vx), Math.round(d.vy), r2(d.angle), r2(d.aim), 1, 0, 0, 100, 100, d.cargo, d.w, 0, d.dn, d.owner]));
@@ -231,7 +231,7 @@ function sendSnapshots(l) {
     const me = {
       c: Math.floor(p.cash), sc: Math.round(p.score), cu: r1(p.cargo.units), cv: Math.round(p.cargo.value), cap: p.cap,
       h: Math.ceil(Math.max(0, p.hull)), mh: Math.round(p.maxHull), s: Math.ceil(p.shield), ms: Math.round(p.maxShield),
-      acc: r1(p.acc), spd: r1(p.spd), bt: r2(p.boostT), en: p.en === undefined ? undefined : r3(p.en), bl: p.bl ? 1 : 0, bb: p.bub ? 1 : 0,
+      acc: r1(p.acc), spd: r1(p.spd), bt: r2(p.boostT), en: p.en === undefined ? undefined : tidy(p.en, 1e4), bl: p.bl ? 1 : 0, bb: p.bub ? 1 : 0,
       bc: p.en === undefined ? r2(p.boostCd) : undefined, bd: p.bd > 0 ? r2(p.bd) : 0, oc: p.oc > 0 ? r2(p.oc) : 0, rg: p.rg || 1, hv: p.hv || 0, dis: r2(p.dis), pr: r1(p.prot),
       al: p.alive ? 1 : 0, rs: p.alive ? 0 : Math.max(0, Math.ceil(p.respawnAt - l.t)), k: p.killerId, dk: p.dock ? 1 : 0,
       own: [...p.owned].map(x => WEAPON_IDS.indexOf(x)), cm: r2(p.catchup), stk: p.streak, dc: p.decoys,

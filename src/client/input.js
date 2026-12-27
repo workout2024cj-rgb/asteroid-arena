@@ -55,7 +55,7 @@ function endPointer(e) {
   const tp = taps.get(e.pointerId);
   taps.delete(e.pointerId);
   if (e.pointerType === 'mouse' && e.button === 0) mouse.down = false;
-  if (tp && e.type === 'pointerup' && sticks.L.id === e.pointerId && tp.moved < 14 && performance.now() - tp.t < 220) lastLeftTap = performance.now();
+  if (tp && e.type === 'pointerup' && sticks.L.id === e.pointerId && tp.moved < 20 && performance.now() - tp.t < 220) lastLeftTap = performance.now();
   for (const s of [sticks.L, sticks.R]) if (s.id === e.pointerId) { s.id = null; s.x = 0; s.y = 0; s.boost = false; }
   if (tp && e.pointerType !== 'mouse' && e.type === 'pointerup' && tp.moved < 14 && performance.now() - tp.t < 300) handleTap(e.clientX, e.clientY);
 }
@@ -172,5 +172,6 @@ function fixedTick() {
   if (pending.length > 60) pending.shift();
   mePrev = { ...me };
   step(me, inp, DT, world.walls, rockList());
+  if (me.bl) sticks.L.boost = false; // ran dry: the steering thumb lets go of boost, so the bar can refill
 }
 

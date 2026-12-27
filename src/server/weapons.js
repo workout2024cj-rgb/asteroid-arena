@@ -75,7 +75,7 @@ function aimTarget(l, p, maxD, opts) {
   if (l.freighter) consider(-1, l.freighter.x, l.freighter.y);
   return best;
 }
-function castRay(l, p, dx, dy, range) {
+function castRay(l, p, dx, dy, range, shipR = SHIP_R * 1.5) {
   let best = range, hit = null, rock = null;
   for (const wl of l.world.walls) { const t = rayWall(p.x, p.y, dx, dy, best, wl, 2); if (t < best) { best = t; hit = null; } }
   for (const a of l.world.asteroids.values()) {
@@ -85,7 +85,7 @@ function castRay(l, p, dx, dy, range) {
   }
   for (const q of combatants(l)) {
     if (!enemyOf(p.team, q) || q.prot > 0) continue;
-    const t = rayCircle(p.x, p.y, dx, dy, best, q.x, q.y, SHIP_R * 1.5);
+    const t = rayCircle(p.x, p.y, dx, dy, best, q.x, q.y, shipR);
     if (t < best) { best = t; hit = q; rock = null; }
   }
   if (l.freighter) {
@@ -131,11 +131,11 @@ function fireWeapons(l, p) {
     p.lockId = am > 0.25 ? aimTarget(l, p, p.weapon === 'missiles' ? MISSILE_LOCK_RANGE : WEAPONS.drones.focusRange) : 0;
   } else p.lockId = 0;
   const firing = am >= 0.7;
-  if (p.weapon === 'drones') { if (firing && p.prot > 0) p.prot = 0; dronesTick(l, p, firing); return; }
   missionTick(l, p); // base robbery and contracts
   if (p.hook) harpoonTick(l, p);
-  if (p.weapon === 'sniper') { sniperTick(l, p, firing); return; }
-  setSlow(p, 0);
+  if (p.weapon !== 'sniper') setSlow(p, 0); // swapped away mid-charge: full speed again
+  if (p.weapon === 'drones') { if (firing && p.prot > 0) p.prot = 0; dronesTick(l, p, firing); return; }
+  if (p.weapon === 'sniper') { sniperTick(l, p, am); return; }
   if (p.weapon === 'laser' && !firing) p.charge = Math.max(0, p.charge - DT * WEAPONS.laser.coolDown);
   if (!firing) return;
   if (p.prot > 0) p.prot = 0;
@@ -185,26 +185,40 @@ function setSlow(p, mul) {
   else if (!mul && slowed) { p.spd = p.fastSpd; p.slowSpd = undefined; }
 }
 // Sniper: holding the stick charges, letting go fires along the last direction you were holding.
-function sniperTick(l, p, firing) {
-  const w = WEAPONS.sniper;
+// Once charging, a thumb that drifts inward keeps the charge: only really letting go (or the mouse button, 0.5) fires.
+const SNIPE_HOLD = 0.55;
+const sniperFull = c => c >= 0.99; // the one meaning of "full": the snapshot (net.js) uses it too, so a bar that shows full always kills
+function sniperTick(l, p, am) {
+  const w = WEAPONS.sniper, firing = am >= (p.charge > 0 ? SNIPE_HOLD : 0.7);
   // a dropped or badly lagging player must not fire by accident
   if (!p.bot && (!p.ws || (p.lastSeq > 0 && p.lastInput.seq === undefined))) { p.charge = 0; setSlow(p, 0); return; }
   if (firing) {
     if (p.prot > 0) p.prot = 0;
-    if (p.fireCd <= 0) { p.charge = Math.min(1, p.charge + DT * (p.oc > 0 ? SUPPLY.fireRate : 1) / w.charge); p.holdAim = Math.atan2(p.lastInput.ay, p.lastInput.ax); }
+    if (p.fireCd <= 0) {
+      const a = Math.atan2(p.lastInput.ay, p.lastInput.ax);
+      if (p.charge <= 0) p.steady = p.prevAim = p.prevAim2 = p.holdAim = a;
+      // the steady point follows the aim at a limited speed; whatever it cannot follow spills charge
+      const gap = angDiff(p.steady, a), step = w.track * DT, over = Math.abs(gap) - step - w.slack;
+      p.steady = over > 0 ? a : p.steady + Math.max(-step, Math.min(step, gap));
+      p.charge = Math.min(1, p.charge + DT * (p.oc > 0 ? SUPPLY.fireRate : 1) / w.charge);
+      if (over > 0) p.charge = Math.max(Math.min(p.charge, w.keep), p.charge - over * w.spill);
+      p.prevAim2 = p.prevAim; p.prevAim = p.holdAim; p.holdAim = a;
+    }
   } else if (p.charge > 0) {
-    if (p.charge >= w.minCharge) sniperShot(l, p, p.holdAim);
+    // a lifting thumb often rolls the stick in its last moment: if the aim was still until then, that roll does not count
+    const rolled = Math.abs(angDiff(p.holdAim, p.prevAim)) > 0.05 && Math.abs(angDiff(p.prevAim, p.prevAim2)) < 0.04;
+    if (p.charge >= w.minCharge) sniperShot(l, p, rolled ? p.prevAim : p.holdAim);
     p.charge = 0;
   }
   setSlow(p, p.charge > 0 ? w.slow : 0);
   // while charging, beamLen tells every phone how long to draw the warning laser
-  if (p.charge > 0) p.beamLen = Math.max(20, castRay(l, p, Math.cos(p.holdAim), Math.sin(p.holdAim), w.range).dist);
+  if (p.charge > 0) p.beamLen = Math.max(20, castRay(l, p, Math.cos(p.holdAim), Math.sin(p.holdAim), w.range, w.hitR).dist);
 }
 function sniperShot(l, p, aim) {
-  const w = WEAPONS.sniper, c = p.charge, full = c >= 0.99, dx = Math.cos(aim), dy = Math.sin(aim);
-  const dmg = (full ? w.fullDmg : w.minDmg + (w.maxDmg - w.minDmg) * c * c) * p.dmgMul;
-  p.fireCd = w.cd * (0.35 + 0.65 * c) * p.cdMul;
-  const r = castRay(l, p, dx, dy, w.range);
+  const w = WEAPONS.sniper, c = p.charge, full = sniperFull(c), dx = Math.cos(aim), dy = Math.sin(aim);
+  const dmg = (full ? w.fullDmg : w.minDmg + (w.maxDmg - w.minDmg) * Math.pow(c, 1.5)) * p.dmgMul;
+  p.fireCd = w.cd * (full ? 1 : w.cdMin + (1 - w.cdMin) * c * c) * p.cdMul;
+  const r = castRay(l, p, dx, dy, w.range, w.hitR);
   dronesOnLine(l, p.team, p.x, p.y, dx, dy, r.dist, 3, (q, i) => hurtDrone(l, q, i, dmg, p));
   shootMines(l, p.team, p.x, p.y, dx, dy, r.dist, 3);
   if (r.hit === 'f') damageFreighter(l, dmg, p);

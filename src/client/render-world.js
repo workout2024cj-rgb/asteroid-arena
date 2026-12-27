@@ -222,12 +222,18 @@ function drawLoot() {
   }
 }
 
+const bubbleFrames = [];
+function drawBubbleItem(sx, sy, phase) { // the same globe Tera sells, one art pixel = one game pixel
+  if (!bubbleFrames.length) for (let f = 0; f < 4; f++) bubbleFrames.push(ART.bubbleItem(f).canvas());
+  const c = bubbleFrames[Math.floor(time * 5 + phase) & 3], snap = v => Math.round(v / PIX) * PIX;
+  ctx.drawImage(c, snap(sx - c.width * PIX / 2), snap(sy - c.height * PIX / 2), c.width * PIX, c.height * PIX);
+}
 function drawPickups() {
   for (const k of pickups) {
     const [, x, y, kind] = k;
-    if (!onScreen(x, y, 30)) continue;
+    if (!onScreen(x, y, 45)) continue;
     const sx = SX(x), sy = SY(y) + Math.sin(time * 4 + x) * 3, z = 9 * scale + 3;
-    if (kind === 1) { ctx.fillStyle = '#191320'; circle(sx, sy, z * 1.6); ctx.fill(); drawBubble(sx, sy, z * 1.5, x); ctx.fillStyle = '#ffffff'; ctx.fillRect(sx - PIX, sy - PIX * 3, PIX * 2, PIX * 6); ctx.fillRect(sx - PIX * 3, sy - PIX, PIX * 6, PIX * 2); continue; }
+    if (kind === 1) { drawBubbleItem(sx, sy, x); continue; }
     if (kind === 2) { ctx.fillStyle = '#191320'; circle(sx, sy, z * 1.7); ctx.fill(); ctx.strokeStyle = '#efb144'; ctx.lineWidth = PIX; circle(sx, sy, z * (1.7 + 0.25 * (Math.floor(time * 4) % 2))); ctx.stroke(); drawBolt(sx, sy, z * 1.3); continue; }
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(time * 1.2);
     ctx.strokeStyle = '#86c9a4'; ctx.lineWidth = PIX; ctx.fillStyle = '#2f6f73';
@@ -365,7 +371,7 @@ function drawShip(s, isMe) {
   if (s.flags & 512) drawOnFire(s, sx, sy);
   if (s.flags & 1024) drawWanted(sx, sy);
   if (isMe) { // white corner brackets: always find your own ship in a pile-up
-    const r = 24 * k + 5, l = PIX * 3;
+    const r = s.flags & 128 ? 16 * PIX : 24 * k + 5, l = PIX * 3;
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       const x = Math.round((sx + dx * r) / PIX) * PIX, y = Math.round((sy + dy * r) / PIX) * PIX;
@@ -375,7 +381,7 @@ function drawShip(s, isMe) {
   }
   if (!isMe) {
     // name tag, moved up if another ship's tag is already there
-    let ty = sy - 26 * k - 8;
+    let ty = sy - 26 * k - 8 - (s.flags & 128 ? 4 * PIX : 0); // clear of the bubble
     ctx.font = '400 12px "Jersey 10", monospace'; ctx.textAlign = 'center';
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.85)'; ctx.lineJoin = 'round';
     const isLeader = pid === leaderId(), bty = global && global.bty;

@@ -1,6 +1,6 @@
 # Asteroid Arena: team plan
 
-Status: **waiting for Christian's OK** (version 3: UI, FX, Art and Sound are separate, one task per agent; 9 agents including the Leader). No teammates run and no dashboard is built until then.
+Status: **approved.** First round running. Party Mode approved as the second round.
 This file replaces the older team files (`.team/HOW_WE_WORK.md`, the owner list in `BACKLOG.md`). They stay as history.
 
 ## What I found
@@ -32,11 +32,11 @@ This file replaces the older team files (`.team/HOW_WE_WORK.md`, the owner list 
 |---|---|
 | **Leader** | `team/PLAN.md`, `team/tasks.json`, `team/dashboard/`, `team/say.js`, `team/status.js`, `scripts/build.js`, `package.json`, `CLAUDE.md`, `dist/`, the live files, all git and servers |
 | **Judge** | Nothing in the game. Reads changes, plays, says PASS or FAIL with reasons |
-| **UI** | `src/client/`: `index.html`, `styles.css`, `fonts.css`, `ui.js`, `render-hud.js`, `input.js`, `strings.js` |
-| **Gameplay** | `src/server/`: `weapons.js`, `combat.js`, `config.js`, `bots.js`, `shop.js`, `director.js` (map events) |
+| **UI** | `src/client/`: `cast-ui.js` (new: TV graphics), `index.html`, `styles.css`, `fonts.css`, `ui.js`, `render-hud.js`, `input.js`, `strings.js` |
+| **Gameplay** | `src/client/qr.js` (new), `src/server/`: `stats.js` (new), `weapons.js`, `combat.js`, `config.js`, `bots.js`, `shop.js`, `director.js` (map events) |
 | **Server** | `src/shared/step.js` (ship movement, must match on phone and server); `src/server/`: `net.js`, `lobby.js`, `main.js`, `world.js`, `util.js`, `assets.js`; `src/client/net.js` |
 | **Art** (how things look standing still) | `src/client/`: `art.js` (menu, shop and lobby scenes), `render-world.js` (map, rocks, ships, pickups), `state.js` (ship sprites, icons) |
-| **FX** (how things move and hit) | `src/client/`: `fx.js` (explosions, beams, trails, shake), `main.js` (drawing order) |
+| **FX** (how things move and hit) | `src/client/`: `cast.js` (new: TV camera and replays), `fx.js` (explosions, beams, trails, shake), `main.js` (drawing order) |
 | **Sound** (everything you hear) | `src/client/`: `audio.js` (when and how loud sounds play), `assets.js` (the sound effects); the 4 music files |
 | **Tester** | `tests/`, `scripts/` except `build.js`, `team/BUGS.md` |
 
@@ -69,15 +69,33 @@ One agent, one task. Nobody gets a second task until the first has a Judge PASS 
 | 8 | **Judge** | **Review** everything above | A clear PASS or FAIL with reasons on each |
 
 Bubble shield rules (shop, pickups, blocking) already exist and pass their tests. If FX or Art find a rule problem, Gameplay fixes it after the sniper passes.
-Then I **stop** and give Christian a short summary and how to try it.
+### Second round: Party Mode (approved by Christian)
+
+A PC on the TV hosts the party, does not play, and shows the match like a live sports broadcast, with a leaderboard, for the people watching.
+The full design is `.team/PARTY_MODE.md`. Its contract (sections 3 and 4) is binding. Its old names map to this team as below; where owners differ, this table wins.
+You start your part when your first task has a Judge PASS. One part per agent, polished until it passes. Items marked N in the design wait until every must-have has passed.
+
+| # | Owner | Its one part | Design tasks |
+|---|---|---|---|
+| 8 | **Server** | The TV can host and watch without taking a ship slot; reconnects; what is sent to the TV | "netcode" 1-5. **Do this first, everyone needs it** |
+| 9 | **FX** | The automatic camera, instant replays and Play of the match: new `src/client/cast.js`, plus `main.js` and `fxBank` in `fx.js` | "broadcast" 1-6, "fx" 1 |
+| 10 | **UI** | Everything written on the TV: QR lobby, scorebug, leaderboard, name strips, end show; the phone side: new `src/client/cast-ui.js` | "ui" 1-6 |
+| 11 | **Gameplay** | Match statistics and awards, QR code, room vote: new `src/server/stats.js`, `src/client/qr.js` | "gameplay" 1-3, no overtime |
+| 12 | **Art** | Tera at the commentator desk, TV lobby hangar, podium; TV drawing sizes in `state.js` and `render-world.js` | "fx" 2, TV part of `resize()` |
+| 13 | **Sound** | Broadcast sounds, what the TV hears, music on the TV and not on every phone | "fx" 3-4 |
+| 14 | **Tester** | `tests/party.js`, `tests/tv-smoke.js`, load test with a TV: a whole party, three matches in a row | "judge" 1-2 |
+| 15 | **Judge** | Scores the broadcast with section 9 of the design | "judge" 3 |
+
+**Scratched for now** (Christian asked to drop what doesn't need work): overtime, browser speech for Tera, extra slow-motion smoothing, offering to watch when a lobby is full, bots tuned for watching. The room vote stays.
+
+After that I **stop** and give Christian a short summary and how to try it.
 
 ### Waiting for Christian's OK, not started
 
 | # | Task | Notes |
 |---|---|---|
-| 9 | **Party Mode**: a PC on the TV shows the match like a live sports broadcast | Full design in `.team/PARTY_MODE.md`: join by QR code, automatic camera, instant replays, leaderboard, Tera as commentator, awards, automatic rematch. All new code |
-| 10 | Fix the 10 problems from the playtest | |
-| 11 | Put Christian's finished words and the PC display live | Needs his OK to deploy |
+| 16 | The rest of the 10 problems from the playtest | The two worst confirmed ones ("Red wins!", one-tap Leave match on the death screen) are fixed now by UI, right after the gauges |
+| 17 | Put the finished work live | Needs his OK to deploy |
 
 ## Rules
 

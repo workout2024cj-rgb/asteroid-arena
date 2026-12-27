@@ -136,6 +136,7 @@ const STRINGS = {
     incoming: 'INCOMING {s}s',
     doubleOre: '2X ORE',
     decoyTag: 'DECOY',
+    blocked: 'Blocked',      // placeholder, reword freely: a bubble just stopped a full sniper shot
     revengeTag: 'REVENGE',
     reconnectingTag: '(reconnecting)',
     fdYou: 'YOU HAVE THE FINAL DELIVERY: ${value}. BANK IT!',
@@ -153,8 +154,9 @@ const STRINGS = {
   // ---- Big banner when YOU get a kill ----
   kill: {
     // One of these at random, never the same twice in a row. Add as many as you like (up to about 14 letters)
-    titles: ['GET RECKT', 'SIT DOWN', 'COOKED', 'SKILL ISSUE', 'PACKED UP', 'GO HOME', 'TOO EASY', 'CRY ABOUT IT', 'DELETED'],
-    thirdParty: ['THIRD PARTY', 'KILL STEAL', 'YOINK', 'MINE, THANKS'], // somebody else did more of the damage
+    titles: ['GET RECKT', 'SIT DOWN', 'COOKED', 'SKILL ISSUE', 'PACKED UP', 'GO HOME', 'TOO EASY', 'CRY ABOUT IT', 'DELETED',
+      'BOZO DOWN', 'LIGHTS OUT', 'BODIED', 'RATIO', 'NEXT', 'GG EZ', 'HOLD THAT', 'STAY DOWN'],
+    thirdParty: ['THIRD PARTY', 'KILL STEAL', 'YOINK', 'MINE, THANKS', 'STOLEN', 'FINDERS KEEPERS'], // somebody else did more of the damage
     leaderDown: 'LEADER DOWN',
     multi: [['DOUBLE KILL', 'TWO FOR ONE', 'BOTH OF YOU'], ['TRIPLE KILL', 'WHO ELSE'], ['QUAD KILL', 'SOMEBODY STOP ME'], ['RAMPAGE', 'EVERYBODY GETS ONE']], // 2, 3, 4, 5+ quick kills
     streak3: '{n} KILL STREAK',

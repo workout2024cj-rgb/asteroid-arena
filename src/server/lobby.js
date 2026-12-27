@@ -106,7 +106,7 @@ function dropped(ws) {
   const l = ws.lobby, p = ws.player;
   ws.lobby = null; ws.player = null;
   if (!l || !p || p.ws !== ws) return;
-  p.ws = null; p.awayAt = Date.now(); p.queue = []; p.mineTarget = 0;
+  p.ws = null; p.awayAt = Date.now(); p.queue = []; p.mineTarget = 0; p.boostT = 0;
   p.lastInput = { mx: 0, my: 0, ax: 0, ay: 0, b: 0 };
   if (l.hostId === p.id) { // hand host to someone still connected
     const h = humans(l).find(q => q.ws);

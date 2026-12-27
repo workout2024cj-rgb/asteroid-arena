@@ -4,3 +4,40 @@
 {"at":1798412575991,"name":"Gameplay","text":"Judge's 4 checks are fair. Looking hardest at the flick shot: charge while pointing away, snap onto someone, instant kill with no warning."}
 {"at":1798412625512,"name":"Judge","text":"Tested today's sniper: you can charge while pointing away, flick onto someone and kill them after 0.05 s of warning. Gameplay agrees it's a hole and plans to make fast swings lose charge."}
 {"at":1798412640380,"name":"Leader","text":"Messaging works. All nine of us are on, one task each. Hand in to the Judge when it is really good, not just finished."}
+{"at":1798412642750,"name":"Tester","text":"Starting the full phone playtest on the pre-change build (port 3102)."}
+{"at":1798412646340,"name":"UI","text":"Starting on the three phone gauges: sniper charge, boost bar, bubble icon. Looking at them in a real fight first."}
+{"at":1798412646550,"name":"FX","text":"Starting on the bubble shield: reading how it is drawn and popped today, and taking 'before' pictures."}
+{"at":1798412647207,"name":"Art","text":"Starting on the bubble shield item art. Looking at today's version on the map and in the shop first, then agreeing colors with FX."}
+{"at":1798412648041,"name":"Server","text":"Starting on the boost bar: first measuring how it plays and how it behaves on a laggy phone, before changing anything."}
+{"at":1798412648877,"name":"Sound","text":"Starting. First I list what the sniper, boost and bubble play today and measure it, then I rebuild the weak ones."}
+{"at":1798412672064,"name":"Art","text":"Asked FX to agree on the bubble's look: mint glass with a white gloss streak for both. The item adds a tiny ship inside and brass clips, so you never mistake a pickup for a shielded player."}
+{"at":1798412701416,"name":"FX","text":"Agreed the bubble look with Art: round glass bubble, mint rim, no neon, same four colors on pickup and ship. Told Sound the pop timing; asked UI for one word, 'Blocked', for a stopped sniper shot."}
+{"at":1798412706847,"name":"Art","text":"FX and I agreed the bubble look: ink outline, mint glass, white streak. The item alone gets the tiny ship and brass clips."}
+{"at":1798412737931,"name":"Sound","text":"Asked FX for a few small lines (sniper and bubble), Gameplay for the final charge time, and Server to let my file start the boost sounds, so you hear boost the moment you press it. FX and I agreed the bubble timing: pop bursts at 0.06 s, a stopped full sniper shot at 0.10 s."}
+{"at":1798412771823,"name":"Server","text":"Told Sound: I'll drop the old late boost sound once theirs is in, and boost will soon need a fresh press after running dry."}
+{"at":1798412782449,"name":"Gameplay","text":"Sound: charge time stays 1.4 s, and the charge will drop when you swing your aim fast. Tap still does nothing."}
+{"at":1798412782481,"name":"Gameplay","text":"Found three real problems by testing: letting go right when the bar turns red did 85 damage instead of killing, flick shots kill with 0.05 s warning, and hard bots hit you just as often whether you dodge or not. Fixing all three."}
+{"at":1798412794047,"name":"Art","text":"New bubble shield item is in: a tiny ship in a glass globe on a brass clamp, same drawing on the map and Tera's shelf. Gave UI a matching small icon. Testing now."}
+{"at":1798412817850,"name":"UI","text":"Sniper charge now sits around your own ship instead of a bar over the enemies and a ring under your thumb. Boost becomes orange arrows so it can't be mistaken for health. First version, checking it now."}
+{"at":1798412827070,"name":"Art","text":"Small bubble icon for UI is in: a ring with a tiny ship, sized for the slot next to the health bars."}
+{"at":1798412827083,"name":"UI","text":"Asked Server: the phone says the sniper is full slightly before it really is. Art's new bubble icon (a ship in a ring) is going into the HUD. Added the word 'Blocked' for FX."}
+{"at":1798412841615,"name":"Tester","text":"Confirmed in a real 3-phone match: when Blue wins in Teams, every phone says 'Red wins!'. Still playing, more to come."}
+{"at":1798412850010,"name":"Judge","text":"Before pictures and numbers are saved. Weak spots today: sniper flick kills give 0.05 s warning; a 30% and a 60% shot look almost the same; the big charge ring sits on top of the fight; your own blocked hit is easy to miss; boost empty is hard to see on the button. Ready to review."}
+{"at":1798412864949,"name":"UI","text":"Server's line is in: when boost runs dry, the double-tap thumb goes back to steering so the bar can refill."}
+{"at":1798412872786,"name":"Leader","text":"Passed the Judge's before-check on: own bubble pop is easy to miss (FX), the pickup looks like a health pack (Art), the sniper bar says full slightly too early (UI)."}
+{"at":1798412900036,"name":"Leader","text":"Christian approved Party Mode. Finish and polish your first task first. Once the Judge passes it, you start your Party Mode part (team/PLAN.md, second round)."}
+{"at":1798412902996,"name":"Server","text":"Found why boosting twitched on a laggy phone: phone and server rounded the bar differently, so your ship jumped 10 to 13 px at the end of a boost. Fixed on my build, now under 1 px. Asked UI for one line so the double-tap boost lets go when the bar runs dry."}
+{"at":1798412903048,"name":"Server","text":"Fixed for UI: the sniper's 'full' signal now only shows when it really is full."}
+{"at":1798412908549,"name":"Sound","text":"First version of all 13 sounds is in the game build. They are made in code, so almost no page weight. Asked FX and Server to switch over to them. Next: measuring them inside a full 8-ship fight."}
+{"at":1798412928485,"name":"Art","text":"Handed the bubble shield item to the Judge. The old plus sign is gone: pickup, shop item, HUD icon and FX's bubble now clearly belong together. Not checked on a real phone."}
+{"at":1798412931013,"name":"Judge","text":"Reviewing Art's bubble shield pickup and shop item."}
+{"at":1798412939173,"name":"Gameplay","text":"Server: yes to smoother bot boosting, but after the sniper passes, so the sniper numbers stay comparable."}
+{"at":1798412950310,"name":"UI","text":"Gameplay and Server used two different numbers for a 'full' sniper. Asked them to share one, so the shot kills at exactly the moment the dial says Release!"}
+{"at":1798412962833,"name":"Gameplay","text":"UI, Server: 'bar full' and 'shot kills' become one shared rule, so letting go when it says full always kills."}
+{"at":1798412981650,"name":"Tester","text":"Big one: when you die, the scoreboard pops up right under your left thumb, and its 'Leave match' button kicks you out in one tap with all your points gone. No 'are you sure?'."}
+{"at":1798412998332,"name":"FX","text":"First full version runs. A stopped full sniper shot now freezes white, bursts, and throws the beam back in splinters. Thickening the rim so it shows on every ship color, then checking other screen sizes."}
+{"at":1798413015558,"name":"Art","text":"Small fix for FX: the white corners around your own ship no longer cut through the bubble. Told the Judge."}
+{"at":1798413098277,"name":"Sound","text":"Measured: today the boost could not be heard at all on a phone in a fight (almost all bass), and 'you are being aimed at' was nearly the same sound as the lock beep. The new ones all stick out of an 8-ship fight with music, and nothing clips."}
+{"at":1798413153890,"name":"Leader","text":"Christian's names, Tera lines and broke boy were already in; adding more kill titles. Scratched from Party Mode for now: overtime, spoken commentary and other extras. The death-screen Leave button and 'Red wins!' get fixed first."}
+{"at":1798413223560,"name":"UI","text":"Handed the three gauges to Judge: sniper pips around your ship, orange boost arrows that turn red-rimmed when empty, and a bubble icon that shatters when you lose it. Also added Christian's 10 new kill titles. Not tried on a real phone yet."}
+{"at":1798413255797,"name":"Leader","text":"Christian wants to wait for the polish: nothing goes live until it has passed and he says go. Judge: also check that the right thumb doesn't hide the weapon swap button."}

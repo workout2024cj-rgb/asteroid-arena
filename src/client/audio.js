@@ -1,7 +1,7 @@
-// ---------- Sound: effects from Kenney's free CC0 packs (kenney.nl), music from MP3 files ----------
+// ---------- Sound: effects from Kenney's free CC0 packs (kenney.nl) plus home-made ones (SYNTH in assets.js), music from MP3 files ----------
 // Volume: music and effects sliders, 0..1 each (remembered on this device)
 const SND = (() => {
-  let ac = null, sfx = null, unlocked = false, keeper = null, silent = null, sprite = null;
+  let ac = null, sfx = null, fight = null, unlocked = false, keeper = null, silent = null, sprite = null;
   let volM = 0.7, volS = 0.8;
   try {
     const v = JSON.parse(localStorage.getItem('aa_vol') || 'null');
@@ -9,17 +9,32 @@ const SND = (() => {
     else { const old = Number(localStorage.getItem('aa_sound')) || 0; if (old >= 1) volM = 0; if (old >= 2) volS = 0; }
   } catch (_) {}
   const lastAt = {};
-  const GAP = { pulse: 0.06, scatter: 0.08, missile: 0.07, ion: 0.08, turret: 0.07, drone: 0.07, laser: 0.16, charge: 0.11, aimed: 0.45, bigshot: 0.1, mineTick: 0.45, disc: 0.06, bounce: 0.04, heist: 0.8,
+  const GAP = { pulse: 0.06, scatter: 0.08, missile: 0.07, ion: 0.08, turret: 0.07, drone: 0.07, laser: 0.16, bigshot: 0.1, boost: 0.25, boostDry: 0.5, boostReady: 0.5, bubbleUp: 0.3, bubblePop: 0.08, mineTick: 0.45, disc: 0.06, bounce: 0.04, heist: 0.8,
     hit: 0.06, hm: 0.04, hmHull: 0.04, rock: 0.06, rockBig: 0.08, droneDown: 0.05, chain: 0.1, boom: 0.08, mine: 0.3, blip: 0.1, click: 0.05, coin: 0.1, hurt: 0.08 };
   // Measured levels (each sound at its real pitch and volume): explosions are turned down,
   // warnings and hit feedback up, so nothing is painful and nothing important gets lost.
-  const TRIM = { boom: 0.65, mineBoom: 0.65, gblast: 0.7, bigshot: 0.75, sniper: 0.85, meteor: 0.85, death: 0.9,
-    aimed: 2.5, mineTick: 2, lock: 1.8, hm: 2, hit: 2.2, bubblePop: 1.8, pop: 1.8, mineDrop: 1.8, mine: 2, droneDown: 1.6,
-    charge: 1.6, snap: 1.5, laser: 1.3, blip: 1.6, click: 1.8, emote: 2 };
-  // soft ceiling for big fights: untouched below 0.7, then eases toward 0.98 instead of crackling
+  const TRIM = { boom: 0.65, mineBoom: 0.65, gblast: 0.7, meteor: 0.85, death: 0.9,
+    mineTick: 2, lock: 1.8, hm: 2, hit: 2.2, pop: 1.8, mineDrop: 1.8, mine: 2, droneDown: 1.6,
+    snap: 1.5, laser: 1.3, blip: 1.6, click: 1.8, emote: 2,
+    // home-made ones: rendered much louder than the pack, so they are turned down here
+    charge: 0.17, thrust: 0.17, full: 0.5, fizzle: 0.5, sniper: 0.5, bigshot: 0.32, aimed: 0.6, boost: 0.3, boostDry: 0.45, boostReady: 0.32,
+    bubbleUp: 0.32, bubblePop: 0.45, bubbleSave: 0.42 };
+  // pack sounds played underneath a home-made one, so it sits in the same world: [sound, speed, volume]
+  const UNDER = { sniper: ['sniper', 1.35, 0.6], bigshot: ['gblast', 1.7, 0.8], boost: ['boost', 1.25, 0.9], bubblePop: ['pop', 0.55, 1.4] };
+  const HOT = new Set(['full', 'bigshot', 'aimed', 'bubbleSave', 'bubblePop', 'bubbleUp', 'boostDry']); // never turned down by duck()
+  // make the home-made sounds one by one right after the page loads, so nothing stutters
+  const made = {}, todo = Object.keys(SYNTH);
+  (function next() { const k = todo.shift(); if (k) { made[k] = SYNTH[k](); setTimeout(next, 40); } })();
+  function madeBuf(k) {
+    const d = made[k];
+    if (!d || d.getChannelData) return d;
+    const b = ac.createBuffer(1, d.length, SYNTH_SR); b.getChannelData(0).set(d);
+    return made[k] = b;
+  }
+  // soft ceiling for big fights: untouched below 0.6, then eases toward 0.85 instead of crackling (the rest is left for the music)
   function ceiling() {
     const w = ac.createWaveShaper(), c = new Float32Array(2049);
-    for (let i = 0; i < 2049; i++) { const y = (i - 1024) / 512, a = Math.abs(y); c[i] = a < 0.7 ? y : Math.sign(y) * (0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28)); }
+    for (let i = 0; i < 2049; i++) { const y = (i - 1024) / 512, a = Math.abs(y); c[i] = a < 0.6 ? y : Math.sign(y) * (0.6 + 0.25 * Math.tanh((a - 0.6) / 0.25)); }
     w.curve = c; w.connect(ac.destination);
     const pre = ac.createGain(); pre.gain.value = 0.5; pre.connect(w);
     return pre;
@@ -49,6 +64,7 @@ const SND = (() => {
     const out = ac.createGain(); out.gain.value = 0.65; // the compressor adds its own boost; take it back
     comp.connect(out); out.connect(ceiling());
     sfx = ac.createGain(); sfx.connect(comp);
+    fight = ac.createGain(); fight.connect(sfx);
     applyLevel();
     loadSprite();
   }
@@ -62,11 +78,8 @@ const SND = (() => {
     if (ac.state !== 'running') { ac.resume().catch(() => {}); return; }
     if (x !== undefined) { const d = Math.hypot(x - cam.x, y - cam.y); v *= Math.max(0, 1 - d / 1150); if (v < 0.06) return; }
     let key = name, rate = 0.95 + Math.random() * 0.1; // small pitch wobble so repeats don't sound robotic
-    if (name === 'charge') { key = 'laser'; rate = 0.55 + 1.6 * (extra || 0); } // sniper charge: rising whine
-    else if (name === 'aimed') { key = 'lock'; rate = 0.7; }                     // someone is aiming at you
-    else if (name === 'bubbleUp') { key = 'warp'; rate = 1.5; }
-    else if (name === 'bubblePop') { key = 'pop'; rate = 0.55; }
-    else if (name === 'emote') { key = 'blip'; rate = 1.4; }
+    if (name === 'bubblePop' && extra) name = key = 'bubbleSave'; // it stopped a full sniper shot
+    if (name === 'emote') { key = 'blip'; rate = 1.4; }
     else if (name === 'drop') { key = 'meteor'; rate = 1.3; }
     else if (name === 'mineDrop') { key = 'pop'; rate = 0.7; }
     else if (name === 'mineTick') { key = 'lock'; rate = 1.7; }
@@ -79,18 +92,85 @@ const SND = (() => {
     else if (name === 'bossCharge') { key = 'alarm'; rate = 1.35; }
     else if (name === 'heist') { key = 'alarm'; rate = 1.7; }
     else if (name === 'warpUp') { key = 'warp'; rate = 0.5; }
-    else if (name === 'bigshot') { key = 'gblast'; rate = 1.7; }                 // the crack of a full-charge shot
+    else if (name === 'sniper') rate = 1.35 - 0.45 * (extra || 0); // small charge = thin and high
+    else if (name === 'aimed') rate = extra >= 1 ? 1.15 : 1;
     if (name === 'hm' && extra) key = 'hmHull';
     if (name === 'laser' && extra) rate = 0.85 + 0.75 * extra; // pitch climbs as the beam heats up
     if (name === 'kill') rate = Math.pow(2, Math.min(4, (extra || 1) - 1) / 12 * 2); // climbs on multi-kills
-    const now = ac.currentTime, gap = GAP[name] || GAP[key] || 0.03;
+    const now = ac.currentTime, gap = name === 'aimed' ? 0.55 - 0.3 * (extra || 0) : GAP[name] || GAP[key] || 0.03; // the alarm hurries as they charge
     if (lastAt[name] && now - lastAt[name] < gap) return;
     lastAt[name] = now;
+    v = Math.min(1.5, v);
+    if ((name === 'bigshot' || name === 'bubbleSave') && v > 0.4) duck(0.35, name === 'bigshot' ? 0.25 : 0.6);
+    const u = UNDER[name];
+    if (u) sound(null, u[0], u[1] * rate, v * u[2], name);
+    const g = sound(madeBuf(name), key, rate, v * (TRIM[name] || 1), name);
+    if (name === 'bigshot') big = g;
+    if ((name === 'bigshot' || name === 'bubbleSave') && big && Math.abs(lastAt.bubbleSave - lastAt.bigshot) < 0.1) big.gain.setTargetAtTime(0, now + 0.05, 0.03); // the crack, then room for the bubble's gong
+  }
+  function sound(buf, key, rate, vol, name) {
     const m = SFX_MAP[key];
-    if (!sprite || !m) return;
+    if (!buf && (!sprite || !m)) return;
     const src = ac.createBufferSource(), g = ac.createGain();
-    src.buffer = sprite; src.playbackRate.value = rate; g.gain.value = Math.min(1.5, v) * (TRIM[name] || 1);
-    src.connect(g); g.connect(sfx); src.start(0, m[0], m[1] + 0.02);
+    src.buffer = buf || sprite; src.playbackRate.value = rate; g.gain.value = vol;
+    src.connect(g); g.connect(HOT.has(name) ? sfx : fight);
+    if (buf) src.start(); else src.start(0, m[0], m[1] + 0.02);
+    return g;
+  }
+  // a big moment: the fight and the music step back, then return
+  let dipUntil = 0, dip = 1, big = null;
+  function duck(to, secs) {
+    const t = ac.currentTime; dipUntil = t + secs;
+    fight.gain.cancelScheduledValues(t); fight.gain.setTargetAtTime(to, t, 0.01); fight.gain.setTargetAtTime(1, t + secs, 0.12);
+  }
+  // the sniper shot, heard from the spot where the beam passes closest to you
+  let myShotAt = -9;
+  function shot(x1, y1, x2, y2, mine, full, k) {
+    const dx = x2 - x1, dy = y2 - y1, t = Math.max(0, Math.min(1, ((cam.x - x1) * dx + (cam.y - y1) * dy) / (dx * dx + dy * dy || 1)));
+    if (mine && ac) myShotAt = ac.currentTime;
+    play(full ? 'bigshot' : 'sniper', (mine ? 1.2 : 0.9) * (full ? 1 : 0.6 + 0.5 * k), x1 + dx * t, y1 + dy * t, k);
+  }
+
+  // ---- held sounds: call hold() every frame, they stop by themselves when you stop calling ----
+  const held = new Map();
+  let frame = 0;
+  function hold(name, id, v, x, y, extra = 0) {
+    if (!ac || volS <= 0 || ac.state !== 'running') return;
+    if (x !== undefined && id !== myId) v *= Math.max(0, 1 - Math.hypot(x - cam.x, y - cam.y) / 1150);
+    const key = name + id, full = extra >= 1;
+    let h = held.get(key), rate = 1;
+    if (name === 'charge') { rate = 0.8 * Math.pow(2, 1.9 * extra); v *= full && id === myId ? 0.45 : 0.55 + 0.45 * extra; } // yours goes calm once it is ready
+    else if (name === 'thrust') rate = 0.8 + 0.35 * extra; // sinks as the bar empties
+    if (!h) {
+      const buf = madeBuf(name);
+      if (!buf || v < 0.06 || (id !== myId && held.size >= 4)) return;
+      h = { name, id, src: ac.createBufferSource(), g: ac.createGain() };
+      h.src.buffer = buf; h.src.loop = true; h.src.playbackRate.value = rate; h.g.gain.value = 0;
+      h.src.connect(h.g); h.g.connect(fight); h.src.start(); held.set(key, h);
+    }
+    h.frame = frame;
+    h.src.playbackRate.setTargetAtTime(rate, ac.currentTime, 0.04);
+    h.g.gain.setTargetAtTime(v * TRIM[name], ac.currentTime, 0.03);
+  }
+  function dropHeld() {
+    for (const [key, h] of held) if (h.frame < frame) {
+      held.delete(key); h.g.gain.setTargetAtTime(0, ac.currentTime, 0.025); h.src.stop(ac.currentTime + 0.2);
+      // your charge ended without a shot, and you are still there holding the sniper: it fizzled
+      if (h.name === 'charge' && h.id === myId && ac.currentTime - myShotAt > 0.3 && info && info.al && info.w === W_SNIPER) play('fizzle');
+    }
+    frame++;
+  }
+  // your own boost, straight from the predicted ship, so it sounds the moment you press
+  let was = null;
+  function boostSounds() {
+    const s = phase === 'playing' && info && info.al ? me : null;
+    if (s && was) {
+      if (s.boostT > 0 && !was.on) play('boost');
+      if (s.bl && !was.dry) play('boostDry');
+      if (!s.bl && was.dry) play('boostReady');
+    }
+    if (s && s.boostT > 0) hold('thrust', myId, 1, undefined, undefined, s.en);
+    was = s && { on: s.boostT > 0, dry: !!s.bl };
   }
 
   // ---- music: plain audio players (iPhones don't silence these) ----
@@ -111,7 +191,7 @@ const SND = (() => {
   }
   function setDeckVol(d, v) {
     d.vol = Math.max(0, Math.min(1, v));
-    if (d.g) d.g.gain.value = d.vol; else if (canFade) d.a.volume = d.vol;
+    if (d.g) d.g.gain.value = d.vol * dip; else if (canFade) d.a.volume = d.vol * dip;
   }
   function fade(d, to, secs, done) {
     clearInterval(d.fade);
@@ -143,6 +223,11 @@ const SND = (() => {
   }
   function update() {
     if (!unlocked) return;
+    if (ac) {
+      dropHeld(); boostSounds();
+      const to = ac.currentTime < dipUntil ? 0.45 : 1;
+      if (dip !== to) { dip = to < dip ? to : Math.min(1, dip + 0.04); if (decks[curDeck]) setDeckVol(decks[curDeck], decks[curDeck].vol); }
+    }
     if (phase !== 'ended') endDone = false;
     const want = volM > 0 && document.visibilityState === 'visible' ? wanted() : null;
     if (want !== curTrack) switchTo(want);
@@ -177,7 +262,7 @@ const SND = (() => {
     if (keeper) { if (volM > 0 || volS > 0) keeper.play().catch(() => {}); else keeper.pause(); }
     update();
   }
-  return { play, update, setVol, get music() { return volM; }, get sfxVol() { return volS; } };
+  return { play, hold, shot, update, setVol, get music() { return volM; }, get sfxVol() { return volS; } };
 })();
 
 function updateMuteBtn() {

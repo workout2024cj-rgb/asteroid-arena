@@ -186,7 +186,6 @@ function onSnapshot(m) {
       if (hunted) { const name = hunted.name; setTimeout(() => toast(say(STRINGS.toast.revengeHunt, { name })), info.ud ? 2600 : 0); }
     }
     if (info.lk && info.lk !== prevInfo.lk) SND.play('lock');
-    if (info.bt > 0 && !(prevInfo.bt > 0)) SND.play('boost');
     if (info.dc < prevInfo.dc && info.al) SND.play('decoy');
     if (info.c < prevInfo.c - 0.5 && info.al) SND.play('cash');
   }
@@ -214,6 +213,7 @@ function onSnapshot(m) {
   if (wasAlive === 0) boardOpen = false;
   const mine = ships.get(myId);
   if (!mine) return;
+  mine[7] &= ~4; // your own flame follows your thumb (main.js adds it back from `me`), not the server's late answer
   const srv = { x: mine[1], y: mine[2], vx: mine[3], vy: mine[4], angle: mine[5], aim: mine[6],
     boostT: info.bt, boostCd: info.bc || 0, en: info.en, bl: info.bl, bd: info.bd || 0, oc: info.oc || 0, rg: info.rg || 1, hv: info.hv || 0, wt: info.wt || 0, dis: info.dis, acc: info.acc, spd: info.spd };
   pending = pending.filter(p => p.seq > m.a);

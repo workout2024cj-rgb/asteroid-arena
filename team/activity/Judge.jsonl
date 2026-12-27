@@ -1,2 +1,4 @@
 {"name":"Judge","status":"planning","task":"Reading the plan, baseline checks","file":"team/PLAN.md","at":1798412518093}
 {"name":"Judge","status":"testing","task":"Before pictures and numbers: sniper, boost, bubble","file":"","at":1798412537728}
+{"name":"Judge","status":"idle","task":"Waiting for the first hand-in","file":"","at":1798412850059}
+{"name":"Judge","status":"reviewing","task":"Bubble shield pickup and shop art (Art)","file":"src/client/art.js","at":1798412930963}

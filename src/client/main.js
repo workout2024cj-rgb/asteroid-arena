@@ -87,6 +87,7 @@ function frame(now) {
     drawFinalDelivery(list);
     drawNebulae();
     if (renderMe) drawShip(renderMe, true); // your own ship goes on top of blasts, smoke and flames
+    drawBubblePops(all);
     drawEmotes();
     drawHitFeedback(dt);
     drawTwist();

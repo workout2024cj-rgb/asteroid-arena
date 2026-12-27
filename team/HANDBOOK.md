@@ -1,6 +1,6 @@
 # Team handbook: how to work here (the rules are in your spawn prompt)
 
-**Read first:** team/PLAN.md (owners, your one task), CLAUDE.md, `.team/art/ART_DIRECTION.md` (the hangar look). Where older files (`.team/HOW_WE_WORK.md`, `TEAM_CHAT.md`, `BACKLOG.md`) disagree with PLAN.md, PLAN.md wins. `.team/PARTY_MODE.md` is on hold: don't build it.
+**Read first:** team/PLAN.md (owners, your one task), CLAUDE.md, `.team/art/ART_DIRECTION.md` (the hangar look). Where older files (`.team/HOW_WE_WORK.md`, `TEAM_CHAT.md`, `BACKLOG.md`) disagree with PLAN.md, PLAN.md wins. `.team/PARTY_MODE.md` is approved as your second task: start your part (PLAN.md, second round) when your first task has a Judge PASS and `main` says go.
 
 **Your own running game.** `node team/rebuild.js <Name>` builds `src/` and restarts your copy:
 Leader 3100, Judge 3101, Tester 3102, UI 3103, FX 3104, Art 3105, Sound 3106, Gameplay 3107, Server 3108 (`http://localhost:<port>`). If the build fails on a file that is not yours, its owner is mid-edit: wait 20 s and retry. Files are shared live, so save only states that build.

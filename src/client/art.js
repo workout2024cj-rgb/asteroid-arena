@@ -222,12 +222,22 @@ Object.assign(GUNS, {
   hull: p => p.rect(4, 3, 20, 13, 'S').rect(5, 4, 18, 5, 'L').rect(6, 5, 2, 2, 's').rect(20, 5, 2, 2, 's').rect(6, 12, 2, 2, 's').rect(20, 12, 2, 2, 's'),
   dmg: p => p.poly([[14, 1], [17, 6], [24, 4], [20, 10], [25, 15], [17, 13], [13, 17], [11, 12], [3, 14], [8, 9], [5, 3], [12, 6]], 'R').ell(14, 9, 3, 3, 'y'),
   sys: p => p.ell(14, 9, 7, 7, 'L').ell(14, 9, 3, 3, 'k').rect(13, 0, 3, 3, 'L').rect(13, 15, 3, 3, 'L').rect(5, 8, 3, 3, 'L').rect(21, 8, 3, 3, 'L'),
-  bubble: p => p.ell(14, 9, 9, 8, 't').ell(14, 9, 8, 7, 'g').ell(14, 9, 6, 5, 't').rect(9, 4, 4, 2, 'w').rect(9, 6, 2, 2, 'w'),
   decoy: p => p.poly([[6, 9], [12, 4], [22, 9], [12, 14]], 't').rect(9, 8, 8, 2, 'g').rect(2, 5, 3, 1, 'g').rect(1, 9, 4, 1, 'g').rect(2, 13, 3, 1, 'g'),
   insurance: p => p.rect(7, 1, 14, 16, 'c').rect(9, 4, 10, 1, 'B').rect(9, 7, 10, 1, 'B').rect(9, 10, 6, 1, 'B').ell(18, 13, 3, 3, 'R'),
   warp: p => p.ell(14, 9, 10, 8, 'p').ell(14, 9, 7, 6, 'c').ell(14, 9, 5, 4, 'p').ell(14, 9, 2, 2, 'w'),
 });
-const good = id => gun(id);
+// The bubble shield: you, in a bubble. A tiny ship floats in a glass globe on a brass clamp. The same drawing on the shelf and on the map.
+// 4 idle frames: the ship bobs, its engines flicker, the lamp blinks. Glass colors are shared with the bubble around ships (fx.js).
+const MINI = ['.....w.....', '....cwc....', '....ctc....', '...cctcb...', '...ccwcb...', '..cccwcbb..', '.cccLwLbbb.', '.cc.LsL.bb.'];
+function bubbleItem(f = 0) {
+  const p = new Pix(23, 25).ell(11, 10, 9.4, 9.4, 'g').ell(11, 10, 8.4, 8.4, 't');
+  for (let y = 0; y < 12; y++) for (let x = 0; x < 13 - y; x++) if (p.get(x, y) === 'g') p.set(x, y, '#d8fff2'); // lit rim
+  const y = f === 1 || f === 2 ? 5 : 6;
+  p.str(6, y, MINI).rect(10, y + 8, 1, f & 1 ? 1 : 2, 'o').rect(12, y + 8, 1, f & 1 ? 2 : 1, 'y');
+  p.rect(5, 4, 3, 2, 'w').rect(4, 6, 2, 2, 'w').set(4, 10, 'w').line(17, 14, 15, 16, 'g'); // gloss, loose dot, counter-gleam
+  return p.str(2, 14, ['y.................o', 'yy...............oo', 'yy...............oo', '.yy.............oo.', '.yyy...........ooo.', '..yyyyyyyyyyooooo..', '....yyyooooooor....', '.....rrr' + (f & 1 ? 'www' : 'RRR') + 'rrr.....', '....yyyyooooooo....']).outline();
+}
+const good = id => id === 'bubble' ? bubbleItem() : gun(id);
 function paintCan(paint = 0, col = PAL.o) { // the can shows the paint job on its label
   const p = new Pix(20, 22).rect(2, 5, 16, 15, 'L').rect(2, 9, 16, 7, 'S').ell(9.5, 5, 8, 3, 'S').ell(9.5, 5, 6, 2, col).rect(13, 5, 3, 8, col).rect(2, 19, 16, 1, 'S');
   if (paint) for (let y = 10; y < 16; y++) for (let x = 3; x < 17; x++) if (p.get(x, y) === 'S') { const n = paintPixel(paint, y > 12 ? 'M' : 'L', x - 3, y - 5, col); if (n) p.set(x, y, n); }
@@ -296,5 +306,5 @@ function show(host, kind, data = {}) {
   return a.L;
 }
 const talk = (ms = 1400) => { talkUntil = Date.now() + ms; };
-return { PAL, Pix, show, talk, hangar: (w, h, d) => hangarScene(w, h, d || {}).base, shopScene, board, shipSide, shipSmall, keeper, laugh, crate, rock, gun, good, paintCan, logo, logoPix, CAT };
+return { PAL, Pix, show, talk, hangar: (w, h, d) => hangarScene(w, h, d || {}).base, shopScene, board, shipSide, shipSmall, keeper, laugh, crate, rock, gun, good, bubbleItem, paintCan, logo, logoPix, CAT };
 })();

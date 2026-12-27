@@ -73,8 +73,11 @@ const WEAPONS = {
   gravity:  { price: 2400, cd: 2.8,  dmg: 38,  speed: 520,  range: 1150, pull: 340, pullForce: 1300, blast: 180, debrisR: 110, debrisDps: 18 },
   // Sniper: hold to charge (seconds), let go to fire. Below minCharge = nothing. Damage grows from minDmg to maxDmg;
   // a FULL charge destroys any ship (bubble shield blocks it) and does fullDmg to the freighter and drones.
-  // cd = wait after a full shot (partial shots wait less). slow = your top speed while charging.
-  sniper:   { price: 2600, charge: 1.4, minCharge: 0.15, minDmg: 25, maxDmg: 90, fullDmg: 160, cd: 3.0, slow: 0.6, range: 1200 },
+  // cd = wait after a full shot (cdMin of it after a tiny one). slow = your top speed while charging. hitR = how close to the line hits.
+  // steady: swinging the aim faster than `track` rad/s (plus `slack` rad) spills `spill` charge per extra rad, never below `keep`:
+  // nobody can charge up facing away and snap onto you for a free kill.
+  sniper:   { price: 2600, charge: 1.4, minCharge: 0.15, minDmg: 20, maxDmg: 100, fullDmg: 160, cd: 3.0, cdMin: 0.2, slow: 0.6, range: 1200, hitR: 28,
+    track: 2.2, slack: 0.06, spill: 2.5, keep: 0.55 },
   ion:      { price: 2800, cd: 1.35, dmg: 33,  speed: 1400, range: 900, drain: 50, disable: 1 },
   // Mine Layer: drops behind you, arms after `arm` s, lights a short fuse when a ship gets within `trigger`, then blasts.
   // Shooting a mine destroys it harmlessly. At most `max` of yours at once.

@@ -11,7 +11,7 @@ function tickMatch(l, quiet) { // quiet: a catch-up tick, its news goes out with
 
   for (const p of l.players.values()) {
     if (!p.alive) { if (l.t >= p.respawnAt) respawn(l, p); continue; }
-    if (p.bot) { const inp = botThink(l, p); step(p, inp, DT, walls, rocks); p.lastInput = inp; }
+    if (p.bot) { const inp = botThink(l, p); if (p.bl) inp.b = 0; step(p, inp, DT, walls, rocks); p.lastInput = inp; }
     else {
       let n = 0;
       // one input per tick on average (bursts after a network hiccup are fine), so nobody can fly faster by sending more

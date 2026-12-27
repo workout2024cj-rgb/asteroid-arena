@@ -224,16 +224,17 @@ function sniperSounds(list, me) {
   for (const s of list) {
     if (s.w !== W_SNIPER || !(s.ch > 0) || !(s.flags & 1)) continue;
     if (s.id === myId) mine = s.ch;
-    if (s.ch < 10) SND.play('charge', s.id === myId ? 0.55 : 0.35, s.x, s.y, s.ch / 10);
+    SND.hold('charge', s.id, s.id === myId ? 1 : 0.55, s.x, s.y, s.ch / 10);
   }
-  if (mine >= 10 && myCharge < 10) SND.play('lock', 1.3);
+  if (mine >= 10 && myCharge < 10) SND.play('full');
   myCharge = mine;
-  if (me && sniperOn(list, me)) SND.play('aimed', 1);
+  const by = me && sniperOn(list, me);
+  if (by) SND.play('aimed', 1, undefined, undefined, by.ch / 10);
 }
 // The shot itself: the harder it was charged the fatter the beam; a full one is huge
-function sniperShot(x1, y1, x2, y2, owner, power) {
+function sniperShot(x1, y1, x2, y2, owner, power, blocked) {
   const full = power >= 10, k = power / 10, color = pcolor(owner), life = full ? 0.6 : 0.22 + 0.15 * k;
-  shots.push({ x1, y1, x2, y2, color, life, max: life, k, full });
+  shots.push({ x1, y1, x2, y2, color, life, max: life, k, full, blocked });
   const len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / (len || 1), uy = (y2 - y1) / (len || 1);
   addParticle(x1, y1, 0, 0, 0.15, 'flash', 12 + 26 * k);
   const n = Math.round((full ? 36 : 6 + 10 * k));
@@ -243,11 +244,12 @@ function sniperShot(x1, y1, x2, y2, owner, power) {
   }
   if (full) {
     rings.push({ x: x1, y: y1, r0: 8, r1: 90, life: 0.35, max: 0.35, color: '#ffffff', w: 5 });
-    rings.push({ x: x2, y: y2, r0: 8, r1: 130, life: 0.45, max: 0.45, color, w: 7 });
-    addParticle(x2, y2, 0, 0, 0.25, 'flash', 40);
-    SND.play('bigshot', 0.9, x1, y1);
+    if (!blocked) { // a bubble brings its own ending
+      rings.push({ x: x2, y: y2, r0: 8, r1: 130, life: 0.45, max: 0.45, color, w: 7 });
+      addParticle(x2, y2, 0, 0, 0.25, 'flash', 40);
+    }
   }
-  SND.play('sniper', owner === myId ? 1.2 : 0.9, x1, y1);
+  SND.shot(x1, y1, x2, y2, owner === myId, full, k);
   if (owner === myId) addShake(full ? 7 : 2 + 2 * k);
 }
 function drawSniperShot(b) {
@@ -269,7 +271,7 @@ function drawSniperShot(b) {
     }
     ctx.restore();
   }
-  glow(x2, y2, (b.full ? 60 : 24) * a * scale + 6, b.color, a);
+  if (!b.blocked) glow(x2, y2, (b.full ? 60 : 24) * a * scale + 6, b.color, a);
   glow(x1, y1, (b.full ? 40 : 16) * a * scale + 4, b.color, a);
 }
 function drawDrones(list) {
@@ -446,35 +448,118 @@ function flashShip(s, sx, sy) {
   h.hp = hp;
   if (time < h.until) drawShipSprite('#ffffff', sx, sy, s.angle, 0.75);
 }
-// Pixel bubble: drawn once per size, then stamped with a shimmer
-function bubbleSprite(r) {
-  const key = 'bub' + r;
+// ---------- Bubble shield: round pixel glass, light from the top left (look shared with the pickup, see team/CONTRACTS.md) ----------
+const GLASS = { ink: '#191320', lit: '#d8fff2', rim: '#86c9a4', dark: '#2f6f73', gloss: '#fffaf0' };
+const BUB_R = 13; // game pixels: ships are a fixed 25 px sprite, so this always just clears the hull
+const BUB_WOBBLE = [[13, 13], [14, 12], [13, 13], [12, 14]], BUB_GROW = [[5, 5], [10, 9], [16, 14], [13, 16], [14, 12]], BUB_STEP = 0.06;
+const stillPlease = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+function bakeSprite(key, half, paint) { // drawn once on a small canvas, then only stamped
   let c = sprites.get(key);
   if (c) return c;
-  c = document.createElement('canvas'); c.width = c.height = r * 2 + 1;
+  c = document.createElement('canvas'); c.width = c.height = half * 2 + 1;
   const g = c.getContext('2d');
-  for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
-    const d = Math.hypot(x, y);
-    if (d > r + 0.35) continue;
-    g.fillStyle = d > r - 0.75 ? '#c4fdff' : d > r - 2 ? 'rgba(95,242,242,0.45)' : d > r * 0.6 ? 'rgba(95,242,242,0.13)' : 'rgba(95,242,242,0.05)';
-    g.fillRect(x + r, y + r, 1, 1);
-  }
-  g.fillStyle = '#ffffff'; // highlight
-  for (let a = 3.5; a < 4.45; a += 0.08) g.fillRect(Math.round(r + Math.cos(a) * (r - 3)), Math.round(r + Math.sin(a) * (r - 3)), 1, 1);
+  paint((x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x + half, y + half, w, h); });
   sprites.set(key, c);
   return c;
 }
-function drawBubble(sx, sy, radius, phase) {
-  const r = Math.max(6, Math.round(radius / PIX)), spr = bubbleSprite(r), wob = Math.sin(time * 5 + phase);
-  const w = (r * 2 + 1) * PIX;
-  ctx.save(); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 0.85 + 0.15 * wob;
-  ctx.drawImage(spr, Math.round((sx - w / 2) / PIX) * PIX, Math.round((sy - w / 2) / PIX) * PIX, w, w);
-  const a = time * 3 + phase; // glint running round the rim
-  ctx.fillStyle = '#ffffff';
-  for (let i = 0; i < 3; i++) ctx.fillRect(sx + Math.cos(a - i * 0.18) * radius - PIX / 2, sy + Math.sin(a - i * 0.18) * radius - PIX / 2, PIX * (i ? 1 : 2), PIX * (i ? 1 : 2));
-  ctx.restore();
+function bubbleSprite(rx, ry, hit) {
+  return bakeSprite('bub' + rx + '_' + ry + (hit ? 'h' : ''), Math.max(rx, ry) + 2, px => {
+    const inside = (x, y, k = 0) => (x / (rx + 0.4 - k)) ** 2 + (y / (ry + 0.4 - k)) ** 2 <= 1;
+    const edge = (x, y, k) => !inside(x + 1, y, k) || !inside(x - 1, y, k) || !inside(x, y + 1, k) || !inside(x, y - 1, k);
+    for (let y = -ry - 1; y <= ry + 1; y++) for (let x = -rx - 1; x <= rx + 1; x++) {
+      const side = x / rx + y / ry; // below 0 faces the light
+      if (!inside(x, y)) { if (inside(x + 1, y) || inside(x - 1, y) || inside(x, y + 1) || inside(x, y - 1)) px(x, y, GLASS.ink); }
+      else if (edge(x, y, 0)) px(x, y, hit || side < -0.75 ? GLASS[hit ? 'gloss' : 'lit'] : GLASS.rim);
+      else if (hit) px(x, y, edge(x, y, 1) ? GLASS.gloss : 'rgba(216,255,242,0.6)');
+      else if (edge(x, y, 1)) px(x, y, side < -0.75 || (side > 1.15 && side < 1.38) ? GLASS.rim : GLASS.dark);
+      else px(x, y, 'rgba(134,201,164,0.13)');
+    }
+    if (hit || rx < 9) return;
+    const gx = -Math.round(rx * 0.62), gy = -Math.round(ry * 0.62); // bent gloss streak and its loose dot
+    px(gx + 1, gy - 1, GLASS.gloss, 4, 2); px(gx - 1, gy + 1, GLASS.gloss, 2, 3); px(gx, gy, GLASS.gloss, 2, 2); px(gx - 1, gy + 6, GLASS.gloss, 1, 2);
+  });
 }
-const bubbled = new Set();
+// one frame of the burst: the rim in pieces, flying out and wearing down
+function burstSprite(r, left, n) {
+  return bakeSprite('burst' + r + '_' + n, r + 3, px => {
+    const dots = new Map();
+    for (let i = 0; i < n; i++) {
+      const mid = (i + (i % 3) * 0.12) / n * Math.PI * 2, half = Math.PI / n * left * (i % 2 ? 0.7 : 1), rr = r - (i % 3);
+      for (let a = -half; a <= half; a += 0.5 / r) for (let k = 0; k < (left > 0.4 ? 2 : 1); k++)
+        dots.set(Math.round(Math.cos(mid + a) * (rr - k)) + ',' + Math.round(Math.sin(mid + a) * (rr - k)), k);
+    }
+    const all = [...dots].map(([p, k]) => [...p.split(',').map(Number), k]);
+    for (const [x, y] of all) px(x - 1, y - 1, GLASS.ink, 3, 3);
+    for (const [x, y, k] of all) px(x, y, k ? GLASS.rim : x + y < 0 ? GLASS.gloss : GLASS.lit);
+  });
+}
+const snapPx = v => Math.round(v / PIX) * PIX;
+function stamp(spr, sx, sy) {
+  const w = spr.width * PIX;
+  ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1;
+  ctx.drawImage(spr, snapPx(sx) - (spr.width >> 1) * PIX, snapPx(sy) - (spr.width >> 1) * PIX, w, w);
+}
+const bubbles = new Map(); // ship id -> { on, last: when it was last drawn, t: when the bubble started growing }
+let pops = [];
+function drawShipBubble(s, sx, sy, isMe) {
+  const up = !!(s.flags & 128) && !pops.some(p => p.id === s.id && time - p.t < 0.3); // others are drawn a moment behind: never a bubble after its pop
+  let b = bubbles.get(s.id);
+  if (!b) bubbles.set(s.id, b = { on: up, last: time, t: -9 });
+  if (up && !b.on && time - b.last < 0.3) { // got it just now (not: flew into view with one)
+    b.t = time;
+    if (isMe) SND.play('bubbleUp', 1);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28 + 0.4; addParticle(s.x, s.y, Math.cos(a) * 190 + s.vx, Math.sin(a) * 190 + s.vy, 0.3, i % 2 ? GLASS.rim : GLASS.lit, 0, { block: 2 }); }
+  }
+  b.on = up; b.last = time;
+  if (!up) return;
+  const grow = Math.floor((time - b.t) / BUB_STEP);
+  const [rx, ry] = BUB_GROW[grow] || BUB_WOBBLE[stillPlease.matches ? 0 : Math.floor(time * 5 + s.id) & 3];
+  stamp(bubbleSprite(rx, ry), sx, sy);
+}
+// The pop. Ordinary hit: 5 frames of 60 ms. Full sniper shot: 100 ms frozen white, then 6 frames of 80 ms, and the shot shatters back.
+const POP_SMALL = [[16, 0.8], [19, 0.6], [22, 0.4], [24, 0.2]], POP_BIG = [[17, 0.85], [23, 0.7], [28, 0.55], [32, 0.42], [35, 0.28], [37, 0.14]];
+const SPLINTERS = [-2.75, -2.2, -1.7, 1.7, 2.2, 2.75], SPLINTER_AT = [[3, 20], [12, 34], [26, 46], [40, 54], [50, 58]];
+function startPop(p) {
+  p.t = time;
+  const mine = p.id === myId || p.att === myId, a0 = p.dir === undefined ? 0 : p.dir + Math.PI;
+  SND.play('bubblePop', 1.4, p.x, p.y, p.big ? 1 : 0); // Sound's file leans on the last argument: 1 = it stopped a full sniper shot
+  for (let i = 0, n = p.big ? 26 : 14; i < n; i++) {
+    const back = p.big && i % 2, a = back ? a0 + (Math.random() - 0.5) * 2.4 : Math.random() * 6.28, sp = (p.big ? 170 : 110) + Math.random() * 170;
+    addParticle(p.x + Math.cos(a) * 26, p.y + Math.sin(a) * 26, Math.cos(a) * sp, Math.sin(a) * sp, 0.35 + Math.random() * 0.4, back ? p.color : i % 3 ? GLASS.rim : GLASS.lit, 0, { block: 2 + (i % 2) });
+  }
+  if (p.big) {
+    const word = STRINGS.world.blocked;
+    if (word) floaters.push({ x: p.x, y: p.y - 82, text: word, life: 1.1, max: 1.1, color: GLASS.lit, size: 20 });
+    if (p.shot) { p.shot.x2 = p.x - Math.cos(p.dir) * 34; p.shot.y2 = p.y - Math.sin(p.dir) * 34; p.shot.life = p.shot.max = 0.3; } // the beam ends on the glass
+  }
+  if (mine) { addShake(p.big ? 8 : 5); hitStop = p.big ? 0.1 : 0.07; if (p.big) punch = 1; }
+}
+function drawBubblePops(list) {
+  if (!pops.length) return;
+  for (const p of pops) {
+    const s = list.find(o => o.id === p.id && (o.flags & 1));
+    if (s) { p.x = s.x; p.y = s.y; } // the pop sits on the ship you see, not where the server had it
+    if (p.t < 0) startPop(p);
+    if (!onScreen(p.x, p.y, 90)) continue;
+    const sx = SX(p.x), sy = SY(p.y), age = time - p.t, hold = p.big ? 0.1 : BUB_STEP, step = p.big ? 0.08 : BUB_STEP, n = Math.floor((age - hold) / step);
+    if (age < hold) { // dented on the side it was hit
+      const flat = p.dir === undefined ? 0 : Math.abs(Math.cos(p.dir)) > 0.7 ? 1 : -1;
+      stamp(bubbleSprite(BUB_R - flat * 2, BUB_R + flat * 2, true), sx, sy);
+    } else { const f = (p.big ? POP_BIG : POP_SMALL)[n]; if (f) stamp(burstSprite(f[0], f[1], p.big ? 10 : 8), sx, sy); }
+    if (!p.big) continue;
+    const cx = sx - Math.cos(p.dir) * BUB_R * PIX, cy = sy - Math.sin(p.dir) * BUB_R * PIX;
+    if (n < 1) for (const [w, h] of n < 0 ? [[13, 3], [3, 13], [7, 7]] : [[17, 1], [1, 17], [3, 3]]) { // impact star on the glass
+      ctx.fillStyle = GLASS.gloss; ctx.fillRect(snapPx(cx) - (w >> 1) * PIX, snapPx(cy) - (h >> 1) * PIX, w * PIX, h * PIX);
+    }
+    const seg = SPLINTER_AT[n];
+    if (seg) SPLINTERS.forEach((off, i) => { // the beam breaks into splinters that fly back at the shooter
+      const a = p.dir + off, reach = i % 2 ? 1 : 0.75, z = n < 3 ? 2 : 1;
+      ctx.fillStyle = i % 2 ? p.color : GLASS.gloss;
+      for (let d = seg[0] * reach; d < seg[1] * reach; d += n < 2 ? z : z * 2) ctx.fillRect(snapPx(cx + Math.cos(a) * d * PIX), snapPx(cy + Math.sin(a) * d * PIX), z * PIX, z * PIX);
+    });
+  }
+  pops = pops.filter(p => time - p.t < 0.6);
+}
 function drawShipExtras(s, sx, sy, isMe) {
   if (s.flags & 256) { // overcharge: gold sparks circling the hull
     glow(sx, sy, 40 * scale + 6, '#ffd166', 0.45);
@@ -484,10 +569,7 @@ function drawShipExtras(s, sx, sy, isMe) {
       ctx.fillRect(sx + Math.cos(a) * r - PIX, sy + Math.sin(a) * r - PIX, PIX * 2, PIX);
     }
   }
-  if (s.flags & 128) {
-    drawBubble(sx, sy, 27 * scale + 4, s.id);
-    if (!bubbled.has(s.id)) { bubbled.add(s.id); if (isMe) SND.play('bubbleUp', 1); }
-  } else bubbled.delete(s.id);
+  drawShipBubble(s, sx, sy, isMe);
   // badly damaged ships trail smoke and sparks
   const hull = isMe && info ? 100 * info.h / info.mh : s.hull;
   if (hull < 35 && Math.random() < 0.25) {
@@ -820,7 +902,7 @@ function setLowQ(on) {
 }
 
 // ---------- Server effect events (fx list in each snapshot) ----------
-function resetFx() { warps.clear(); bossShots.clear(); emotes.clear(); trails.clear(); shipHp.clear(); bubbled.clear(); tethers.clear(); discs.clear(); pjBorn.clear(); mineTrips = []; bossTells = []; killMarks = []; heistT = 0; hitStop = 0; punch = 0; }
+function resetFx() { warps.clear(); bossShots.clear(); emotes.clear(); trails.clear(); shipHp.clear(); bubbles.clear(); pops = []; tethers.clear(); discs.clear(); pjBorn.clear(); mineTrips = []; bossTells = []; killMarks = []; heistT = 0; hitStop = 0; punch = 0; }
 function onFx(f) {
   const [type] = f;
   if (type === 'x' && f[5]) { shipExplosion(f[1], f[2], f[5]); SND.play('boom', f[5] === myId ? 1.2 : 1, f[1], f[2]); return; }
@@ -864,7 +946,9 @@ function onFx(f) {
     if (f[1] === 'heist') return; // the 'ht' event words it for thief, victim and everyone else
     toast(serverSay('toast', f[1], f[2])); SND.play('blip');
   } else if (type === 'sn') {
-    sniperShot(f[1], f[2], f[3], f[4], f[5], f[6] === undefined ? 6 : f[6]);
+    const power = f[6] === undefined ? 6 : f[6], p = pops.find(o => o.t < 0 && o.att === f[5] && Math.hypot(o.x - f[3], o.y - f[4]) < 60);
+    sniperShot(f[1], f[2], f[3], f[4], f[5], power, !!p);
+    if (p) { p.dir = Math.atan2(f[4] - f[2], f[3] - f[1]); p.big = power >= 10; p.color = pcolor(f[5]); p.shot = shots[shots.length - 1]; }
   } else if (type === 'hm') { // my shot landed
     if (f[1] !== myId) return;
     const [, , x, y, amt, hull] = f;
@@ -932,18 +1016,9 @@ function onFx(f) {
     SND.play('droneDown', 1, x, y);
   } else if (type === 'pk') { // you picked something up: 0 decoy, 1 bubble, 2 overcharge
     const T = STRINGS.toast;
-    if (f[1] === myId) { toast([T.decoyPickup, T.bubblePickup, T.overchargePickup][f[2] || 0]); SND.play('pickup'); }
+    if (f[1] === myId) { toast([T.decoyPickup, T.bubblePickup, T.overchargePickup][f[2] || 0]); if (f[2] !== 1) SND.play('pickup'); }
   } else if (type === 'bp') { // a bubble shield took a hit and popped
-    const [, x, y, vid, att] = f;
-    rings.push({ x, y, r0: 24, r1: 120, life: 0.4, max: 0.4, color: '#7df9ff', w: 6 });
-    rings.push({ x, y, r0: 20, r1: 70, life: 0.25, max: 0.25, color: '#ffffff', w: 4 });
-    addParticle(x, y, 0, 0, 0.18, 'flash', 34);
-    for (let i = 0; i < 22; i++) {
-      const a = i / 22 * Math.PI * 2, sp = 150 + Math.random() * 130;
-      addParticle(x + Math.cos(a) * 26, y + Math.sin(a) * 26, Math.cos(a) * sp, Math.sin(a) * sp, 0.4 + Math.random() * 0.35, i % 3 ? '#7df9ff' : '#ffffff', 0, { block: 2 + (i % 2) });
-    }
-    SND.play('bubblePop', 1.4, x, y); SND.play('hm', 1.2, x, y);
-    if (vid === myId || att === myId) { addShake(5); hitStop = 0.07; }
+    pops.push({ x: f[1], y: f[2], id: f[3], att: f[4], t: -1 }); // starts on the next frame: a sniper's 'sn' event follows in the same message
   } else if (type === 'em') { // quick chat bubble
     emotes.set(f[1], { e: f[2], until: time + 2.6 });
     SND.play('emote', f[1] === myId ? 0.8 : 0.6);

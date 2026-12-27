@@ -8,6 +8,8 @@ const BOOST_UNLOCK = 0.25;   // after running dry, boost stays locked until the 
 const BOOST_TAP_S = 0.2;     // a quick tap still gives a dash this long
 const BOOST_KICK = 0.3;      // instant shove when boost starts, as a share of top speed
 const BOOST_CD = 4;          // old cooldown, only still read by the old HUD button
+// Boost numbers are kept as round as they are sent, or phone and server end a boost one step apart and the ship twitches
+const tidy = (v, k) => Math.round(v * k) / k;
 function step(s, inp, dt, walls, rocks) {
   let mx = inp.mx, my = inp.my;
   const m = Math.hypot(mx, my);
@@ -19,7 +21,8 @@ function step(s, inp, dt, walls, rocks) {
   const oc = s.oc > 0;
   if (oc) bl = 0;
   let kick = false;
-  if (inp.b && !dis && !bl && (bt > 0 || oc || en > 0.05)) {
+  if (!inp.b && bt < dt * 0.75) bt = 0; // let go: it stops now, only a tap plays out its short dash
+  if (inp.b && !dis && !bl && (bt > 0 || oc || en > 0)) {
     if (bt <= 0) { bt = BOOST_TAP_S; kick = true; }
     bt = Math.max(bt, dt * 1.5); // stays lit for as long as it is held
   }
@@ -74,13 +77,15 @@ function step(s, inp, dt, walls, rocks) {
     if (!oc) en -= dt / BOOST_DRAIN_S;
     s.bd = BOOST_DELAY_S;
     if (en <= 0) { en = 0; bl = 1; bt = 0; }
-  } else if (s.bd > 0) s.bd -= dt;
+  } else if (bl && inp.b) ; // ran dry with the button still down: it refills once you let go, and never restarts by itself
+  else if (s.bd > 0) s.bd = tidy(s.bd - dt, 100);
   else en = Math.min(1, en + dt * (s.rg || 1) / BOOST_REFILL_S);
+  en = tidy(en, 1e4);
   if (bl && en >= BOOST_UNLOCK) bl = 0;
   s.en = en; s.bl = bl;
-  s.boostT = Math.max(0, bt - dt);
-  if (s.oc > 0) s.oc = Math.max(0, s.oc - dt);
-  s.dis = Math.max(0, s.dis - dt);
+  s.boostT = Math.max(0, tidy(bt - dt, 100));
+  if (s.oc > 0) s.oc = Math.max(0, tidy(s.oc - dt, 100));
+  s.dis = Math.max(0, tidy(s.dis - dt, 100));
   if (m > 0.15) s.angle = Math.atan2(inp.my, inp.mx);
   const am = Math.hypot(inp.ax, inp.ay);
   s.aim = am > 0.25 ? Math.atan2(inp.ay, inp.ax) : s.angle;
