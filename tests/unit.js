@@ -257,6 +257,28 @@ test('every weapon can be equipped and can hurt someone', () => {
   assert(!bad.length, 'did no damage: ' + bad.join(', '));
 });
 
+test('every match twist plays a whole match cleanly', () => {
+  for (const tw of ['turbo', 'glass', 'rich', 'heavy', 'storm', 'random']) {
+    const S = load({ matchSeconds: null }), ws = fakeWs(); say(S, ws, { t: 'create', name: 'H' });
+    const l = ws.lobby; say(S, ws, { t: 'twist', k: tw }); if (l.twistPick !== tw) return SKIP;
+    say(S, ws, { t: 'len', m: 5 }); for (let i = 0; i < 5; i++) say(S, ws, { t: 'addbot', d: 2 }); say(S, ws, { t: 'start' });
+    while (l.state === 'playing') { tick(S, l, 200); sane(l, tw + ' tick ' + l.tick); ws.out.length = 0; }
+    assert(l.state === 'ended', tw + ' never ended'); S.lobbies.clear();
+  }
+});
+
+test('rematch: starts when every human taps it, or the host forces it; leaving does not get it stuck', () => {
+  const S = load({ matchSeconds: 20 }), { l, ws } = humanMatch(S, 3);
+  say(S, ws[1], { t: 're' }); assert(l.state === 'playing', 're accepted mid-match');
+  const finish = () => { tick(S, l, 500); assert(l.state === 'ended', 'did not end'); };
+  finish(); say(S, ws[1], { t: 're' }); if (!ws[0].last('lobby').re) return SKIP;
+  assert(l.state === 'ended' && ws[0].last('lobby').re.length === 1, 'vote not shown');
+  say(S, ws[0], { t: 're' }); say(S, ws[2], { t: 're' }); assert(l.state === 'playing' && l.t === 0, 'did not restart'); sane(l, 'rematch');
+  finish(); say(S, ws[1], { t: 're', now: 1 }); assert(l.state === 'ended', 'a guest forced the rematch'); say(S, ws[0], { t: 're', now: 1 }); assert(l.state === 'playing', 'host could not force it');
+  finish(); say(S, ws[0], { t: 're' }); say(S, ws[1], { t: 're' }); say(S, ws[2], { t: 'leave' }); assert(l.state === 'playing', 'stuck after the last non-voter left');
+  finish(); assert(ws[0].last('lobby').re.length === 0, 'old votes carried over');
+});
+
 let fails = 0, skips = 0; const t0 = Date.now();
 for (const [name, fn] of T) {
   if (ONLY && !name.includes(ONLY)) continue;
