@@ -100,7 +100,7 @@ function botThink(l, p) {
   } else if (ai.goal === 'home') {
     const b = l.bases.get(p.team);
     if (b) steer(p, b.x, b.y, 10, inp);
-    if (ai.flee && p.boostCd <= 0) inp.b = 1;
+    if (ai.flee) inp.b = 1;
   } else if (ai.goal === 'loot') {
     const c = l.loot.find(o => o.id === ai.tgt);
     if (!c) ai.think = 0; else steer(p, c.x, c.y, 0, inp);
@@ -116,7 +116,7 @@ function botThink(l, p) {
       if (ai.strafeT <= 0) { ai.strafeT = rand(1.5, 3); ai.strafe = Math.random() < 0.5 ? -1 : 1; }
       let fwd = d > want + 60 ? 1 : d < want - 60 ? -0.7 : 0;
       inp.mx = dx * fwd - dy * ai.strafe * 0.6; inp.my = dy * fwd + dx * ai.strafe * 0.6;
-      if (p.diff === 2 && d > 600 && p.boostCd <= 0) inp.b = 1;
+      if (p.diff >= 1 && d > 500 && p.en > 0.35) inp.b = 1;
       for (const b of l.bases.values()) {
         if (b.team !== p.team && Math.hypot(b.x - p.x, b.y - p.y) < b.r * 1.7) { ai.goal = 'home'; ai.think = 2; }
       }
@@ -150,7 +150,7 @@ function botThink(l, p) {
   const bh = activeEvent(l, 'blackhole');
   if (bh) {
     const d = Math.hypot(p.x - bh.x, p.y - bh.y);
-    if (d < 330) { inp.mx = (p.x - bh.x) / d; inp.my = (p.y - bh.y) / d; if (d < 200 && p.boostCd <= 0) inp.b = 1; }
+    if (d < 330) { inp.mx = (p.x - bh.x) / d; inp.my = (p.y - bh.y) / d; if (d < 200) inp.b = 1; }
   }
   // unstick
   const thrust = Math.hypot(inp.mx, inp.my), sp = Math.hypot(p.vx, p.vy);

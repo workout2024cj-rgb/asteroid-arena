@@ -78,7 +78,7 @@ function respawn(l, p) {
   spawnAtBase(l, p);
   p.alive = true; p.hull = p.maxHull; p.shield = p.maxShield;
   p.prot = SPAWN_PROT_S * (p.griefProt ? 2 : 1); p.griefProt = false;
-  p.killerId = 0; p.dis = 0; p.boostT = 0; p.queue = []; p.shieldDelay = 0; p.charge = 0; p.lockId = 0;
+  p.killerId = 0; p.dis = 0; p.boostT = 0; p.boostRun = 0; p.en = 1; p.bl = 0; p.bd = 0; p.queue = []; p.shieldDelay = 0; p.charge = 0; p.lockId = 0;
   p.lastHitBy = 0; fullDrones(p);
   p.underdog = (p.dryDeaths || 0) >= 3 ? 2 : (p.dryDeaths || 0) >= 2 ? 1 : 0;
   if (p.underdog) p.hull = p.maxHull * UNDERDOG[p.underdog].hull; // extra hull (over max) until it's shot off
@@ -101,7 +101,7 @@ function spawnDecoy(l, p) {
   const d = {
     id: DECOY_BASE + l.nextId++, decoy: true, owner: p.id, team: p.team, alive: true, prot: 0, hp: DECOY.hp, life: DECOY.life,
     x: p.x + Math.cos(a) * 6, y: p.y + Math.sin(a) * 6, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, angle: a, aim: p.aim, heading: a,
-    boostT: 0, boostCd: 99, dis: 0, acc: p.acc, spd: Math.max(p.spd, sp), w: WEAPON_IDS.indexOf(p.weapon), dn: droneBits(p),
+    boostT: 0, dis: 0, acc: p.acc, spd: Math.max(p.spd, sp), w: WEAPON_IDS.indexOf(p.weapon), dn: droneBits(p),
     cargo: Math.round(10 * p.cargo.units / p.cap), wob: Math.random() * 6,
   };
   l.decoys.push(d);

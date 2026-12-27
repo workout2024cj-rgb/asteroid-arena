@@ -122,6 +122,7 @@ function dronesTick(l, p, firing) {
 }
 function fireWeapons(l, p) {
   p.fireCd -= DT; p.beamLen = 0;
+  p.boostRun = p.boostT > 0 ? (p.boostRun || 0) + DT : 0; // how long this boost has been running (for missile locks)
   const inp = p.lastInput, am = Math.hypot(inp.ax, inp.ay);
   if (p.weapon === 'missiles' || p.weapon === 'drones') {
     p.lockId = am > 0.25 ? aimTarget(l, p, p.weapon === 'missiles' ? MISSILE_LOCK_RANGE : WEAPONS.drones.focusRange) : 0;
@@ -238,8 +239,8 @@ function updateProjectiles(l) {
   for (const b of l.proj) {
     if (b.kind === 'm' && b.target) {
       const tg = findTarget(l, b.target);
-      // Counterplay: boosting, or an asteroid between missile and target, breaks the lock
-      if (!tg || tg.alive === false || tg.boostT > 0) b.target = 0;
+      // Counterplay: a real burst of boost, or an asteroid between missile and target, breaks the lock
+      if (!tg || tg.alive === false || tg.boostRun >= MISSILE_BREAK_S) b.target = 0;
       else {
         const ox = tg.x - b.x, oy = tg.y - b.y, dd = Math.hypot(ox, oy);
         if (dd > 1) for (const k of l.rocks) {
