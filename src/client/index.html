@@ -61,18 +61,24 @@
 <div id="reconn" class="hidden"><div>RECONNECTING…</div><div class="t2" id="reconnT">Your ship is waiting with shields up</div></div>
 <div id="menu" class="screen">
   <div class="card">
-    <h1>ASTEROID<br>ARENA</h1>
-    <div class="sub">Collect asteroids and bring them back to your base.<br><span style="color:var(--accent)">(And kill your friends in the process lol)</span></div>
-    <input id="nameInput" maxlength="12" placeholder="Your name" autocomplete="off" spellcheck="false">
-    <button id="createBtn" disabled>Create lobby</button>
-    <div class="split"><button class="ghost" id="menuHowBtn">How to play</button><button class="ghost" id="practiceBtn" disabled>Practice vs bots</button></div>
-    <div class="or">OR JOIN WITH A CODE</div>
-    <div class="row">
-      <input id="codeInput" maxlength="6" inputmode="numeric" pattern="[0-9]*" placeholder="6-digit code" autocomplete="off">
-      <button id="joinBtn" disabled>Join</button>
+    <div class="menuGrid">
+      <div class="menuL">
+        <h1 id="menuTitle">ASTEROID<br>ARENA</h1>
+        <div class="sub"><span id="menuSub">Collect asteroids and bring them back to your base.</span><br><span id="menuSub2" style="color:var(--accent)">(And kill your friends in the process lol)</span></div>
+        <div class="iosTip hidden" id="iosTip">On iPhone, play full screen: tap <b>Share</b> <span id="shareIcon"></span> in Safari, choose <b>Add to Home Screen</b>, then open Asteroid Arena from your home screen.</div>
+      </div>
+      <div class="menuR">
+        <input id="nameInput" maxlength="12" placeholder="Your name" autocomplete="off" spellcheck="false">
+        <button id="createBtn" disabled>Create lobby</button>
+        <div class="split"><button class="ghost" id="menuHowBtn">How to play</button><button class="ghost" id="practiceBtn" disabled>Practice vs bots</button></div>
+        <div class="or" id="menuOr">OR JOIN WITH A CODE</div>
+        <div class="row">
+          <input id="codeInput" maxlength="6" inputmode="numeric" pattern="[0-9]*" placeholder="6-digit code" autocomplete="off">
+          <button id="joinBtn" disabled>Join</button>
+        </div>
+        <div class="status" id="menuStatus">Connecting…</div>
+      </div>
     </div>
-    <div class="status" id="menuStatus">Connecting…</div>
-    <div class="iosTip hidden" id="iosTip">On iPhone, play full screen: tap <b>Share</b> <span id="shareIcon"></span> in Safari, choose <b>Add to Home Screen</b>, then open Asteroid Arena from your home screen.</div>
   </div>
 </div>
 
