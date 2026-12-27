@@ -845,11 +845,16 @@ function onFx(f) {
     bossTells.push({ kind, secs, angle, until: time + secs });
     SND.play('bossCharge', 0.9, boss.x, boss.y);
   } else if (type === 'ht') { // a base was robbed
-    const [, thief, owner] = f;
+    const [, thief, owner, pts] = f, T = STRINGS.toast;
+    if (owner === myId) toast(say(T.heistYou, { name: pname(thief), n: pts }));
+    else if (thief === myId) toast(say(T.heistMe, { n: pts }));
+    else toast(say(T.heist, { name: pname(thief), victim: pname(owner) }));
     if (owner === myId) { heistT = 2.5; addShake(6); }
     else if (thief === myId) { SND.play('cash', 1); hitStop = 0.06; }
     const last = snaps[snaps.length - 1], t = last && last.ships.get(thief);
     if (t) for (let i = 0; i < 20; i++) { const a = Math.random() * Math.PI * 2, r = 70 + Math.random() * 50; addParticle(t[1] + Math.cos(a) * r, t[2] + Math.sin(a) * r, -Math.cos(a) * r * 2.4, -Math.sin(a) * r * 2.4, 0.55, '#ffd166', 0, { block: 2 }); }
+  } else if (type === 'cd') { // a contract was completed
+    if (f[1] === myId) { toast(say(STRINGS.toast.contractDone, { reward: f[3] })); SND.play('cash', 1); }
   } else if (type === 'fl') { // core solar flare
     rings.push({ x: 0, y: 0, r0: 40, r1: CORE_R, life: 0.6, max: 0.6, color: '#ff8a3d', w: 18 });
     if (Math.hypot(cam.x, cam.y) < CORE_R + 300) addShake(8);
