@@ -118,6 +118,33 @@ function rockList() {
   return out;
 }
 
+// ---------- Other ships' timeline ----------
+// Ships are drawn a little in the past, between two snapshots. Snapshots are placed by the server's clock (so uneven
+// arrival doesn't make ships speed up and slow down), and how far in the past follows the connection: about 100 ms
+// when it is good, up to 250 ms when snapshots come late, changing too gently to notice.
+let clockOff = null, lastSt = 0, lastSnapT = 0, lateness = [], interpWant = 110, interpDelay = 110, delayAt = 0;
+function snapTime(st, now) {
+  const d = now - st * 1000;
+  if (clockOff === null || Math.abs(d - clockOff) > 1500) { clockOff = d; lateness = []; lastSnapT = 0; }
+  else {
+    clockOff += (d - clockOff) * (d < clockOff ? 0.2 : 0.02);
+    // how far behind we had to be to still have a newer snapshot to move towards when this one arrived
+    lateness.push(now - clockOff - lastSt * 1000);
+    if (lateness.length > 60) lateness.shift();
+    const worst = lateness.slice().sort((a, b) => b - a)[Math.min(2, lateness.length - 1)]; // one hiccup alone is ignored
+    const target = Math.max(100, Math.min(250, worst + 15));
+    interpWant = target > interpWant ? target : Math.max(target, interpWant - 0.5);
+  }
+  lastSt = st;
+  return (lastSnapT = Math.max(lastSnapT + 1, st * 1000 + clockOff));
+}
+function interpTime() { // the moment to draw the other ships at
+  const now = performance.now(), dt = Math.max(0, Math.min(100, now - delayAt));
+  delayAt = now;
+  interpDelay += Math.max(-0.03 * dt, Math.min(0.1 * dt, interpWant - interpDelay));
+  return now - interpDelay;
+}
+
 function onSnapshot(m) {
   const now = performance.now();
   const ships = new Map(); for (const a of m.sh) ships.set(a[0], a);
@@ -126,7 +153,8 @@ function onSnapshot(m) {
   const shots = m.pj || (last ? last.shots : []), mines = m.mn || (last ? last.mines : []);
   let pj = last && !m.pj && !m.mn ? last.pj : new Map();
   if (!pj.size) { for (const b of shots) pj.set(b[0], b); for (const b of mines) pj.set(b[0], b); }
-  snaps.push({ t: now, ships, pj, shots, mines, fr: m.fr !== undefined ? m.fr : last ? last.fr : 0 });
+  if (m.full) clockOff = null;
+  snaps.push({ t: m.st !== undefined ? snapTime(m.st, now) : now, ships, pj, shots, mines, fr: m.fr !== undefined ? m.fr : last ? last.fr : 0 });
   if (m.st !== undefined) srvClock = { st: m.st, at: now };
   if (snaps.length > 40) snaps.shift();
   for (const d of m.ad) {

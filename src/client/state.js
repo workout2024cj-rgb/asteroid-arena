@@ -1,6 +1,5 @@
 
 const DT = 1 / 20;
-const INTERP_DELAY = 110;
 const STICK_R = 60;
 const ORE_COLORS = [
   { fill: '#40454d', edge: '#8a929c', spec: '#c3cad4' },   // iron

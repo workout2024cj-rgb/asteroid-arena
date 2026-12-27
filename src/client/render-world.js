@@ -268,8 +268,13 @@ function drawMeteors() {
 function lerpAngle(a, b, t) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * t; }
 function interpPair() {
   if (!snaps.length) return null;
-  const t = performance.now() - INTERP_DELAY;
-  let s0 = snaps[snaps.length - 1], s1 = s0;
+  const t = interpTime(), n = snaps.length;
+  let s0 = snaps[n - 1], s1 = s0;
+  // a late snapshot: keep everything gliding along its path for a moment (0.1 s at most) instead of freezing
+  if (n > 1 && t > s1.t) {
+    const prev = snaps[n - 2], gap = s1.t - prev.t;
+    return { s0: prev, s1, a: gap >= 25 ? 1 + Math.min(100, t - s1.t) / gap : 1 };
+  }
   for (let i = snaps.length - 1; i > 0; i--) if (snaps[i - 1].t <= t) { s0 = snaps[i - 1]; s1 = snaps[i]; break; }
   const span = s1.t - s0.t;
   return { s0, s1, a: span > 0 ? Math.max(0, Math.min(1, (t - s0.t) / span)) : 1 };
@@ -284,7 +289,7 @@ function shipsNow(ip) {
     const k = jump ? 1 : a;
     out.push({
       id, x: p[1] + (b[1] - p[1]) * k, y: p[2] + (b[2] - p[2]) * k, vx: b[3], vy: b[4],
-      angle: lerpAngle(p[5], b[5], k), aim: lerpAngle(p[6], b[6], k), flags: b[7], beam: b[8], mine: b[9],
+      angle: lerpAngle(p[5], b[5], Math.min(1, k)), aim: lerpAngle(p[6], b[6], Math.min(1, k)), flags: b[7], beam: b[8], mine: b[9],
       hull: b[10], shield: b[11], cargo: b[12], w: b[13], ch: b[14], dn: b[15], owner: b[16] || 0,
     });
   }
