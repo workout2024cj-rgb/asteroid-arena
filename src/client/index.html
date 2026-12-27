@@ -22,6 +22,7 @@
   <button id="lbBtn" aria-label="Leaderboard"></button>
   <button id="fsBtn" aria-label="Full screen" class="hidden"></button>
   <button id="shopBtn" class="hidden"><span data-s="hud.shop"></span> <span class="key pcOnly hidden">(B)</span></button>
+  <button id="warpBtn" class="hidden"><span data-s="hud.warp"></span><br><span id="warpSub"></span></button>
   <button id="emBtn" aria-label="Quick chat"></button>
   <div id="emotes" class="hidden"></div>
   <div id="tut" class="hidden">
@@ -69,6 +70,7 @@
         <h1 id="menuTitle"></h1>
         <div class="sub"><span data-s="menu.sub"></span><br><span data-s="menu.sub2" style="color:var(--accent)"></span></div>
         <div id="menuCareer" class="career hidden"></div>
+        <button id="looksBtn" class="ghost" data-s="looks.button"></button>
         <div class="iosTip hidden" id="iosTip"></div>
       </div>
       <div class="menuR">
@@ -126,6 +128,17 @@
   </div>
 </div>
 
+<div id="looks" class="help hidden">
+  <div class="card">
+    <div class="label" data-s="looks.title"></div>
+    <div class="label sm" data-s="looks.paint"></div>
+    <div class="lookRow" id="paintRow"></div>
+    <div class="label sm" data-s="looks.trail"></div>
+    <div class="lookRow" id="trailRow"></div>
+    <button id="looksOk" data-s="looks.done"></button>
+  </div>
+</div>
+
 <div id="lobby" class="screen hidden">
   <div class="card">
     <div class="lobbyGrid">
@@ -133,9 +146,10 @@
         <div class="label" data-s="lobby.code"></div>
         <div class="code" id="lobbyCode">------</div>
         <div class="label" id="lobbyCount"></div>
-        <div class="seg"><button id="modeFfa" class="on" data-s="lobby.ffa"></button><button id="modeTeam" data-s="lobby.teams"></button></div>
+        <div class="seg"><button id="modeFfa" class="on" data-s="lobby.ffa"></button><button id="modeTeam" data-s="lobby.teams"></button><button id="modeGun" data-s="lobby.gun"></button></div>
         <button id="teamBtn" class="ghost hidden" data-s="lobby.switchTeam"></button>
         <div class="split"><button id="shareBtn" class="ghost" data-s="lobby.invite"></button><button id="leaveBtn" class="ghost" data-s="lobby.leave"></button></div>
+        <div class="status" id="gunNote" data-s="lobby.gunNote"></div>
         <div class="status" id="lobbyStatus"></div>
       </div>
       <div class="lbB">

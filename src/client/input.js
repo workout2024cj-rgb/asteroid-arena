@@ -73,6 +73,7 @@ window.addEventListener('keydown', e => {
     if (k === 'q' && !e.repeat) sendMsg({ t: 'sw' });
     if (k === 'r' && !e.repeat) sendMsg({ t: 'dc' });
     if (k === 't' && !e.repeat) toggleEmotes();
+    if (k === 'h' && !e.repeat && info && info.wh) sendMsg({ t: 'wh' });
     if (k >= '1' && k <= '6' && !$('emotes').classList.contains('hidden')) $('emotes').children[k - 1].click();
     if (k === 'tab') { boardOpen = !boardOpen; e.preventDefault(); }
     if (k === 'b' && info && info.dk) { if ($('shop').classList.contains('hidden')) $('shopBtn').click(); else shopDismissed = true; }
@@ -128,6 +129,9 @@ function lockNearest() {
 function myShipArr() { const s = snaps[snaps.length - 1]; return s ? s.ships.get(myId) : null; }
 
 const r2 = v => Math.round(v * 100) / 100;
+const usedStick = { L: false, R: false }, usedTicks = { L: 0, R: 0 };
+try { for (const s of ['L', 'R']) usedStick[s] = !!localStorage.getItem('aa_stick' + s); } catch (_) {}
+function markUsed(s) { usedStick[s] = true; try { localStorage.setItem('aa_stick' + s, '1'); } catch (_) {} }
 let aimHold = 0;
 function readInput() {
   let mx = 0, my = 0, ax = 0, ay = 0;
@@ -152,6 +156,9 @@ function fixedTick() {
   boostQueued = false;
   if (learned.move < 30 && Math.hypot(inp.mx, inp.my) > 0.5) learned.move++;
   if (learned.fire < 30 && Math.hypot(inp.ax, inp.ay) >= 0.7) learned.fire++;
+  // a stick you have really used never shows its hint again
+  if (sticks.L.id !== null && Math.hypot(inp.mx, inp.my) > 0.5 && !usedStick.L && ++usedTicks.L > 6) markUsed('L');
+  if (sticks.R.id !== null && Math.hypot(inp.ax, inp.ay) >= 0.7 && !usedStick.R && ++usedTicks.R > 4) markUsed('R');
   if (learned.move >= 30 && learned.fire >= 30 && learned.move < 99) {
     learned = { move: 99, fire: 99 };
     try { localStorage.setItem('aa_learned', '1'); } catch (_) {}

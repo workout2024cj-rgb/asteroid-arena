@@ -178,7 +178,7 @@
   .award { display: flex; justify-content: space-between; font-size: 13px; padding: 5px 0; border-bottom: 1px solid var(--line); }
   .award b { color: var(--gold); }
   #banner {
-    position: absolute; top: 22%; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; z-index: 4;
+    position: absolute; top: 22%; left: 50%; transform: translateX(-50%); text-align: center; pointer-events: none; z-index: 8;
   }
   #banner.pop { animation: pop .25s ease-out; }
   @keyframes pop { 0% { transform: translateX(-50%) scale(1.6); opacity: 0; } 100% { transform: translateX(-50%) scale(1); opacity: 1; } }
@@ -454,3 +454,27 @@
   }
   @media (orientation: landscape) and (max-height: 500px) { #lobby #lenSeg { gap: 2px; } #lobby #lenSeg button { flex: 1 1 0; min-width: 0; padding-left: 0; padding-right: 0; font-size: 11px; letter-spacing: 0; } }
   @media (orientation: landscape) and (max-width: 720px) { #lobby #lenSeg button { font-size: 9px; } }
+
+  /* warp home button, gun game, looks picker, weapon stat bars */
+  #warpBtn { position: absolute; right: calc(var(--sar) + 98px); bottom: 168px; width: 60px; height: 60px; margin: 0; padding: 0; font-size: 11px; line-height: 1.2; color: #c4fdff; background: rgba(123, 92, 255, .55); border: 3px solid #a891ff; box-shadow: none; }
+  #looksBtn { display: block; padding: 7px 10px 10px; font-size: 12px; min-height: 40px; }
+  #looks .card { width: min(720px, 100%); max-height: 100%; overflow: auto; background: var(--panel); border: 3px solid var(--line); padding: 10px 14px; }
+  .label.sm { margin-top: 8px; }
+  .lookRow { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
+  #trailRow { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .look { margin: 0; padding: 6px 2px 9px; min-height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 4px; font-size: 9px; letter-spacing: 0; }
+  .look canvas { position: static; width: 38px; height: 34px; image-rendering: pixelated; }
+  .look i { display: block; width: 80%; height: 14px; margin-top: 8px; }
+  button.look.on { background: var(--purple); color: #fff; }
+  .stats { display: flex; gap: 5px; margin-top: 2px; }
+  .stats span { flex: 1; font: 400 8px var(--pixfont); color: var(--dim); letter-spacing: 0; }
+  .stats i { display: block; height: 4px; background: linear-gradient(90deg, var(--accent) var(--v), var(--bg) var(--v)); }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #menu #looksBtn { margin-top: 5px; min-height: 34px; padding: 5px 10px 8px; }
+    #menu .iosTip { margin-top: 6px; padding: 5px 8px; }
+    #shop .item.big { padding: 6px 10px; }
+    #shop .item.wp .ds { min-height: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
+  /* three modes do not fit side by side in the narrow lobby column: Gun Game gets its own row */
+  #lobby .seg:has(#modeGun) { display: grid; grid-template-columns: 1fr 1fr; }
+  #lobby #modeGun { grid-column: 1 / -1; }

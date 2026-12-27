@@ -92,14 +92,66 @@ function drawContract(x) {
   if (look !== ctSeen) { ctSeen = look; ctAt = time; }
   if (time - ctAt < 6) { ctx.font = '400 13px "Jersey 10", monospace'; ctx.textAlign = 'left'; shadowText(`${STRINGS.contracts.title}: ${contractText(ct)}`, x, 64, '#ffd166'); }
 }
+// ---------- Status texts: big for 2 s, then a small icon by the health bar. Never more than 2 big texts at once ----------
+const STATUS_BITS = {
+  wanted: ['#.....#', '.#...#.', '..#.#..', '...#...', '..#.#..', '##...##', '##...##'],
+  fire: ['...#...', '..##...', '..###..', '.####.#', '##.####', '##..###', '.####..'],
+  home: ['...#...', '..###..', '.#####.', '#######', '.#...#.', '.#.#.#.', '.#.#.#.'],
+  bolt: ['....##.', '...##..', '..##...', '.#####.', '...##..', '..##...', '.##....'],
+  hull: ['..###..', '..###..', '#######', '#######', '#######', '..###..', '..###..'],
+  gun: ['.......', '..####.', '.##..##', '.#.##.#', '.##..##', '..####.', '#######'],
+};
+const statusSeen = new Map();
+function drawStatus(bx, by) {
+  const mine = myShipArr(), fl = mine ? mine[7] : 0, home = bases.find(b => b[0] === info.tm), H_ = STRINGS.hud;
+  const near = renderMe && bases.find(b => b[0] !== info.tm && Math.hypot(b[1] - renderMe.x, b[2] - renderMe.y) < b[3] * 1.35);
+  const robbing = info.hs > 0, warping = info.wt > 0;
+  let slots = 2 - !$('banner').classList.contains('hidden') - $('toast').classList.contains('show') - robbing - warping;
+  if (robbing || warping) { // progress bar under the ship
+    const y = H / 2 + 62, f = robbing ? info.hs / 100 : 1 - info.wt / 2;
+    pixBar(W / 2 - 70, y, 140, 10, Math.max(0, Math.min(1, f)), robbing ? '#ffd166' : '#b79dff', 10);
+    ctx.textAlign = 'center'; stickLabel(robbing ? H_.robbing : H_.warping, W / 2, y - 9, robbing ? '#ffd166' : '#c4fdff', 13);
+  }
+  const blink = Math.sin(time * 9) > 0;
+  let chipX = bx - (info.bb ? 72 : 34), big = 0;
+  for (const [key, on, text, color] of [
+    ['home', home && home[4], H_.intruder, blink ? '#ff5c7a' : '#ffd166'],
+    ['bolt', info.dis > 0, H_.enginesOffline, '#7df9ff'],
+    ['gun', !robbing && near && near[4], H_.turretLock, '#ff5c7a'],
+    ['wanted', fl & 1024, H_.youWanted, '#ff5c7a'],
+    ['hull', info.h / info.mh < 0.35, H_.hullCritical, '#ff5d5d'],
+    ['fire', fl & 512 && !(fl & 1024), H_.youOnFire, '#ffb15a'],
+  ]) {
+    let st = statusSeen.get(key);
+    if (!on) { if (st && time - st.on > 3) statusSeen.delete(key); continue; } // a short gap does not make it shout again
+    if ((!st || time - st.at < 2) && slots > 0) {
+      if (!st) statusSeen.set(key, st = { at: time });
+      slots--;
+      ctx.textAlign = 'center'; stickLabel(text, W / 2, big++ ? H / 2 + (robbing || warping ? 92 : 64) : H / 2 - 64, color, 13);
+    } else {
+      ctx.fillStyle = '#0c0a26'; ctx.fillRect(chipX - 2, by - 22, 24, 22);
+      ctx.fillStyle = color; ctx.globalAlpha = 0.5; ctx.fillRect(chipX - 2, by - 2, 24, 2); ctx.globalAlpha = 1;
+      drawBits(STATUS_BITS[key], chipX + 3, by - 19, 2, color);
+      chipX -= 28;
+    }
+    if (st) st.on = time;
+  }
+}
+
 function drawHud(shipList) {
   const x0 = SAL + 14;
   ctx.textAlign = 'left';
   if (info) {
+    const gun = mode === 'gun';
     ctx.font = '400 14px "Press Start 2P", monospace';
     const golden = activeType('golden'), rush = activeType('rush');
     const parts = [[say(STRINGS.hud.pts, { n: info.sc.toLocaleString() }), '#d6f9ff'], [`$${info.c.toLocaleString()}`, '#ffd166'],
       [fmtTime(global ? global.tl : 0), golden ? '#ffd166' : rush ? '#06d6a0' : '#5ff2f2']];
+    if (gun) { // gun game: your step on the ladder instead of points and cash
+      const [n, total, next] = info.gs || [0, 12, 0];
+      parts.splice(0, 2, [say(n >= total - 1 ? STRINGS.hud.gunLast : STRINGS.hud.gunStep, { n: n + 1, total, weapon: (STRINGS.weapons[(WEAPONS[next] || [])[0]] || [''])[0] }), '#ffd166']);
+      ctx.font = '400 11px "Press Start 2P", monospace';
+    }
     let x = x0;
     for (const [t, c] of parts) { shadowText(t, x, 28, c); x += ctx.measureText(t).width + 18; }
     ctx.font = '400 8px "Press Start 2P", monospace'; ctx.fillStyle = '#8d88d6';
@@ -131,33 +183,13 @@ function drawHud(shipList) {
   // bottom bars
   const bw = 220, bx = W / 2 - bw / 2, by = H - 20;
   const cf = Math.min(1, info.cu / info.cap), hf = info.h / info.mh;
-  pixBar(bx, by, bw, 8, cf, cf >= 0.999 ? '#ffd166' : '#b79dff', 12);                              // cargo
+  if (mode !== 'gun') pixBar(bx, by, bw, 8, cf, cf >= 0.999 ? '#ffd166' : '#b79dff', 12);                              // cargo
   pixBar(bx, by - 17, bw / 2 - 5, 8, info.s / info.ms, '#5ff2f2', 6);                              // shield
   pixBar(bx + bw / 2 + 5, by - 17, bw / 2 - 5, 8, Math.min(1, hf), hf > 0.4 ? '#3ee8a0' : '#ff5c7a', 6); // hull
   ctx.font = '400 8px "Press Start 2P", monospace'; ctx.textAlign = 'center';
-  shadowText(say(cf >= 0.999 ? STRINGS.hud.cargoFull : STRINGS.hud.cargo, { units: Math.floor(info.cu), cap: info.cap, value: info.cv }), W / 2, by - 27, '#d6f9ff');
-  // status
-  ctx.font = '700 13px "Silkscreen", monospace';
-  if (info.dis > 0) { ctx.fillStyle = '#7df9ff'; ctx.fillText(STRINGS.hud.enginesOffline, W / 2, H / 2 - 50); }
-  if (info.h / info.mh < 0.35) { ctx.fillStyle = '#ff5d5d'; ctx.fillText(STRINGS.hud.hullCritical, W / 2, by - 46); }
-  if (renderMe) {
-    for (const b of bases) {
-      if (b[0] === info.tm) continue;
-      if (Math.hypot(b[1] - renderMe.x, b[2] - renderMe.y) < b[3] * 1.35) { ctx.fillStyle = '#ff4d4d'; ctx.fillText(b[4] ? STRINGS.hud.turretLock : STRINGS.hud.enemyBase, W / 2, H / 2 + 60); }
-    }
-  }
+  if (mode !== 'gun') shadowText(say(cf >= 0.999 ? STRINGS.hud.cargoFull : STRINGS.hud.cargo, { units: Math.floor(info.cu), cap: info.cap, value: info.cv }), W / 2, by - 27, '#d6f9ff');
   drawBoost();
-  const mineArr = myShipArr(), fl = mineArr ? mineArr[7] : 0, blink = Math.sin(time * 9) > 0;
-  ctx.textAlign = 'center';
-  if (fl & 1536) { // streaks: everybody can see you, so you should know too
-    ctx.font = '700 13px "Silkscreen", monospace';
-    shadowText(fl & 1024 ? STRINGS.hud.youWanted : STRINGS.hud.youOnFire, W / 2, by - 62, fl & 1024 && blink ? '#ff5c7a' : '#ffb15a');
-  }
-  const homeBase = bases.find(b => b[0] === info.tm);
-  if (homeBase && homeBase[4]) {
-    ctx.font = '700 14px "Silkscreen", monospace';
-    shadowText(STRINGS.hud.intruder, W / 2, H / 2 - 70, blink ? '#ff5c7a' : '#ffd166');
-  }
+  drawStatus(bx, by);
   if (info.bb) { // bubble shield is up: it takes the next hit for you
     drawBits(BUBBLE_BITS, bx - 40, by - 22, 4, '#7df9ff');
     ctx.fillStyle = '#c4fdff'; ctx.fillRect(bx - 32, by - 14, 4, 4);
@@ -245,7 +277,7 @@ function drawStick(s) {
     ctx.beginPath(); ctx.arc(s.ox, s.oy, STICK_R + 9, -Math.PI / 2, -Math.PI / 2 + charge * Math.PI * 2); ctx.stroke();
     drawChargeBar(Math.max(70, Math.min(W - SAR - 70, s.ox)), Math.max(80, s.oy - STICK_R - 34), charge);
   } else if (firing) stickLabel(STRINGS.hud.fire, s.ox, s.oy - STICK_R - 10, '#ff6b6b', 13);
-  else if (right && aimHold > 0.8 && learned.fire < 99 && inputMode === 'touch') stickLabel(STRINGS.hud.pushFurther, s.ox, s.oy - STICK_R - 10, '#ffd166');
+  else if (right && aimHold > 0.8 && !usedStick.R && inputMode === 'touch') stickLabel(STRINGS.hud.pushFurther, s.ox, s.oy - STICK_R - 10, '#ffd166');
 }
 // Computer: a small key legend until you've moved and fired a bit
 function drawKeyLegend() {
@@ -275,7 +307,7 @@ function drawStickGhosts() {
   if (inputMode === 'pc') { drawKeyLegend(); return; }
   const pulse = 0.55 + 0.25 * Math.sin(time * 4);
   const y = H * 0.66;
-  if (sticks.L.id === null && learned.move < 30) {
+  if (sticks.L.id === null && !usedStick.L) {
     const x = Math.max(SAL + 90, W * 0.15);
     ctx.globalAlpha = pulse; ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
     circle(x, y, STICK_R); ctx.stroke(); ctx.setLineDash([]);
@@ -283,8 +315,8 @@ function drawStickGhosts() {
     stickLabel(STRINGS.hud.move, x, y - STICK_R - 26, '#e8eefc', 13);
     stickLabel(STRINGS.hud.dragHere, x, y - STICK_R - 10, 'rgba(232,238,252,0.8)', 11);
   }
-  if (sticks.R.id === null && learned.fire < 30) {
-    const x = Math.min(W - SAR - 190, W * 0.68);
+  if (sticks.R.id === null && !usedStick.R) {
+    const x = Math.min(W - SAR - 240, W * 0.68); // leaves room for DECOY and WARP
     ctx.globalAlpha = pulse; ctx.strokeStyle = 'rgba(255,107,107,0.6)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
     circle(x, y, STICK_R); ctx.stroke();
     ctx.strokeStyle = 'rgba(255,107,107,0.4)'; circle(x, y, STICK_R * 0.7); ctx.stroke(); ctx.setLineDash([]);

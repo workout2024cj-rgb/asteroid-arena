@@ -53,6 +53,8 @@ const STRINGS = {
     code: 'LOBBY CODE',
     ships: '{n}/8 ships',
     ffa: 'Free-for-All',
+    gun: 'Gun Game',
+    gunNote: 'Every kill gives you the next weapon. First through all of them wins.',
     teams: 'Teams',
     switchTeam: 'Switch team',
     easy: 'Easy', normal: 'Normal', hard: 'Hard',
@@ -106,6 +108,11 @@ const STRINGS = {
     intruder: 'INTRUDER AT YOUR BASE!',
     youWanted: 'YOU ARE WANTED',
     youOnFire: 'ON FIRE',
+    robbing: 'ROBBING...',
+    warp: 'WARP',
+    warping: 'WARPING HOME...',
+    gunStep: '{n}/{total} · NEXT: {weapon}',
+    gunLast: '{n}/{total} · FINAL KILL!',
     tooFar: 'Too far',
     space: 'Space',          // who "killed" you when it was the map
     turret: 'Turret',
@@ -117,7 +124,7 @@ const STRINGS = {
     aimFire: 'AIM + FIRE', pushEdge: 'push to edge to fire',
     // key list in the corner on computers
     keys: [['WASD', 'fly'], ['MOUSE', 'aim'], ['HOLD CLICK', 'fire'], ['HOLD SPACE', 'boost'], ['Q / SCROLL', 'swap'],
-      ['RIGHT-CLICK / E', 'mine'], ['R', 'decoy'], ['T', 'emote'], ['B', 'shop'], ['TAB', 'scores']],
+      ['RIGHT-CLICK / E', 'mine'], ['R', 'decoy'], ['H', 'warp home'], ['T', 'emote'], ['B', 'shop'], ['TAB', 'scores']],
   },
 
   // ---- Words drawn inside the game world ----
@@ -217,6 +224,11 @@ const STRINGS = {
     decoyDesc: 'Fake copy of your ship. Fools enemies and their missiles.',
     bubble: 'Bubble Shield  ×{n}/1',
     bubbleDesc: 'Blocks one hit, even a full sniper shot. Lost when you die.',
+    insurance: 'Cargo Insurance  ×{n}/1',
+    insuranceDesc: 'If you die, half your cargo\'s value still pays out as cash.',
+    warp: 'Warp Home  ×{n}/1',
+    warpDesc: 'Hold still 2 s, then jump to base with your cargo. A hit cancels it.',
+    stats: ['DMG', 'RANGE', 'SPEED'], // the little bars on each weapon card
   },
   upgrades: { // name, what one level gives
     cargo: ['Cargo Hold', '+20% capacity'],
@@ -269,6 +281,7 @@ const STRINGS = {
     again: 'Play again', rematch: 'Rematch', ready: 'Ready! Waiting for the others…', toLobby: 'Back to lobby',
     wantRematch: '{n}/{total} want a rematch', waitHost: 'Waiting for the host…', leave: 'Leave',
     blue: 'Blue', red: 'Red',
+    step: 'step {n}',
   },
   awards: { // award name, then the number line under it
     topMiner: ['Top Miner', '{n} ore mined'],
@@ -291,6 +304,13 @@ const STRINGS = {
     xpMatch: 'Match', xpKills: 'Kills', xpPoints: 'Points', xpPlace: 'Placing',
   },
 
+  // ---- Ship looks (unlocked by career level) ----
+  looks: {
+    button: 'Ship looks', title: 'SHIP LOOKS', paint: 'PAINT', trail: 'BOOST TRAIL', locked: 'LVL {n}', done: 'Done',
+    paints: ['Stock', 'Stripes', 'Split', 'Chevron', 'Camo', 'Circuit', 'Gold', 'Void'],
+    trails: ['Standard', 'Twin', 'Sparks', 'Bubbles', 'Ember', 'Rainbow'],
+  },
+
   // ---- How to play screen ----
   how: {
     title: 'HOW TO PLAY',
@@ -301,7 +321,7 @@ const STRINGS = {
     pc1: '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly &middot; <b>mouse</b> aims &middot; <b>hold left click</b> to fire',
     pc2: '<b>Hold</b> <kbd>Space</kbd> to boost &middot; <kbd>Q</kbd> or <b>scroll</b> swap weapons',
     pc3: '<b>Right-click an asteroid</b> or <kbd>E</kbd> to mine &middot; <kbd>B</kbd> shop at base',
-    pc4: '<kbd>R</kbd> holo decoy &middot; <kbd>T</kbd> emotes &middot; <kbd>Tab</kbd> scores &middot; <kbd>F</kbd> full screen &middot; <kbd>Esc</kbd> close menus',
+    pc4: '<kbd>R</kbd> holo decoy &middot; <kbd>H</kbd> warp home &middot; <kbd>T</kbd> emotes &middot; <kbd>Tab</kbd> scores &middot; <kbd>F</kbd> full screen &middot; <kbd>Esc</kbd> close menus',
     miningH: 'MINING',
     mining: 'Common ore is near the edge. <b>Rare ore is only in the core</b>, inside the debris ring. Everyone wants it, so expect a fight.',
     bankH: 'BANKING &amp; SHOP',
