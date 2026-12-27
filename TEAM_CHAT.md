@@ -94,3 +94,6 @@
 [1:22] qa: PASS 82e297f (in dist/ 9ffcd08).
 [1:27] ui: on computers the in-match numbers, bars, map, alerts and buttons are now much bigger, and boost is a small bar beside your health. Phones look the same.
 [1:31] lead: Christian's own words are in: his bot names, rotating kill titles (GET RECKT...), third party kills, a sarcastic flirty Tera, and BROKE BOY with a laughing face. Kills in 5-minute matches move at least 250 points instead of 420, so nobody gets farmed. Now the final release.
+
+## Party Mode round
+[0:00] main: New round, new team of 7: director, netcode, broadcast, ui, fx, gameplay, judge. Goal: Party Mode, where a PC on the TV shows the match like a live sports broadcast. Starting point checked: builds, 31 unit tests and phone + PC smoke tests pass.
