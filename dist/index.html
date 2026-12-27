@@ -422,6 +422,34 @@
     #shop .item.wp button { min-height: 36px; padding: 6px 4px 9px; }
   }
   @media (orientation: landscape) and (max-height: 380px) { #shop .list { gap: 3px; margin-top: 5px; } #shop .item.wp .ds { min-height: 0; } #shop .item.wp { padding-top: 4px; padding-bottom: 4px; } }
+
+  /* pilot career + end screen */
+  .career { margin-top: 8px; padding: 6px 8px 7px; background: var(--bg); border: 3px solid var(--line); text-align: left; }
+  .chead { display: flex; align-items: baseline; gap: 8px; font-size: 15px; }
+  .chead b, .cgain b { font: 700 12px var(--pixfont); color: var(--gold); }
+  .chead em { margin-left: auto; font-style: normal; color: var(--dim); }
+  .xpbar { height: 10px; background: var(--panel2); margin: 4px 0; overflow: hidden; }
+  .xpbar i { display: block; height: 100%; background: var(--accent); box-shadow: inset 0 3px 0 var(--accent-hi), inset 0 -3px 0 var(--accent-dk); }
+  .cgain, .cfoot { font-size: 14px; color: var(--dim); display: flex; gap: 8px; align-items: baseline; line-height: 1.1; }
+  .cflag { font: 700 14px var(--pixfont); color: var(--gold); text-align: center; margin-top: 3px; animation: blink .6s steps(2, jump-none) 6; }
+  @keyframes blink { 50% { color: #fff; } }
+  .lbRow .crown { color: var(--gold); display: flex; }
+  #endRows .p1 { font-size: 18px; color: var(--gold); background: rgba(255, 209, 102, .12); padding: 7px 4px; }
+  #endRows .p2 .rk { color: #c8d4ee; } #endRows .p3 .rk { color: #d08a52; }
+  #againBtn { font-size: 17px; min-height: 50px; }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #menuCareer { margin-top: 6px; padding: 4px 8px 5px; }
+    #menu .iosTip { font-size: 13px; line-height: 1.2; }
+    #end .endGrid { grid-template-columns: 1fr 1.15fr; gap: 12px; }
+    #endTitle { font-size: 18px; }
+    #end .lbRow { padding: 3px 4px; }
+    #end .award { font-size: 14px; padding: 1px 0; }
+    #end .career { margin: 0 0 4px; padding: 4px 8px; }
+    #end button { margin-top: 5px; padding: 8px 6px 11px; }
+    #end .status { margin-top: 2px; min-height: 0; }
+    #end .split button { font-size: 11px; }
+  }
+  .chead b, .chead em, .cgain b { white-space: nowrap; } .chead span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } .chead em { font-size: 13px; }
 </style>
 </head>
 <body>
@@ -477,6 +505,7 @@
       <div class="menuL">
         <h1 id="menuTitle"></h1>
         <div class="sub"><span data-s="menu.sub"></span><br><span data-s="menu.sub2" style="color:var(--accent)"></span></div>
+        <div id="menuCareer" class="career hidden"></div>
         <div class="iosTip hidden" id="iosTip"></div>
       </div>
       <div class="menuR">
@@ -571,11 +600,11 @@
     <div class="endGrid">
       <div id="endRows" style="margin-top:4px"></div>
       <div>
+        <div id="endCareer" class="career hidden"></div>
         <div id="endAwards"></div>
         <button id="againBtn"></button>
-        <button id="toLobbyBtn" class="ghost hidden" data-s="end.toLobby"></button>
         <div class="status" id="endWait"></div>
-        <button id="endLeaveBtn" class="ghost" data-s="end.leave"></button>
+        <div class="split"><button id="toLobbyBtn" class="ghost hidden" data-s="end.toLobby"></button><button id="endLeaveBtn" class="ghost" data-s="end.leave"></button></div>
       </div>
     </div>
   </div>
@@ -961,7 +990,7 @@ const STRINGS = {
     xpGain: '+{n} XP',
     levelUp: 'LEVEL UP!',
     newBest: 'NEW BEST!',
-    totals: '{matches} matches · {kills} kills · best {best} pts',
+    totals: 'Matches {matches} · Kills {kills} · Best {best}',
     // ranks: [level you need, title]
     ranks: [[1, 'Space Rookie'], [3, 'Rock Hauler'], [5, 'Ore Runner'], [8, 'Belt Raider'], [12, 'Void Hunter'], [16, 'Star Captain'], [20, 'Arena Legend'], [30, 'Asteroid God']],
     // where the XP came from
@@ -2692,6 +2721,7 @@ function showMenu(msg) {
   myId = null; lobbyCode = null; hostId = null; players = new Map();
   resetGame(); hideAll();
   $('menu').classList.remove('hidden');
+  renderCareer($('menuCareer'));
   setMenuStatus(msg || '');
 }
 function showLobby() {
@@ -2701,6 +2731,7 @@ function showLobby() {
 }
 function enterGame() {
   phase = 'playing'; resetGame(); hideAll();
+  careerDue = true; careerGain = null;
   gameStartAt = performance.now(); twistShown = false; ctSeen = ''; ctAt = 0;
   $('emotes').classList.add('hidden');
   document.body.classList.add('playing');
@@ -2792,6 +2823,8 @@ function showEnd() {
     const dot = el('span', 'dot'); dot.style.background = s[2];
     row.append(el('span', 'rk', String(i + 1)), dot, el('span', '', s[1] + (s[7] ? ' ' + STRINGS.end.bot : '')),
       el('span', 'sc', s[4].toLocaleString()), el('span', 'kd', `${s[5]}/${s[6]}`));
+    if (i < 3) row.classList.add('p' + (i + 1));
+    if (i === 0) { const c = el('span', 'crown'); c.innerHTML = iconSVG('crown', 2); row.insertBefore(c, row.children[3]); }
     rows.append(row);
   });
   const aw = $('endAwards'); aw.innerHTML = '';
@@ -2803,6 +2836,7 @@ function showEnd() {
     row.append(left, el('span', 'tag', !def ? a[2] : a[2] == null ? '' : say(def[1], { n: a[2].toLocaleString() })));
     aw.append(row);
   }
+  endCareer(r);
   renderRematch();
 }
 function renderRematch() {
@@ -2924,6 +2958,57 @@ $('tabIt').onclick = () => { shopTab = 'it'; shopKey = ''; };
 try { $('nameInput').value = localStorage.getItem('aa_name') || ''; } catch (_) {}
 const urlCode = new URLSearchParams(location.search).get('code');
 if (urlCode) $('codeInput').value = urlCode.replace(/\D/g, '').slice(0, 6);
+
+// ---------- Pilot career: XP, rank and personal bests, saved on this device only ----------
+let career = { xp: 0, m: 0, k: 0, bp: 0, bk: 0 }, careerDue = false, careerGain = null;
+try { Object.assign(career, JSON.parse(localStorage.getItem('aa_career') || '{}')); } catch (_) {}
+const levelNeed = lv => 250 + (lv - 1) * 100; // XP from this level to the next
+function levelOf(xp) {
+  let lv = 1;
+  while (xp >= levelNeed(lv)) { xp -= levelNeed(lv); lv++; }
+  return { lv, have: Math.floor(xp), need: levelNeed(lv) };
+}
+const rankOf = lv => STRINGS.career.ranks.reduce((name, r) => lv >= r[0] ? r[1] : name, '');
+function renderCareer(box) {
+  box.classList.toggle('hidden', !career.m);
+  if (!career.m) return;
+  const C = STRINGS.career, l = levelOf(career.xp);
+  box.innerHTML = '';
+  const head = el('div', 'chead'); head.append(el('b', '', say(C.level, { n: l.lv })), el('span', '', rankOf(l.lv)), el('em', '', say(C.xp, l)));
+  const bar = el('div', 'xpbar'), fill = el('i'); fill.style.width = 100 * l.have / l.need + '%'; bar.append(fill);
+  box.append(head, bar, el('div', 'cfoot', say(C.totals, { matches: career.m, kills: career.k, best: career.bp.toLocaleString() })));
+}
+// Adds this match to the career (once), then shows the bar filling up
+function endCareer(r) {
+  const mine = r.standings.findIndex(s => s[0] === myId), box = $('endCareer');
+  let fresh = false;
+  if (careerDue && mine >= 0) {
+    careerDue = false; fresh = true;
+    const s = r.standings[mine], C = STRINGS.career, before = career.xp;
+    const parts = [[C.xpMatch, 10 * (lobbyOpts.len || 15)], [C.xpKills, 20 * s[5]], [C.xpPoints, Math.round(s[4] / 20)], [C.xpPlace, [150, 90, 50][mine] || 0]];
+    const gain = parts.reduce((a, p) => a + p[1], 0);
+    const best = career.m > 0 && (s[4] > career.bp || s[5] > career.bk);
+    career.xp += gain; career.m++; career.k += s[5]; career.bp = Math.max(career.bp, s[4]); career.bk = Math.max(career.bk, s[5]);
+    try { localStorage.setItem('aa_career', JSON.stringify(career)); } catch (_) {}
+    careerGain = { gain, best, parts, from: levelOf(before), up: levelOf(career.xp).lv > levelOf(before).lv };
+  }
+  if (!careerGain) { box.classList.add('hidden'); return; }
+  renderCareer(box);
+  const C = STRINGS.career, g = careerGain, head = el('div', 'cgain');
+  head.append(el('b', '', say(C.xpGain, { n: g.gain })), el('span', '', g.parts.filter(p => p[1]).map(p => `${p[0]} ${p[1]}`).join(' · ')));
+  box.querySelector('.cfoot').replaceWith(head);
+  if (g.up || g.best) box.append(el('div', 'cflag', [g.up ? C.levelUp : '', g.best ? C.newBest : ''].filter(Boolean).join('  ')));
+  if (!fresh) return;
+  const fill = box.querySelector('.xpbar i'), to = fill.style.width;
+  fill.style.width = 100 * g.from.have / g.from.need + '%';
+  const go = w => { void fill.offsetWidth; fill.style.transition = 'width .9s ease-out'; fill.style.width = w; };
+  setTimeout(() => {
+    go(g.up ? '100%' : to);
+    SND.play('coin');
+    if (g.up) setTimeout(() => { fill.style.transition = 'none'; fill.style.width = '0%'; go(to); SND.play('final'); }, 950);
+  }, 500);
+}
+renderCareer($('menuCareer'));
 
 // ---------- Quick chat ----------
 ICONS.chat = ['#########', '#.......#', '#.#.#.#.#', '#.......#', '#########', '..##.....', '..#......'];

@@ -50,7 +50,7 @@ const CATCHUP_MAX = 0.4;        // last place earns +40% per delivery
 const FINAL_SECONDS = 180;      // final phase: deliveries score double + big core events
 const UPGRADES = ['cargo', 'mining', 'engines', 'shields', 'hull', 'dmg', 'sys'];
 const UPGRADE_COST = [150, 300, 550, 900, 1400];
-const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'sniper', 'drones', 'gravity', 'chain', 'mines'];
+const WEAPON_IDS = ['pulse', 'laser', 'scatter', 'missiles', 'ion', 'sniper', 'drones', 'gravity', 'chain', 'mines', 'ricochet', 'harpoon'];
 const WEAPONS = {
   pulse:    { price: 0,    cd: 0.18, dmg: 15,  speed: 1200, range: 800 },
   scatter:  { price: 1200, cd: 0.6,  dmg: 11,  speed: 880,  range: 420, pellets: 6, spread: 0.32 },
@@ -71,6 +71,12 @@ const WEAPONS = {
 // Mine Layer: drops behind you, arms after `arm` s, lights a short fuse when a ship gets within `trigger`, then blasts.
 // Shooting a mine destroys it harmlessly. At most `max` of yours at once.
 WEAPONS.mines = { price: 1500, cd: 0.9, dmg: 65, max: 5, arm: 0.7, trigger: 95, fuse: 0.3, blast: 150, life: 30 };
+// Ricochet Disc: bounces off rocks and walls up to `bounces` times, each bounce multiplies its damage by `grow`.
+// Range is long (speed x life) so trick shots around cover have room to work.
+WEAPONS.ricochet = { price: 1900, cd: 0.6, dmg: 20, speed: 800, range: 1400, bounces: 4, grow: 1.25, r: 9 };
+// Harpoon: hooks a ship, reels it in and drains its cargo into yours for up to `hold` s. Low damage, big piracy.
+// The line snaps if the victim boosts for `breakBoost` s, gets a rock between you, or gets `snap` away. cd starts on firing.
+WEAPONS.harpoon = { price: 2300, cd: 3.0, dmg: 22, dps: 20, speed: 1100, range: 560, hold: 2.5, pull: 900, siphon: 9, breakBoost: 0.3, snap: 750 };
 const MISSILE_LOCK_RANGE = 1000;
 const MISSILE_BREAK_S = 0.4;   // boost this long without a break to shake missiles off (a quick tap is not enough)
 // Boost bar numbers live at the top of src/shared/step.js (the phone needs them too).
@@ -107,8 +113,8 @@ const FFA_COLORS = ['#4fc3ff', '#ff6b6b', '#ffd166', '#06d6a0', '#c77dff', '#ff9
 const TEAM_COLORS = ['#4fc3ff', '#ff6b6b'];
 const TEAM_NAMES = ['Blue Team', 'Red Team'];
 const BOT_NAMES = ['Nova', 'Rook', 'Vega', 'Orion', 'Juno', 'Kestrel', 'Rigel', 'Talon', 'Lyra', 'Cobalt', 'Halley', 'Ember'];
-const PROJ_KINDS = ['p', 's', 'm', 'i', 't', 'g', 'd', 'n'];
-const KIND_WEAPON = { p: 'pulse', s: 'scatter', m: 'missiles', i: 'ion', t: 'turret', g: 'gravity', d: 'drones', n: 'mines' };
+const PROJ_KINDS = ['p', 's', 'm', 'i', 't', 'g', 'd', 'n', 'r', 'k'];
+const KIND_WEAPON = { p: 'pulse', s: 'scatter', m: 'missiles', i: 'ion', t: 'turret', g: 'gravity', d: 'drones', n: 'mines', r: 'ricochet', k: 'harpoon' };
 // ===== Shared physics: this is the only copy, the build puts it in both client and server =====
 const SHIP_R = 14;
 // Boost bar (safe to tweak; used by both the server and the phone's prediction)
@@ -354,6 +360,7 @@ function serveAudio(req, res, file) {
 }
 const wss = new WebSocketServer({ server, maxPayload: 1024 });
 const lobbies = new Map();
+const MAX_LOBBIES = 150; // far more than 0.1 CPU can play; stops a script from filling the memory
 const REJOIN_MS = 30000; // how long a dropped player's ship waits for them
 const newToken = () => require('crypto').randomBytes(12).toString('hex');
 let nextPlayerId = 1;
@@ -430,6 +437,9 @@ function sendSnapshots(l) {
   for (let i = 0; i < list.length; i++) {
     const p = list[i];
     if (!p.ws) continue;
+    // a phone on a bad connection: stop piling data up for it, and hand it the whole world again once it catches up
+    if (p.ws.bufferedAmount > 40000) { p.lagging = true; continue; }
+    if (p.lagging) { p.lagging = false; sendWorld(l, p); }
     const full = !p.sent, sent = p.sent || (p.sent = { me: {} });
     // my own ship keeps full precision: the phone replays its inputs on top of it
     const own = rows[i].slice();
@@ -483,7 +493,8 @@ function handle(ws, m) {
   switch (m.t) {
     case 'create': {
       if (l) return;
-      const code = newCode();
+      if (lobbies.size >= MAX_LOBBIES) for (const [c, q] of lobbies) if (!q.players.size) lobbies.delete(c);
+      const code = lobbies.size < MAX_LOBBIES ? newCode() : null;
       if (!code) return send(ws, { t: 'error', k: 'serverBusy', msg: 'Server is busy, try again.' });
       const lobby = { code, players: new Map(), hostId: null, state: 'lobby', mode: 'ffa', emptySince: null, bases: new Map(), dur: MATCH_SECONDS, twistPick: 'none', re: new Set() };
       lobbies.set(code, lobby);
@@ -713,6 +724,7 @@ function removePlayer(l, p) {
   if (humans(l).length === 0) {
     l.players.clear();
     l.state = 'lobby';
+    l.world = null; l.proj = []; l.loot = []; l.events = []; l.decoys = []; l.pickups = []; l.bases = new Map(); l.freighter = null;
     l.emptySince = Date.now();
   } else if (!rematchIfReady(l)) {
     broadcastLobby(l);
@@ -1024,7 +1036,7 @@ function killPlayer(l, v, k) {
   v.alive = false; v.hull = 0; v.shield = 0; v.streak = 0;
   if (k) { v.dryDeaths = (v.dryDeaths || 0) + 1; v.revengeOn = k.id; } // revenge target = who killed you last
   v.respawnAt = l.t + RESPAWN_S; v.deaths++;
-  v.mineTarget = 0; v.beamLen = 0; v.dock = false; v.charge = 0; v.bub = 0; v.oc = 0; setSlow(v, 0);
+  v.mineTarget = 0; v.beamLen = 0; v.dock = false; v.charge = 0; v.bub = 0; v.oc = 0; setSlow(v, 0); unhook(l, v, 0);
   v.killerId = k ? k.id : 0;
   dropLoot(l, v.x, v.y, v.cargo.units, v.cargo.value, v.cargo.ti, k ? k.team : null, v.team);
   v.cargo = { units: 0, value: 0, ti: 0 };
@@ -1065,7 +1077,7 @@ function respawn(l, p) {
   spawnAtBase(l, p);
   p.alive = true; p.hull = p.maxHull; p.shield = p.maxShield;
   p.prot = SPAWN_PROT_S * (p.griefProt ? 2 : 1); p.griefProt = false;
-  p.killerId = 0; p.dis = 0; p.boostT = 0; p.boostRun = 0; p.en = 1; p.bl = 0; p.bd = 0; p.queue = []; p.shieldDelay = 0; p.charge = 0; p.lockId = 0; setSlow(p, 0);
+  p.killerId = 0; p.dis = 0; p.boostT = 0; p.boostRun = 0; p.en = 1; p.bl = 0; p.bd = 0; p.queue = []; p.shieldDelay = 0; p.charge = 0; p.lockId = 0; p.hook = null; setSlow(p, 0);
   p.lastHitBy = 0; fullDrones(p);
   p.underdog = (p.dryDeaths || 0) >= 3 ? 2 : (p.dryDeaths || 0) >= 2 ? 1 : 0;
   if (p.underdog) p.hull = p.maxHull * UNDERDOG[p.underdog].hull; // extra hull (over max) until it's shot off
@@ -1250,6 +1262,7 @@ function fireWeapons(l, p) {
   } else p.lockId = 0;
   const firing = am >= 0.7;
   if (p.weapon === 'drones') { if (firing && p.prot > 0) p.prot = 0; dronesTick(l, p, firing); return; }
+  if (p.hook) harpoonTick(l, p);
   if (p.weapon === 'sniper') { sniperTick(l, p, firing); return; }
   setSlow(p, 0);
   if (p.weapon === 'laser' && !firing) p.charge = Math.max(0, p.charge - DT * WEAPONS.laser.coolDown);
@@ -1285,6 +1298,11 @@ function fireWeapons(l, p) {
     const back = p.angle + Math.PI;
     addProj(l, { ...base, kind: 'n', x: p.x + Math.cos(back) * 30, y: p.y + Math.sin(back) * 30,
       vx: 0, vy: 0, life: w.life, age: 0, fuse: 0, r: 12 });
+  } else if (p.weapon === 'ricochet') {
+    addProj(l, { ...base, kind: 'r', vx: dx * spd + p.vx * 0.3, vy: dy * spd + p.vy * 0.3, life, r: w.r, bounce: 0 });
+  } else if (p.weapon === 'harpoon') {
+    if (p.hook) { p.fireCd = 0.2; return; } // one line at a time
+    addProj(l, { ...base, kind: 'k', vx: dx * spd, vy: dy * spd, life, r: 8 });
   } else if (p.weapon === 'ion') {
     addProj(l, { ...base, kind: 'i', vx: dx * spd, vy: dy * spd, life, r: 7, ion: { drain: w.drain, dis: w.disable } });
   }
@@ -1384,6 +1402,42 @@ function laserTick(l, p, dx, dy, w) {
   else if (hit) damage(l, hit, amt, p, { w: 'laser' });
   if (hit && l.tick % 3 === 0) l.fx.push(['h', Math.round(p.x + dx * best), Math.round(p.y + dy * best)]);
 }
+// ---- Ricochet Disc: mirror the flight off whatever it touched, and hit harder ----
+function bounceDisc(l, b, dx, dy, t, solid) {
+  const hx = b.x + dx * t, hy = b.y + dy * t;
+  let cx = solid.x, cy = solid.y; // asteroid center, or the closest point of a wall
+  if (solid.x1 !== undefined) {
+    const sx = solid.x2 - solid.x1, sy = solid.y2 - solid.y1;
+    const k = Math.max(0, Math.min(1, ((hx - solid.x1) * sx + (hy - solid.y1) * sy) / (sx * sx + sy * sy)));
+    cx = solid.x1 + sx * k; cy = solid.y1 + sy * k;
+  }
+  let nx = hx - cx, ny = hy - cy; const n = Math.hypot(nx, ny) || 1; nx /= n; ny /= n;
+  const vn = b.vx * nx + b.vy * ny;
+  if (vn < 0) { b.vx -= 2 * vn * nx; b.vy -= 2 * vn * ny; }
+  const clear = (solid.x1 !== undefined ? solid.r : astRadius(solid)) + b.r + 1; // step right out, or it bounces twice
+  b.x = cx + nx * clear; b.y = cy + ny * clear;
+  b.bounce++; b.dmg *= WEAPONS.ricochet.grow; b.life -= DT;
+  l.fx.push(['rb', Math.round(hx), Math.round(hy), b.bounce]);
+}
+// ---- Harpoon line: reel in, siphon cargo, snap ----
+function unhook(l, p, why) { if (p.hook) { p.hook = null; l.fx.push(['hx', p.id, why]); } }
+function harpoonTick(l, p) {
+  const w = WEAPONS.harpoon, h = p.hook, q = l.players.get(h.id);
+  h.t += DT;
+  if (!q || !q.alive || !p.alive || p.weapon !== 'harpoon' || h.t > w.hold) return unhook(l, p, 0);
+  h.boost = q.boostT > 0 ? h.boost + DT : 0;
+  const dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy) || 1;
+  if (h.boost >= w.breakBoost || d > w.snap || !lineClear(l, p.x, p.y, q.x, q.y)) return unhook(l, p, 1);
+  if (d > 110) { q.vx += dx / d * w.pull * DT; q.vy += dy / d * w.pull * DT; }
+  // cargo flows down the line while there is room in your hold
+  const take = Math.min(w.siphon * DT, q.cargo.units, Math.max(0, p.cap - p.cargo.units));
+  if (take > 0) {
+    const val = q.cargo.value * (take / q.cargo.units);
+    q.cargo.units -= take; q.cargo.value -= val;
+    p.cargo.units += take; p.cargo.value += val; p.cargo.ti = Math.max(p.cargo.ti, q.cargo.ti); p.stolen += val;
+  }
+  damage(l, q, w.dps * p.dmgMul * DT, p, { w: 'harpoon' });
+}
 // ---- Mines ----
 function mineTick(l, b) { // returns false once the mine is finished
   const w = WEAPONS.mines;
@@ -1463,12 +1517,12 @@ function updateProjectiles(l) {
       continue;
     }
     const sp = Math.hypot(b.vx, b.vy), len = sp * DT, dx = b.vx / sp, dy = b.vy / sp;
-    let best = len, hit = null;
-    for (const wl of l.world.walls) { const t = rayWall(b.x, b.y, dx, dy, best, wl, b.r); if (t < best) { best = t; hit = 'wall'; } }
+    let best = len, hit = null, solid = null;
+    for (const wl of l.world.walls) { const t = rayWall(b.x, b.y, dx, dy, best, wl, b.r); if (t < best) { best = t; hit = 'wall'; solid = wl; } }
     for (const a of l.world.asteroids.values()) {
       if (a.dead || Math.abs(a.x - b.x) > a.r + len + 10 || Math.abs(a.y - b.y) > a.r + len + 10) continue;
       const t = rayCircle(b.x, b.y, dx, dy, best, a.x, a.y, astRadius(a) + b.r);
-      if (t < best) { best = t; hit = 'ast'; }
+      if (t < best) { best = t; hit = 'ast'; solid = a; }
     }
     for (const q of combatants(l)) {
       if (!enemyOf(b.team, q) || q.prot > 0) continue;
@@ -1490,12 +1544,19 @@ function updateProjectiles(l) {
       });
       shootMines(l, b.team, b.x, b.y, dx, dy, best, b.r);
     }
+    if (b.kind === 'r' && (hit === 'wall' || hit === 'ast') && b.bounce < WEAPONS.ricochet.bounces) { bounceDisc(l, b, dx, dy, best, solid); keep.push(b); continue; }
     if (hit && b.kind === 'g') { b.x += dx * best; b.y += dy * best; gravityBlast(l, b); continue; }
     if (hit) {
       const hx = b.x + dx * best, hy = b.y + dy * best;
       const att = l.players.get(b.owner) || null;
       if (hit === 'f') damageFreighter(l, b.dmg, att);
-      else if (typeof hit === 'object') damage(l, hit, b.dmg, att, { ion: b.ion, w: KIND_WEAPON[b.kind] });
+      else if (typeof hit === 'object') {
+        const bubbled = hit.bub || hit.popT > l.t;
+        damage(l, hit, b.dmg, att, { ion: b.ion, w: KIND_WEAPON[b.kind] });
+        if (b.kind === 'k' && att && !bubbled && !hit.decoy && hit.alive && att.alive && att.weapon === 'harpoon') {
+          att.hook = { id: hit.id, t: 0, boost: 0 }; l.fx.push(['hk', att.id, hit.id]);
+        }
+      }
       l.fx.push(['h', Math.round(hx), Math.round(hy), PROJ_KINDS.indexOf(b.kind)]);
       continue;
     }
@@ -1766,8 +1827,8 @@ const BOT_SKILL = [
 function botWishlist(diff) {
   const core = ['cargo', 'mining', 'engines', 'shields', 'cargo', 'dmg', 'mining', 'hull', 'sys', 'shields', 'cargo', 'engines', 'dmg', 'mining', 'hull', 'sys'];
   const list = core.slice();
-  if (diff === 2) { list.splice(3, 0, 'w:' + pick(['missiles', 'drones', 'chain', 'gravity'])); list.splice(10, 0, 'w:' + pick(['laser', 'scatter', 'sniper', 'mines'])); }
-  if (diff === 1) list.splice(5, 0, 'w:' + pick(['scatter', 'drones', 'chain']));
+  if (diff === 2) { list.splice(3, 0, 'w:' + pick(['missiles', 'drones', 'chain', 'gravity', 'ricochet', 'harpoon'])); list.splice(10, 0, 'w:' + pick(['laser', 'scatter', 'sniper', 'mines'])); }
+  if (diff === 1) list.splice(5, 0, 'w:' + pick(['scatter', 'drones', 'chain', 'ricochet', 'harpoon']));
   return list;
 }
 function bestAsteroid(l, p, near) {
@@ -1790,7 +1851,7 @@ function bestAsteroid(l, p, near) {
   return best;
 }
 // The range each bot likes to fight at, per weapon
-const BOT_RANGE = { laser: 200, scatter: 200, pulse: 360, missiles: 450, ion: 480, sniper: 700, drones: 170, chain: 280, gravity: 380, mines: 30 };
+const BOT_RANGE = { laser: 200, scatter: 200, pulse: 360, missiles: 450, ion: 480, sniper: 700, drones: 170, chain: 280, gravity: 380, mines: 30, ricochet: 330, harpoon: 380 };
 // With only one person in the match (practice), do not let every bot jump them at once
 function dogpile(l, p, q) {
   if (q.bot) return false;
@@ -1874,7 +1935,7 @@ function botSniper(l, p, tg, d, inp) {
     return;
   }
   if (p.charge > ai.want - 0.3) { // line the shot up carefully just before letting go
-    if (p.charge < 0.7 || ai.err === undefined) ai.err = rand(-sk.err, sk.err) * 0.45;
+    if (p.charge < 0.7 || ai.err === undefined) ai.err = rand(-sk.err, sk.err) * 0.75;
     // the shot goes off next tick, so aim where the target will be then
     const a = Math.atan2(tg.y - p.y + ((tg.vy || 0) - p.vy) * DT, tg.x - p.x + ((tg.vx || 0) - p.vx) * DT) + ai.err;
     ai.aimX = inp.ax = Math.cos(a); ai.aimY = inp.ay = Math.sin(a);
@@ -2090,7 +2151,10 @@ function tickMatch(l) {
     if (p.bot) { const inp = botThink(l, p); step(p, inp, DT, walls, rocks); p.lastInput = inp; }
     else {
       let n = 0;
-      while (p.queue.length && n < 3) {
+      // one input per tick on average (bursts after a network hiccup are fine), so nobody can fly faster by sending more
+      p.budget = Math.min(8, (p.budget === undefined ? 3 : p.budget) + 1.05);
+      while (p.queue.length && n < 3 && p.budget >= 1) {
+        p.budget--;
         const inp = p.queue.shift();
         step(p, inp, DT, walls, rocks);
         p.lastSeq = inp.seq; p.lastInput = inp; p.lastInputAt = l.t; n++;
