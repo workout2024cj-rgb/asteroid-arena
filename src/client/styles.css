@@ -546,6 +546,7 @@ body.tv #volPanel { right: 16px; top: 64px; z-index: 61; }
 .tvTicket b { font-weight: 400; font-size: calc(64 * var(--u)); } .tvTicket span { font-size: calc(30 * var(--u)); padding: 0 calc(16 * var(--u)); overflow-wrap: anywhere; } .tvTicket .digits { font-size: calc(150 * var(--u)); line-height: .8; color: var(--r); } .qrBox { line-height: 0; }
 .tvName { position: absolute; text-align: center; font-size: calc(38 * var(--u)); line-height: 1; }
 .tvName > div { display: inline-flex; align-items: center; gap: calc(10 * var(--u)); background: var(--c); color: var(--k); padding: calc(6 * var(--u)) calc(12 * var(--u)); white-space: nowrap; }
+.tvName.blue > div { background: #2f6fa8; color: var(--w); } .tvName.red > div { background: var(--R); color: var(--w); }
 .tvName small { display: block; font-size: calc(28 * var(--u)); margin-top: calc(6 * var(--u)); text-shadow: 2px 2px 0 var(--k); }
 .tvEmpty { position: absolute; left: 36%; right: 3%; top: 9%; text-align: center; font-size: calc(54 * var(--u)); line-height: 1; text-shadow: calc(4 * var(--u)) calc(4 * var(--u)) 0 var(--k); }
 .tvStrip { position: absolute; display: flex; align-items: center; justify-content: space-between; gap: calc(20 * var(--u)); padding: 0 calc(22 * var(--u)); font-size: calc(32 * var(--u)); } .tvSeg { display: flex; align-items: center; gap: calc(5 * var(--u)); }

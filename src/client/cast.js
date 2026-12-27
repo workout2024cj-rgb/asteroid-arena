@@ -2,6 +2,7 @@
 // The TV plays everything 1.4 s late. This file has already read what is waiting, so the camera can be there first.
 // Contract: .team/PARTY_MODE.md sections 2 and 4. Every name here starts with "cast".
 const CAST_DELAY = 1400, CAST_REC_MS = 10000;
+const CAST_REPLAYS = 1, CAST_STORIES = 0, CAST_BEST = 0; // 0 = switched off (stories and Play of the match come in version 2)
 let castQ = [], castOff = null, castPrevDue = 0, castTick = 0, castStart0 = 0, castUiAt = 0;
 let castNow = null;                 // newest state received: what the director knows
 let castRec = [], castMoments = [], castBest = null, castLastClip = null, castClip = null, castClipAt = -99, castClipWait = null;
@@ -122,7 +123,7 @@ function castTell(key, cool, d, who = '') {
   const A = castAirState, k = key + who;
   if (A.cool.has(k) && castTick - A.cool.get(k) < cool) return false;
   A.cool.set(k, castTick); A.said = castTick;
-  castTellUi({ key, a: 0, b: 0, n: 0, pri: 1, tera: 0, ...d });
+  if (CAST_STORIES) castTellUi({ key, a: 0, b: 0, n: 0, pri: 1, tera: 0, ...d });
   castLog('story', key, d.a || 0, d.b || 0, d.n || 0);
   if (key === 'lead') SND.play('tvLead');
   return true;
@@ -374,7 +375,7 @@ function castClips(top) { // keep clips once they are complete, start a replay w
 }
 const castRate = d => d < -600 || d > 200 ? 0.6 : 0.3; // slow, and slower around the hit (d = ms after it)
 function castPlay(clip, best) { // returns how many seconds it takes
-  if (!clip || clip.rec.length < 3 || castClip) return 0;
+  if (!clip || clip.rec.length < 3 || castClip || (!best && !CAST_REPLAYS)) return 0;
   const ids = [clip.k, clip.v].filter(Boolean), from = Math.max(clip.t - 2000, clip.rec[0].t + 1), to = Math.min(clip.t + 700, clip.rec[clip.rec.length - 1].t);
   castClip = { clip, best, t: from, to, i: clip.rec.findIndex(r => r.t >= from), keepCam: castCam, keepShot: cast.shot, keepDrawn: castDrawn };
   castClipAt = castTick; castClipWait = null;
@@ -394,7 +395,7 @@ function castEndClip() {
   castLog('replay end');
 }
 const castClock = () => castClip ? castClip.t : 0;
-const castPlayBest = () => castPlay(castBest, 1);
+const castPlayBest = () => CAST_BEST ? castPlay(castBest, 1) : 0;
 function castReplayFrame(dt) {
   const c = castClip, rec = c.clip.rec, real = performance.now(), live = { snaps, loot, pickups, bases, meteors, global, srvClock };
   cast.rate = castRate(c.t - c.clip.t);
@@ -426,7 +427,15 @@ function castDraw(dt, fxDt) {
   drawWorld(list, ip, dt, fxDt);
   if (typeof drawTvRadar === 'function' && phase === 'playing' && !cast.replay && cast.shot.kind !== 'map') { const u = H / 1080; drawTvRadar(list, W - 139 * u, 330 * u, 115 * u); }
 }
-function castFrame(dt) {
+let castFails = 0;
+function castFrame(dt) { // whatever goes wrong, the picture stays on
+  try { castAirFrame(dt); } catch (e) {
+    if (castFails++ < 5) console.error('broadcast', e);
+    fxBank(0); castClip = null; cast.replay = 0; cast.rate = 1; castManual = null; castCam = null; castStay = 0;
+    cast.shot = { kind: 'map', ids: [], x: 0, y: 0, view: 4300, at: castTick, key: 'map' };
+  }
+}
+function castAirFrame(dt) {
   const now = performance.now();
   castPump(now);
   if (!cast.on) return; // a message sent us back to the menu

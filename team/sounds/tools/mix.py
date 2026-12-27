@@ -16,10 +16,10 @@ def clip(i,at,d,rate=1,h=200,fo=.03,fi=.001,l=0):
     if l: x=lp(x,l)
     x=x/(abs(x).max()+1e-9); a=int(fi*SR)+1; b=min(len(x),int(fo*SR)+1); x[:a]*=np.linspace(0,1,a); x[-b:]*=np.linspace(1,0,b)**1.5
     return x
-def chain(x,drive=1.6,peak=.8,top=8500):
+def chain(x,drive=1.6,peak=.8,top=8500,hold=2,bits=512):
     x=hp(x,170); x=np.tanh(drive*x/ (abs(x).max()+1e-9)*1.2)
-    x=lp(x,top); x=np.repeat(x[::2],2)[:len(x)]            # held samples: a light crunch
-    m=abs(x).max(); x=np.round(x/m*512)/512
+    x=lp(x,top); x=np.repeat(x[::hold],hold)[:len(x)]            # held samples: a light crunch
+    m=abs(x).max(); x=np.round(x/m*bits)/bits
     return x*peak
 def lay(dur,*L,**k):
     o=np.zeros(int(dur*SR)); 
@@ -59,9 +59,27 @@ def B():
     # a light bulb and a cork
     'bubblePop':[lay(.5,(.04,1,clip(CORK,0,.2,1.2*r,250,.1)),(.051,.9,clip(BULB,0,.36,1.25*r,500,.2)),(.17,.35,clip(BULB,.4,.1,r,500)),drive=1.5) for r in(1,1.13,.92)],
     }
+def C():
+    LAS,TRK,PIP,EXP,CAN,E8,UP,DOWN,BNC,MOUTH,ALRM,COIN=map(str,(344512,580308,440779,435416,517664,162792,585803,259961,361230,174695,488226,535890))
+    K=dict(hold=3,bits=48,top=9000) # coarser than A: an old cabinet's sound chip
+    lp2=loop(TORCH,1.6,.6,.15,1.5,300); lp2=np.round(np.repeat(lp2[::5],5)[:len(lp2)]*14)/14
+    return {
+    # a zap falling fast; the big one adds an arcade explosion, with the nail gun and the door hit underneath
+    'sniper':[lay(.24,(0,1,clip(z,.0,.2,r)),(.004,.45,clip(NAIL,.256,.1,1.3)),drive=1.6,**K) for z,r in((LAS,1.55),(TRK,1),(PIP,.85))],
+    'bigshot':[lay(.95,(0,1,clip(LAS,0,.34,r,200,.06)),(0,.8,clip(NAIL,.256,.13,.85)),(.045,1,clip(X,0,.85,rx,200,.3)),(.03,.45,clip(DOOR,.305,.7,1.1,300,.3)),drive=2.6,**K) for r,X,rx in((.85,EXP,1.1),(.95,CAN,1.5),(.78,EXP,.95))],
+    # rising whoop on an air valve
+    'boost':[lay(.42,(0,.8,clip(UP,.02,.36,r,250,.08)),(0,.7,clip(VALVE,0,.12,1)),(.02,.5,clip(TORCH,0,.38,1.35,300,.2)),drive=1.6,**K) for r in(1.65,1.5)],
+    'thrust':[lp2],
+    'boostDry':[lay(.62,(.0,1,clip(DOWN,1.1,.44,r,300,.06)),(.02,.55,clip(CAR,.13,.55,1,300,.1)),drive=1.8,**K) for r in(2.2,2)],
+    'boostReady':[lay(.2,(0,.5,clip(SWITCH,.025,.05,1)),(.008,1,clip(BNC,0,.18,1.15)),**K)],
+    # finger pop, a tiny burst and struck glass
+    'bubblePop':[lay(.42,(.03,.9,clip(POP,.185,.12,r)),(.045,.8,clip(PIP,0,.12,1.3*r)),(.052,.6,clip(E8,0,.25,1.7*r,400,.12)),(.06,.6,clip(PING,0,.3,.8*r,300,.2)),drive=1.5,**K) for r in(1,1.12,.92)],
+    'bubbleUp':[lay(.42,(0,1,clip(COIN,0,.27,r)),(.095,.5,clip(PING,0,.3,.62,300,.2)),(0,.3,clip(PFF,.4,.2,.8,500,.1)),**K) for r in(1,.92)],
+    'aimed':[lay(.2,(0,1,clip(ALRM,.02,.17,1.05,300,.02)),(0,.5,clip(SWITCH,.03,.04,.9)),**K)],
+    }
 if __name__=='__main__':
     from an import an
-    for n,V in(('A',A()),('B',B())):
+    for n,V in(('A',A()),('C',C())):
         for k,t in V.items():
             for x in t: print(n,f'{k:10}',an(x))
 
@@ -69,8 +87,7 @@ if __name__=='__main__':
     import struct
     from PIL import Image
     rows=[]
-    for V in (A(),B()):
+    for V in ():
         for k in V:
             x=np.concatenate([V[k][0],np.zeros(SR)])[:SR]; F=np.array([np.abs(np.fft.rfft(x[i:i+1024]*np.hanning(1024)))[:230] for i in range(0,SR-1024,110)]).T[::-1]
             D=np.clip(20*np.log10(F/F.max()+1e-9)+60,0,60)/60*255; rows.append(np.vstack([D,np.full((4,D.shape[1]),255)]))
-    n=len(rows)//2; im=np.hstack([np.vstack(rows[:n]),np.full((n*234,6),255),np.vstack(rows[n:])]); Image.fromarray(im.astype('u1')).save('spec.png')

@@ -218,7 +218,8 @@ function tvLobby() {
   list.forEach((p, i) => {
     const s = art.spots[i]; if (!s) return;
     const e = tvPlace(tvFly('tvName', tvFly('', tvInk(p), el('span', '', p.name))), s);
-    const tag = p.away ? L.away : p.bot ? say(L.botTag, { level: [L.easy, L.normal, L.hard][p.diff] }) : mode === 'team' ? STRINGS.end[p.ti ? 'red' : 'blue'] : '';
+    if (mode === 'team') e.classList.add(p.ti ? 'red' : 'blue');
+    const tag = list.length > 4 ? '' : p.away ? L.away : p.bot ? say(L.botTag, { level: [L.easy, L.normal, L.hard][p.diff] }) : ''; // two rows of ships leave no room for it
     if (tag) e.append(el('small', '', tag));
     box.append(e);
   });
@@ -311,7 +312,7 @@ function tvEnd(r) {
     off();
     const L = tvPodium(r);
     stage(el('div', 'tvHead', who), ...r.standings.slice(0, 3).filter((s, i) => L['p' + (i + 1)]).map((s, i) => tvPlace(tvFly('tvBox b' + (i + 1), el('b', '', s[1]), el('span', '', tvPts(s))), L['p' + (i + 1)])),
-      el('div', 'tvQuote', say(pick(T.tera.podium), { a: r.standings[0] ? r.standings[0][1] : '' })));
+      ...(r.winner === 'Draw' || r.teams ? [] : [el('div', 'tvQuote', say(pick(T.tera.podium), { a: r.winner }))]));
   }]);
   // awards as [key, pilot id, number]
   const aw = (r.tv ? [['mvp', ...(r.tv.mvp || [])], ...(r.tv.awards || [])] : r.awards.map(([k, name, n]) => [k, (r.standings.find(s => s[1] === name) || [])[0], n])).filter(a => T.awards[a[0]] && row(a[1]));
