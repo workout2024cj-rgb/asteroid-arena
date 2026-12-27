@@ -9,7 +9,7 @@ const SND = (() => {
     else { const old = Number(localStorage.getItem('aa_sound')) || 0; if (old >= 1) volM = 0; if (old >= 2) volS = 0; }
   } catch (_) {}
   const lastAt = {};
-  const GAP = { pulse: 0.06, scatter: 0.08, missile: 0.07, ion: 0.08, turret: 0.07, drone: 0.07, laser: 0.16,
+  const GAP = { pulse: 0.06, scatter: 0.08, missile: 0.07, ion: 0.08, turret: 0.07, drone: 0.07, laser: 0.16, charge: 0.11, aimed: 0.45, bigshot: 0.1,
     hit: 0.06, hm: 0.04, hmHull: 0.04, rock: 0.06, rockBig: 0.08, droneDown: 0.05, chain: 0.1, boom: 0.08, mine: 0.3, blip: 0.1, click: 0.05, coin: 0.1, hurt: 0.08 };
   function silentUrl() { // tiny silent wav, used to unlock audio and keep iPhone audio awake
     const n = 4000, b = new ArrayBuffer(44 + n), v = new DataView(b), w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
@@ -48,12 +48,15 @@ const SND = (() => {
     if (ac.state !== 'running') { ac.resume().catch(() => {}); return; }
     if (x !== undefined) { const d = Math.hypot(x - cam.x, y - cam.y); v *= Math.max(0, 1 - d / 1150); if (v < 0.06) return; }
     let key = name, rate = 0.95 + Math.random() * 0.1; // small pitch wobble so repeats don't sound robotic
+    if (name === 'charge') { key = 'laser'; rate = 0.55 + 1.6 * (extra || 0); } // sniper charge: rising whine
+    else if (name === 'aimed') { key = 'lock'; rate = 0.7; }                     // someone is aiming at you
+    else if (name === 'bigshot') { key = 'gblast'; rate = 1.7; }                 // the crack of a full-charge shot
     if (name === 'hm' && extra) key = 'hmHull';
     if (name === 'laser' && extra) rate = 0.85 + 0.75 * extra; // pitch climbs as the beam heats up
     if (name === 'kill') rate = Math.pow(2, Math.min(4, (extra || 1) - 1) / 12 * 2); // climbs on multi-kills
-    const now = ac.currentTime, gap = GAP[key] || 0.03;
-    if (lastAt[key] && now - lastAt[key] < gap) return;
-    lastAt[key] = now;
+    const now = ac.currentTime, gap = GAP[name] || GAP[key] || 0.03;
+    if (lastAt[name] && now - lastAt[name] < gap) return;
+    lastAt[name] = now;
     const m = SFX_MAP[key];
     if (!sprite || !m) return;
     const src = ac.createBufferSource(), g = ac.createGain();

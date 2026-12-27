@@ -138,7 +138,7 @@ function drawBeams(list) {
       }
     }
     // Beam Laser
-    if (s.beam > 0) {
+    if (s.beam > 0 && s.w !== W_SNIPER) {
       const ex = s.x + Math.cos(s.aim) * s.beam, ey = s.y + Math.sin(s.aim) * s.beam;
       const flick = 0.8 + Math.random() * 0.25, heat = Math.min(1, (s.ch || 0) / 10);
       neonLine(SX(s.x), SY(s.y), SX(ex), SY(ey), color, (4.5 * scale + 2) * flick * (1 + 1.4 * heat), 1);
@@ -148,21 +148,122 @@ function drawBeams(list) {
       glow(SX(s.x), SY(s.y), 10 * scale + 4, color, 0.9);
       if (Math.random() < 0.5) { const ang = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 120; addParticle(ex, ey, Math.cos(ang) * sp, Math.sin(ang) * sp, 0.3, color, 2); }
     }
-    // Sniper charging: a thin targeting line that brightens, energy gathering at the nose
-    if (s.w === W_SNIPER && s.ch > 0) {
-      const c = s.ch / 10, ex = s.x + Math.cos(s.aim) * 1200, ey = s.y + Math.sin(s.aim) * 1200;
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = rgba(color, 0.15 + 0.5 * c); ctx.lineWidth = 1; ctx.setLineDash([2, 6]);
-      strokeLine(SX(s.x), SY(s.y), SX(ex), SY(ey)); ctx.restore();
-      const gx = SX(s.x + Math.cos(s.aim) * 22), gy = SY(s.y + Math.sin(s.aim) * 22);
-      glow(gx, gy, (6 + 18 * c) * scale + 2, color, 0.6 + 0.4 * c);
-      if (Math.random() < c) {
-        const ang = Math.random() * Math.PI * 2, r0 = 40;
-        const px = s.x + Math.cos(s.aim) * 22 + Math.cos(ang) * r0, py = s.y + Math.sin(s.aim) * 22 + Math.sin(ang) * r0;
-        addParticle(px, py, -Math.cos(ang) * r0 * 3, -Math.sin(ang) * r0 * 3, 0.3, color, 2);
-      }
-    }
+    if (s.w === W_SNIPER && s.ch > 0) drawSniperAim(s, color);
   }
+}
+// ---------- Sniper ----------
+const AIM_WARN = '#ff3b5c';
+const nose = (s, d) => [s.x + Math.cos(s.aim) * d, s.y + Math.sin(s.aim) * d];
+// While a sniper charges everyone sees the thin aim line: it steadies and brightens, and turns warning red when full
+function drawSniperAim(s, color) {
+  const c = Math.min(1, s.ch / 10), full = s.ch >= 10, col = full ? AIM_WARN : color;
+  const [mx, my] = nose(s, 22), gx = SX(mx), gy = SY(my);
+  if (s.beam > 0) {
+    const [ex, ey] = nose(s, s.beam), x2 = SX(ex), y2 = SY(ey);
+    const wob = (1 - c) * 7 * Math.sin(time * 37 + s.id);
+    const nx = -Math.sin(s.aim) * wob * scale, ny = Math.cos(s.aim) * wob * scale;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = 0.1 + 0.2 * c; ctx.lineWidth = PIX * (full ? 4 : 2.5); strokeLine(gx, gy, x2 + nx, y2 + ny);
+    ctx.globalAlpha = full ? (Math.sin(time * 30) > -0.3 ? 1 : 0.6) : 0.35 + 0.45 * c; ctx.lineWidth = PIX;
+    if (!full) { ctx.setLineDash([3 + 14 * c, 6 - 4 * c]); ctx.lineDashOffset = -time * 90; }
+    strokeLine(gx, gy, x2 + nx, y2 + ny);
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+    ctx.restore();
+    ctx.fillStyle = col; ctx.fillRect(x2 + nx - PIX, y2 + ny - PIX, PIX * 2, PIX * 2);
+    glow(x2 + nx, y2 + ny, (8 + 8 * c) * scale + 3, col, 0.4 + 0.5 * c);
+  }
+  // energy gathering at the muzzle
+  glow(gx, gy, (8 + 26 * c) * scale + 2, col, 0.55 + 0.45 * c);
+  if (full) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = PIX; circle(gx, gy, (13 + 3 * Math.sin(time * 24)) * scale); ctx.stroke(); }
+  for (let i = 0; i < 5; i++) { // pixel motes spiralling in
+    const t = (time * (1.4 + c * 2) + i / 5) % 1, a = i * 1.26 + time * 3, r = (1 - t) * (24 + 22 * c) * scale;
+    ctx.fillStyle = i % 2 ? '#ffffff' : col; ctx.globalAlpha = t * (0.4 + 0.6 * c);
+    ctx.fillRect(gx + Math.cos(a) * r, gy + Math.sin(a) * r, PIX, PIX);
+  }
+  ctx.globalAlpha = 1;
+}
+// Is an enemy's aim line on my ship? Returns that sniper (the most charged one).
+function sniperOn(list, me) {
+  let best = null;
+  const mine = players.get(myId);
+  for (const s of list) {
+    if (s.id === myId || s.owner === myId || s.w !== W_SNIPER || !(s.ch > 0) || !(s.beam > 0) || !(s.flags & 1)) continue;
+    const p = players.get(s.owner || s.id);
+    if (mode === 'team' && p && mine && p.ti === mine.ti) continue;
+    const dx = Math.cos(s.aim), dy = Math.sin(s.aim), rx = me.x - s.x, ry = me.y - s.y, t = rx * dx + ry * dy;
+    if (t < 0 || t > s.beam + 40 || Math.abs(rx * dy - ry * dx) > 34) continue;
+    if (!best || s.ch > best.ch) best = s;
+  }
+  return best;
+}
+// Big unmistakable warning over your own ship, pointing back at the shooter
+function drawAimedWarning(sn, me) {
+  const sx = SX(me.x), sy = SY(me.y), full = sn.ch >= 10, on = Math.sin(time * (full ? 30 : 16)) > 0;
+  vignette(AIM_WARN, 0.3, 0.68, 0.18 + 0.2 * (sn.ch / 10) + (on ? 0.12 : 0));
+  const r = (34 - 8 * (sn.ch / 10)) * scale + 6;
+  ctx.strokeStyle = on ? '#ffffff' : AIM_WARN; ctx.lineWidth = PIX;
+  for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(sx, sy, r, i * Math.PI / 2 + time * 3, i * Math.PI / 2 + time * 3 + 0.7); ctx.stroke(); }
+  const a = Math.atan2(sn.y - me.y, sn.x - me.x), ax = sx + Math.cos(a) * (r + 14), ay = sy + Math.sin(a) * (r + 14);
+  ctx.save(); ctx.translate(ax, ay); ctx.rotate(a);
+  ctx.fillStyle = on ? '#ffffff' : AIM_WARN;
+  ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-4, -8); ctx.lineTo(-4, 8); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+// charge whine for every sniper in earshot, a tick when yours is ready, a warning beep when one points at you
+let myCharge = 0;
+function sniperSounds(list, me) {
+  let mine = 0;
+  for (const s of list) {
+    if (s.w !== W_SNIPER || !(s.ch > 0) || !(s.flags & 1)) continue;
+    if (s.id === myId) mine = s.ch;
+    if (s.ch < 10) SND.play('charge', s.id === myId ? 0.55 : 0.35, s.x, s.y, s.ch / 10);
+  }
+  if (mine >= 10 && myCharge < 10) SND.play('lock', 1.3);
+  myCharge = mine;
+  if (me && sniperOn(list, me)) SND.play('aimed', 1);
+}
+// The shot itself: the harder it was charged the fatter the beam; a full one is huge
+function sniperShot(x1, y1, x2, y2, owner, power) {
+  const full = power >= 10, k = power / 10, color = pcolor(owner), life = full ? 0.6 : 0.22 + 0.15 * k;
+  shots.push({ x1, y1, x2, y2, color, life, max: life, k, full });
+  const len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / (len || 1), uy = (y2 - y1) / (len || 1);
+  addParticle(x1, y1, 0, 0, 0.15, 'flash', 12 + 26 * k);
+  const n = Math.round((full ? 36 : 6 + 10 * k));
+  for (let i = 0; i < n; i++) {
+    const t = Math.random() * len, side = (Math.random() - 0.5) * (full ? 220 : 90);
+    addParticle(x1 + ux * t, y1 + uy * t, -uy * side, ux * side, 0.25 + Math.random() * 0.4, i % 3 ? color : '#ffffff', full ? 4 : 2);
+  }
+  if (full) {
+    rings.push({ x: x1, y: y1, r0: 8, r1: 90, life: 0.35, max: 0.35, color: '#ffffff', w: 5 });
+    rings.push({ x: x2, y: y2, r0: 8, r1: 130, life: 0.45, max: 0.45, color, w: 7 });
+    addParticle(x2, y2, 0, 0, 0.25, 'flash', 40);
+    SND.play('bigshot', 0.9, x1, y1);
+  }
+  SND.play('sniper', owner === myId ? 1.2 : 0.9, x1, y1);
+  if (owner === myId) addShake(full ? 7 : 2 + 2 * k);
+}
+function drawSniperShot(b) {
+  const a = b.life / b.max, x1 = SX(b.x1), y1 = SY(b.y1), x2 = SX(b.x2), y2 = SY(b.y2);
+  if (!b.full) {
+    neonLine(x1, y1, x2, y2, b.color, (3 + 5 * b.k) * a * (scale + 0.4) + 1, a);
+  } else {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'butt';
+    const w = PIX * Math.max(1, Math.round(9 * a));
+    ctx.strokeStyle = b.color; ctx.globalAlpha = 0.3 * a; ctx.lineWidth = w * 2.6; strokeLine(x1, y1, x2, y2);
+    ctx.globalAlpha = 0.85 * Math.min(1, a * 1.5); ctx.lineWidth = w * 1.4; strokeLine(x1, y1, x2, y2);
+    ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = Math.min(1, a * 2); ctx.lineWidth = Math.max(PIX, w * 0.6); strokeLine(x1, y1, x2, y2);
+    // pixel blocks jittering along both edges
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+    ctx.fillStyle = '#ffffff'; ctx.globalAlpha = a;
+    for (let d = (time * 900) % 26; d < len; d += 26) {
+      const off = (Math.random() < 0.5 ? -1 : 1) * (w * 0.9 + Math.random() * 6);
+      ctx.fillRect(x1 + ux * d - uy * off, y1 + uy * d + ux * off, PIX * 2, PIX * 2);
+    }
+    ctx.restore();
+  }
+  glow(x2, y2, (b.full ? 60 : 24) * a * scale + 6, b.color, a);
+  glow(x1, y1, (b.full ? 40 : 16) * a * scale + 4, b.color, a);
 }
 function drawDrones(list) {
   for (const s of list) {
@@ -186,11 +287,7 @@ function drawDrones(list) {
 }
 function drawShots(dt) {
   shots = shots.filter(b => (b.life -= dt) > 0);
-  for (const b of shots) {
-    const a = b.life / b.max;
-    neonLine(SX(b.x1), SY(b.y1), SX(b.x2), SY(b.y2), b.color, (7 * a + 1.5) * (scale + 0.4), a);
-    glow(SX(b.x2), SY(b.y2), 26 * a * scale + 6, b.color, a);
-  }
+  for (const b of shots) drawSniperShot(b);
 }
 function drawFxExtras(dt) {
   // shockwaves
@@ -330,10 +427,7 @@ function onFx(f) {
   } else if (type === 'm') {
     toast(f[1]); SND.play('blip');
   } else if (type === 'sn') {
-    shots.push({ x1: f[1], y1: f[2], x2: f[3], y2: f[4], color: pcolor(f[5]), life: 0.4, max: 0.4 });
-    addParticle(f[1], f[2], 0, 0, 0.15, 'flash', 14);
-    SND.play('sniper', f[5] === myId ? 1 : 0.9, f[1], f[2]);
-    if (f[5] === myId) addShake(3);
+    sniperShot(f[1], f[2], f[3], f[4], f[5], f[6] === undefined ? 6 : f[6]);
   } else if (type === 'hm') { // my shot landed
     if (f[1] !== myId) return;
     const [, , x, y, amt, hull] = f;

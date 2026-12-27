@@ -7,6 +7,7 @@ function loopSounds(list) {
     if (s.beam > 0 && s.w === 1) SND.play('laser', s.id === myId ? 1 : 0.7, s.x, s.y, (s.ch || 0) / 10);
     if (s.mine && s.id === myId) SND.play('mine');
   }
+  sniperSounds(list, renderMe);
   if (info && info.al && info.mh && info.h / info.mh < 0.3 && time - lowBeepAt > 0.9) { lowBeepAt = time; SND.play('lowhp'); }
 }
 // Title screen: pairs of pixel ships chase each other across the background
@@ -116,6 +117,8 @@ function frame(now) {
     drawHitFeedback(dt);
     cam.x -= shX; cam.y -= shY;
     drawScreenEffects(dt);
+    const aimedBy = renderMe && sniperOn(list, renderMe);
+    if (aimedBy) drawAimedWarning(aimedBy, renderMe);
     if (activeType('golden')) vignette('#ffd166', 0.45, 0.75, 0.16);
     if (info && !info.al) { ctx.fillStyle = 'rgba(12,10,38,0.4)'; ctx.fillRect(0, 0, W, H); }
     endWorld();
