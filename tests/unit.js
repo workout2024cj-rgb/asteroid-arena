@@ -197,7 +197,7 @@ test('sniper: swapping weapons or dying while charging does not fire or keep the
 });
 
 test('bubble: blocks one hit or salvo, even a full sniper shot; black hole ignores it', () => {
-  const S = load(); if (!has(S, 'bub')) return SKIP;
+  const S = load(); if (S.BUBBLE === undefined) return SKIP;
   let { l, a, v } = duel(S); const full = () => [v.hull, v.shield].join();
   v.bub = 1; const h = full(); S.damage(l, v, 1e6, a, { w: 'sniper' }); assert(v.alive && v.bub === 0 && full() === h, 'did not block'); assert(fx(l, 'bp').length === 1, 'no pop effect');
   for (let i = 0; i < 6; i++) S.damage(l, v, 10, a, { w: 'scatter' }); assert(full() === h, 'the rest of the salvo got through');
@@ -207,7 +207,7 @@ test('bubble: blocks one hit or salvo, even a full sniper shot; black hole ignor
   v.bub = 1; S.killPlayer(l, v, a); v.respawnAt = 0; S.respawn(l, v); assert(!v.bub, 'bubble kept through death');
 });
 test('bubble: shop sells one at a time', () => {
-  const S = load(); if (!has(S, 'bub')) return SKIP;
+  const S = load(); if (S.BUBBLE === undefined) return SKIP;
   const { l, p: [a] } = humanMatch(S, 2); a.dock = true; a.cash = 5000;
   say(S, a.ws, { t: 'buy', b: 1 }); assert(a.bub === 1 && a.cash === 5000 - S.BUBBLE.price, `bub ${a.bub} cash ${a.cash}`);
   say(S, a.ws, { t: 'buy', b: 1 }); assert(a.cash === 5000 - S.BUBBLE.price, 'sold a second bubble'); tick(S, l, 1); assert(a.ws.last('s').me.bb === 1, 'client not told');
