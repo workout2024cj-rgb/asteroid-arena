@@ -136,7 +136,11 @@ let ctx = mainCtx; // points at the low-res pixel canvas while the world is draw
 // Pixel look: the world is drawn on a small canvas (1 game pixel = PIX screen px), then scaled up with hard edges.
 // Text drawn in the world is collected and written afterwards at full resolution so it stays readable.
 const pixCanvas = document.createElement('canvas');
-const pixCtx = pixCanvas.getContext('2d');
+const pixCtx = pixCanvas.getContext('2d', { alpha: false });
+// The browser scales the small canvas up (crisp, and off the main thread); #game on top holds text and HUD.
+pixCanvas.id = 'world';
+pixCanvas.style.cssText = 'right:auto;bottom:auto;pointer-events:none';
+canvas.parentNode.insertBefore(pixCanvas, canvas);
 let PIX = 2;
 const worldText = [];
 for (const fn of ['fillText', 'strokeText']) {
@@ -159,14 +163,13 @@ function flushWorldText() {
 }
 function beginWorld() {
   ctx = pixCtx;
-  pixCtx.setTransform(1, 0, 0, 1, 0, 0); pixCtx.clearRect(0, 0, pixCanvas.width, pixCanvas.height);
+  pixCtx.setTransform(1, 0, 0, 1, 0, 0);
   pixCtx.setTransform(1 / PIX, 0, 0, 1 / PIX, 0, 0); // world code keeps drawing in screen px
 }
 function endWorld() {
   ctx = mainCtx;
   mainCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  mainCtx.imageSmoothingEnabled = false;
-  mainCtx.drawImage(pixCanvas, 0, 0, pixCanvas.width * PIX, pixCanvas.height * PIX);
+  mainCtx.clearRect(0, 0, W, H);
   flushWorldText();
 }
 let W = 0, H = 0, DPR = 1, SAL = 0, SAR = 0;
@@ -176,6 +179,7 @@ function resize() {
   canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
   PIX = Math.max(2, Math.round(Math.min(W, H) / 190)); // medium pixels: ~190 game pixels top to bottom
   pixCanvas.width = Math.ceil(W / PIX); pixCanvas.height = Math.ceil(H / PIX);
+  pixCanvas.style.width = pixCanvas.width * PIX + 'px'; pixCanvas.style.height = pixCanvas.height * PIX + 'px';
   const cs = getComputedStyle(document.documentElement);
   SAL = parseFloat(cs.getPropertyValue('--sal')) || 0;
   SAR = parseFloat(cs.getPropertyValue('--sar')) || 0;
