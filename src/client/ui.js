@@ -441,7 +441,7 @@ function showHangar() {
     // the name is the biggest thing on the left: as wide as the wall allows, without pushing the ship's side of things off
     const box = $('menuTitle'); box.innerHTML = '';
     const logo = ART.logo(STRINGS.gameName, 999), w = Math.min(room, 640, innerHeight * (innerHeight < 500 ? 0.28 : 0.31) * logo.width / logo.height);
-    logo.style.width = Math.round(w) + 'px'; logo.style.height = Math.round(w * logo.height / logo.width) + 'px';
+    const k = crisp(w / logo.width); logo.style.width = logo.width * k + 'px'; logo.style.height = logo.height * k + 'px';
     box.append(logo);
     placeMenuText(l, cork.getBoundingClientRect().left);
   };
@@ -622,7 +622,7 @@ function renderShop() {
   shopSel[shopTab] = sel.id;
   const list = $('shopList'); list.innerHTML = '';
   const z = Number(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1; // words grow on big screens
-  const cell = (Math.min(L.shelfX + L.shelfW, innerWidth - SAR) - L.shelfX) / 4, scale = Math.max(1, Math.floor(Math.min(L.S, cell / 46)));
+  const cell = (Math.min(L.shelfX + L.shelfW, innerWidth - SAR) - L.shelfX) / 4, scale = Math.max(1, Math.floor(Math.min(Math.round(L.S), cell / 46)));
   goods.forEach((g, i) => {
     const b = el('button', 'good ' + g.state + (g === sel ? ' sel' : '') + (cell < 118 || z > 1 ? ' narrow' : ''));
     b.dataset.id = g.id;

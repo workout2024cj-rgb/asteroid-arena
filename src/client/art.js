@@ -337,12 +337,12 @@ const shown = new Set(), cache = new Map();
 let timer = 0, tick = 0, talkUntil = 0, talkMood = '';
 function render(a) {
   const host = a.host, cw = host.clientWidth || window.innerWidth, ch = host.clientHeight || window.innerHeight; if (!cw || !ch) return false; // hidden: size for the window, so the anchors always exist
-  const S = Math.max(1, a.kind === 'desk' ? Math.floor(Math.min(cw / 100, ch / 98)) : Math.min(Math.round(ch / 200), Math.floor(cw / 330))), w = Math.ceil(cw / S), h = Math.ceil(ch / S);
-  const key = a.kind + w + 'x' + h + JSON.stringify(a.data);
-  if (key === a.key) return false;
+  const S = crisp(Math.max(1, a.kind === 'desk' ? Math.floor(Math.min(cw / 100, ch / 98)) : Math.min(Math.round(ch / 200), Math.floor(cw / 330)))), w = Math.ceil(cw / S), h = Math.ceil(ch / S);
+  const key = a.kind + w + 'x' + h + JSON.stringify(a.data), size = key + S; a.canvas.style.position = getComputedStyle(host).position === 'fixed' ? 'fixed' : 'absolute'; // fixed: the last cut-off pixels must not make the screen scroll
+  if (size === a.key) return false;
   let sc = cache.get(key);
   if (!sc) { sc = BUILD[a.kind](w, h, a.data); sc.base = sc.base.canvas(); cache.set(key, sc); if (cache.size > 8) cache.delete(cache.keys().next().value); }
-  a.key = key; a.scene = sc; a.last = -1;
+  a.key = size; a.scene = sc; a.last = -1;
   const c = a.canvas; c.width = w; c.height = h; c.style.width = w * S + 'px'; c.style.height = h * S + 'px';
   const L = a.L, box = ([x, y, bw, bh]) => ({ x: x * S, y: y * S, w: bw * S, h: bh * S });
   for (const k in L) if (k !== 'onresize') delete L[k]; // no places left over from another scene
