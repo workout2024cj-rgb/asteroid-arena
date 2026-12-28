@@ -65,6 +65,7 @@ function drawWorld(list, ip, dt, fxDt) {
   endWorld();
 }
 function frame(now) {
+  requestAnimationFrame(frame); // first, so one drawing error can never freeze the picture
   const dt = Math.min(0.1, (now - last) / 1000);
   if (phase === 'playing') watchFrameRate((now - last) / 1000);
   else if (lowQ) setLowQ(false);
@@ -117,7 +118,6 @@ function frame(now) {
     drawBackground();
     endWorld();
   }
-  requestAnimationFrame(frame);
 }
 setInputMode(inputMode);
 requestAnimationFrame(frame);

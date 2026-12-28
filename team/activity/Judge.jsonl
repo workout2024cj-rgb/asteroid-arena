@@ -8,3 +8,5 @@
 {"name":"Judge","status":"idle","task":"Waiting for Party Mode version 1","file":"","at":1798414292105}
 {"name":"Judge","status":"reviewing","task":"Party Mode: server part and seat-keeping","file":"src/server/lobby.js","at":1798414434373}
 {"name":"Judge","status":"reviewing","task":"Party Mode version 1","file":"src/client/cast-ui.js","at":1798414534193}
+{"name":"Judge","status":"reviewing","task":"Party Mode version 1 (rc1)","file":".team/tmp/rc1","at":1798429802679}
+{"name":"Judge","status":"idle","task":"Party Mode version 1: PASS","file":"","at":1798430266757}

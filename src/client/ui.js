@@ -388,7 +388,7 @@ function endCareer(r) {
   if (careerDue && mine >= 0) {
     careerDue = false; fresh = true;
     const s = r.standings[mine], C = STRINGS.career, before = career.xp;
-    const parts = [[C.xpMatch, 10 * (lobbyOpts.len || 15)], [C.xpKills, 20 * s[5]], [C.xpPoints, Math.round(mode === 'gun' ? s[4] * 25 : s[4] / 20)], [C.xpPlace, [150, 90, 50][mine] || 0]];
+    const parts = [[C.xpMatch, Math.round(10 * (lobbyOpts.len || 15))], [C.xpKills, 20 * s[5]], [C.xpPoints, Math.round(mode === 'gun' ? s[4] * 25 : s[4] / 20)], [C.xpPlace, [150, 90, 50][mine] || 0]];
     const gain = parts.reduce((a, p) => a + p[1], 0);
     const best = career.m > 0 && ((mode !== 'gun' && s[4] > career.bp) || s[5] > career.bk);
     career.xp += gain; career.m++; career.k += s[5]; if (mode !== 'gun') career.bp = Math.max(career.bp, s[4]); career.bk = Math.max(career.bk, s[5]);

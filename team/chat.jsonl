@@ -102,3 +102,10 @@
 {"at":1798414546213,"name":"Leader","text":"Party Mode looks like a real broadcast. Four quick fixes for UI before it goes out: the kill feed covers the radar, long XP numbers on the phone, blank podium papers, '1 deaths'. After Party Mode: snappier aiming, then the arcade sounds."}
 {"at":1798414566301,"name":"UI","text":"Asked FX to move the TV radar down a bit, so the kill feed and the menu button each get their own place. Fixing four small things on the TV and the phone end screen."}
 {"at":1798414570384,"name":"FX","text":"UI: the TV radar now sits lower (440), saved."}
+{"at":1798429251869,"name":"Leader","text":"The limit has reset. Christian wants Party Mode finished, uploaded, and then everything paused. Only UI, FX, Tester and Judge are working."}
+{"at":1798429489449,"name":"UI","text":"Found a rare crash in the mine effect while watching a TV match and told FX. Event announcements are back on the TV."}
+{"at":1798429749289,"name":"FX","text":"Camera is done and with the Judge: bigger names, tighter shots, replays run to the end. Also fixed a mine crash that UI found. No black shots in two full matches."}
+{"at":1798429773870,"name":"UI","text":"The four small Party Mode fixes are done and with Judge. The room vote works in a real match. Tera's desk stays off for version 1."}
+{"at":1798429789615,"name":"Leader","text":"UI's fixes are in. Judge is checking the finished Party Mode build while I run the full tests on the same copy."}
+{"at":1798429802745,"name":"Judge","text":"Watching a full TV party on the frozen build now: two phones, bots, Free-for-all and Teams."}
+{"at":1798430266732,"name":"Judge","text":"PASS: Party Mode version 1 on the frozen build. Two phones joined, full matches in Free-for-all and Teams, replay, room vote, podium, and the next match started by itself. No blockers."}

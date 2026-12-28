@@ -8,6 +8,7 @@ const tvParty = () => !!(party && party.party && hostId === party.party), // a p
 const tvFly = (cls, ...kids) => { const e = el('div', cls); e.append(...kids); return e; };
 const tvPic = (rows, px) => { const s = el('i', 'pic'); s.innerHTML = bitsSVG(rows, px); return s; };
 const tvInk = p => { const i = el('i', 'chip'); i.style.background = p ? p.color : 'var(--S)'; return i; };
+const tvSay = (line, vals) => say(line, vals).replace(/(^|\s)1 (kill|death|base|respawn|second|point|win)s\b/g, '$11 $2'); // "1 deaths" -> "1 death"
 function tvText(e, text) { if (e.textContent !== text) e.textContent = text; }
 function tvShip(p, big) { // the pilot's own ship, in its own paint
   const pix = (big ? ART.shipSide : ART.shipSmall)(p.color, (p.sk || [0])[0]), c = pix.canvas();
@@ -15,7 +16,7 @@ function tvShip(p, big) { // the pilot's own ship, in its own paint
 }
 function castUiStart() {
   const air = $('tvAir'); air.innerHTML = '';
-  const u = castUi = { rows: new Map(), queue: [], kills: [], story: 0, teraAt: -99, teraTill: 0, clock: '', graphics: 1, card: 0, cardAt: 0, vote: '' };
+  const u = castUi = { ev: new Set(), rows: new Map(), queue: [], kills: [], story: 0, teraAt: -99, teraTill: 0, clock: '', graphics: 1, card: 0, cardAt: 0, vote: '' };
   u.clockEl = el('div', 'clock'); u.word = el('div', 'word'); u.blue = el('div', 'ts blue'); u.red = el('div', 'ts red'); u.code = el('div', 'code');
   u.bug = tvFly('tvBug', el('i', 'stripes'), u.blue, tvFly('mid', u.clockEl, u.word), u.red, u.code);
   u.logo = tvFly('tvLogo', el('b', '', castUiT.channel), tvFly('on', el('i'), document.createTextNode(castUiT.live)));
@@ -42,6 +43,7 @@ function castUiTick() {
   const room = [...players.values()].filter(p => !p.bot).length < 8 && lobbyCode;
   tvText(u.code, room ? say(S.code, { code: lobbyCode }) : ''); u.code.classList.toggle('hidden', !room);
   castUiBoard(u);
+  if (g) for (const e of g.ev) if (e[6] && !u.ev.has(e[0])) { u.ev.add(e[0]); castUiStory({ key: 'event', n: e[5], type: EVENT_TYPES[e[1]], pri: 2 }); } // announced here, also while the other stories are off
   while (u.kills.length && now - u.kills[0].at > 7) u.kills.shift().e.remove();
   if (u.story && now > u.story) { u.story = 0; u.low.classList.add('hidden'); }
   if (u.teraTill && now > u.teraTill) { u.teraTill = 0; u.tera.classList.add('hidden'); }
@@ -99,14 +101,14 @@ const castUiWords = s => ({ a: s.name || pname(s.a), b: pname(s.b), n: typeof s.
 function castUiTera(key, s) {
   const u = castUi, now = castUiNow();
   u.teraAt = now; u.teraTill = now + 4.5;
-  tvText(u.say, say(pick(castUiT.tera[key]), castUiWords(s))); u.tera.classList.remove('hidden');
+  tvText(u.say, tvSay(pick(castUiT.tera[key]), castUiWords(s))); u.tera.classList.remove('hidden');
   ART.talk(2600, castUiMood[key] || '');
 }
 function castUiLow(u, s) {
   const [head, sub] = castUiT.stories[s.key], w = castUiWords(s), p = players.get(s.a);
   u.low.innerHTML = '';
   if (p) u.low.append(tvInk(p));
-  u.low.append(el('b', '', say(head, w)), el('span', '', say(sub, w)));
+  u.low.append(el('b', '', tvSay(head, w)), el('span', '', tvSay(sub, w)));
   u.low.classList.remove('hidden'); u.story = castUiNow() + 4;
 }
 // ---- who are we looking at ----
@@ -124,7 +126,7 @@ function castUiCard(u, now) {
   const st = cast.stats.get(id) || {}, row = cast.board.find(r => r.id === id) || { kills: 0, deaths: 0 };
   u.c_sh.style.width = a[11] + '%'; u.c_hu.style.width = Math.min(100, a[10]) + '%'; u.c_hu.classList.toggle('low', a[10] < 40); u.c_ca.style.width = Math.min(100, a[12] * 10) + '%';
   if (u.cW !== a[13]) { u.cW = a[13]; u.cWep.innerHTML = bitsSVG(weaponIcon(a[13]), 5); }
-  tvText(u.cKd, say(castUiT.kd, { k: row.kills, d: row.deaths }));
+  tvText(u.cKd, tvSay(castUiT.kd, { k: row.kills, d: row.deaths }));
   tvText(u.cSub, st.rs > 0 ? say(castUiT.down, { n: st.rs }) : st.dock ? castUiT.docked : st.cv > 0 ? say(castUiT.cargo, { n: st.cv.toLocaleString() }) : '');
 }
 // ---- the room picks the next event ----
@@ -288,6 +290,7 @@ function tvNight(set) { // who won what tonight, forgotten 12 h after the last m
 const tvWon = (r, s) => r.winner !== 'Draw' && (r.teams ? s[3] === (r.teams[0] > r.teams[1] ? 0 : 1) : s === r.standings[0]);
 const tvPts = s => mode === 'gun' ? say(STRINGS.end.step, { n: s[4] }) : s[4].toLocaleString();
 const tvPodium = r => ART.show($('tvEnd'), 'podium', { ships: r.standings.slice(0, 3).map(s => ({ color: s[2], paint: ((players.get(s[0]) || {}).sk || [0])[0] })) });
+const tvPapers = (r, L) => r.standings.slice(0, 3).filter((s, i) => L['p' + (i + 1)]).map((s, i) => tvPlace(tvFly('tvBox b' + (i + 1), el('b', '', s[1]), el('span', '', tvPts(s))), L['p' + (i + 1)]));
 function tvStopShow() { clearInterval(tvTableT); tvTableT = 0; tvHalt(); }
 function tvEnd(r) {
   const sig = lobbyCode + JSON.stringify(r.standings); $('end').classList.add('hidden');
@@ -311,7 +314,7 @@ function tvEnd(r) {
   steps.push([8, () => {
     off();
     const L = tvPodium(r);
-    stage(el('div', 'tvHead', who), ...r.standings.slice(0, 3).filter((s, i) => L['p' + (i + 1)]).map((s, i) => tvPlace(tvFly('tvBox b' + (i + 1), el('b', '', s[1]), el('span', '', tvPts(s))), L['p' + (i + 1)])),
+    stage(el('div', 'tvHead', who), ...tvPapers(r, L),
       ...(r.winner === 'Draw' || r.teams ? [] : [el('div', 'tvQuote', say(pick(T.tera.podium), { a: r.winner }))]));
   }]);
   // awards as [key, pilot id, number]
@@ -320,8 +323,8 @@ function tvEnd(r) {
   if (cam && cam[1] > 20) aw.push(['camera', cam[0], cam[1]]);
   const sheet = el('div', 'tvAwards');
   aw.slice(0, 6).forEach(([k, id, n], i, all) => steps.push([i === all.length - 1 ? 3 : 1.5, () => {
-    if (!i) stage(el('div', 'tvHead', T.awardsHead), sheet);
-    const s = row(id), e = tvFly('aw', tvFly('t', el('b', '', T.awards[k][0]), el('span', '', say(T.awards[k][1], { n: Math.round(n || 0).toLocaleString() }))), tvFly('w', tvInk({ color: s[2] }), el('b', '', s[1])));
+    if (!i) stage(...tvPapers(r, tvPodium(r)), el('div', 'tvShade'), el('div', 'tvHead', T.awardsHead), sheet);
+    const s = row(id), e = tvFly('aw', tvFly('t', el('b', '', T.awards[k][0]), el('span', '', tvSay(T.awards[k][1], { n: Math.round(n || 0).toLocaleString() }))), tvFly('w', tvInk({ color: s[2] }), el('b', '', s[1])));
     e.style.marginLeft = `calc(${castUiOff[i] * 3} * var(--u))`; sheet.append(e); SND.play('blip');
   }]));
   const table = () => { off(); tvStopShow(); tvLeft = 25; tvTable(r); tvTableT = setInterval(tvCountdown, 1000); };

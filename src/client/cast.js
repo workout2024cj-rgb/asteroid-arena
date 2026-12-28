@@ -213,7 +213,7 @@ function castStories(m, snap) {
     const old = A.hist[0];
     if (old && st - castStart0 > 150) for (let i = 0; i < lb.length; i++) if (lb[i][1] > 0 && old.r.get(lb[i][0]) - (i + 1) >= 3) castTell('comeback', 60, { a: lb[i][0], n: i + 1, pri: 2, tera: 1 });
   }
-  for (const e of G.ev) if (e[6] && !A.ev.has(e[0])) { A.ev.add(e[0]); castTell('event', 0, { n: e[5], type: EVENT_TYPES[e[1]] }); }
+  for (const e of G.ev) if (e[6] && !A.ev.has(e[0])) { A.ev.add(e[0]); castTell('event', 0, { n: e[5], type: EVENT_TYPES[e[1]] }); } // UI's cast-ui.js announces events itself: drop this line when CAST_STORIES goes on
   if (G.sp && G.sp[3] > 0 && castNear(G.sp[0], G.sp[1], G.sp[2] * 1.5, snap.ships) >= 2) castTell('supply', 60, { pri: 2 });
   if (!A.fin && G.tl <= G.fin) { A.fin = 1; castTell('final', 0, { pri: 3, tera: 1 }); }
   if (!A.closing && G.tl <= 60 && G.tl > 50 && G.fin > 70 && lb[1]) { A.closing = 1; castTell('closing', 0, { a: top[0], b: lb[1][0], n: lead - lb[1][1], pri: 3 }); }
@@ -318,8 +318,8 @@ function castTarget() {
   if (s.kind === 'event') { const f = s.fr && snaps.length ? snaps[snaps.length - 1].fr : 0; return { x: f ? f[0] : s.x, y: f ? f[1] : s.y, view: s.base || 1200 }; }
   if (!a) return { x: s.x, y: s.y, view: 900 };
   if (s.kind === 'base') return castFit(a, s, 900, 1100, 1.1);
-  if (s.kind === 'duel' && b && !b.dead && !s.wide && Math.hypot(a.x - b.x, a.y - b.y) > 1100) return { x: a.x, y: a.y, view: 850, lead: 1 }; // the other one is long gone
-  if (s.kind === 'duel' && b) { const weak = b.dead || (!a.dead && b.hp < a.hp) ? b : a; return castFit(weak, weak === a ? b : a, 620, s.wide ? 1900 : 1500, 1.25); }
+  if (s.kind === 'duel' && b && !b.dead && !s.wide && Math.hypot(a.x - b.x, a.y - b.y) > 900) return { x: a.x, y: a.y, view: 850, lead: 1 }; // the other one is long gone
+  if (s.kind === 'duel' && b) { const weak = b.dead || (!a.dead && b.hp < a.hp) ? b : a; return castFit(weak, weak === a ? b : a, 620, s.wide ? 1500 : 1250, 1.2); }
   return { x: a.x, y: a.y, view: 850, lead: 1 };
 }
 function castMoveCam(dt) {
@@ -372,7 +372,7 @@ function castClips(top) { // keep clips once they are complete, start a replay w
   if (!o || air < o.t + 1200) return;
   if (!o.cut) { o.cut = 1; castLastClip = castCutClip(o); }
   if (air > o.t + 5000) castClipWait = null;
-  else if (castTick - castClipAt >= 25 && global && global.tl > 20 && !(top && top.score >= 80) && !castManual) castPlay(castLastClip, 0);
+  else if (castTick - castClipAt >= 25 && global && global.tl > 20 && !castNow.kills.length && !(top && top.score >= 80) && !castManual) castPlay(castLastClip, 0);
 }
 const castRate = d => d < -600 || d > 200 ? 0.6 : 0.3; // slow, and slower around the hit (d = ms after it)
 function castPlay(clip, best) { // returns how many seconds it takes
@@ -419,6 +419,7 @@ function castReplayFrame(dt) {
 
 // ---------- One frame of television ----------
 function castDraw(dt, fxDt) {
+  syncHudScale(); // names over the ships in TV size
   const ip = interpPair(), list = shipsNow(ip);
   renderMe = null;
   castNote(list, dt);
@@ -445,7 +446,6 @@ function castAirFrame(dt) {
     castUiAt = now;
     const top = castDirect();
     if (!castClip) castClips(top);
-    else if (!castClip.best && top && top.score >= 85) castEndClip(); // something bigger is about to happen live
     if (typeof castUiTick === 'function') castUiTick();
   }
   if (!castClip || !castReplayFrame(dt)) castDraw(dt, dt);

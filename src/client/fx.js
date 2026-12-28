@@ -666,7 +666,7 @@ function drawMine(id, x, y, owner, color) {
 function drawTraps() { // triggered mines: a quick flashing fuse
   mineTrips = mineTrips.filter(m => time < m.until);
   for (const m of mineTrips) {
-    const k = Math.min(1, 1 - (m.until - time) / (m.dur || MINE_FUSE)), on = Math.sin(time * 60) > 0, sx = SX(m.x), sy = SY(m.y), r = (m.r || MINE_BLAST) * scale;
+    const k = Math.max(0, Math.min(1, 1 - (m.until - time) / (m.dur || MINE_FUSE))), on = Math.sin(time * 60) > 0, sx = SX(m.x), sy = SY(m.y), r = (m.r || MINE_BLAST) * scale;
     ctx.fillStyle = on ? 'rgba(255,59,92,0.28)' : 'rgba(255,200,80,0.16)'; circle(sx, sy, r); ctx.fill();
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = PIX * 2; circle(sx, sy, r); ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.3)'; circle(sx, sy, r * k); ctx.fill();

@@ -500,8 +500,9 @@ body.tv #volPanel { right: 16px; top: 64px; z-index: 61; }
 .tvRow.air { background: var(--w); box-shadow: calc(-10 * var(--u)) 0 0 var(--o), 0 calc(5 * var(--u)) 0 var(--B), 0 0 0 calc(2 * var(--u)) var(--k); }
 .tvRow.dead { background: var(--b); }
 /* kill feed */
-.tvFeed { position: absolute; right: calc(24 * var(--u)); top: calc(20 * var(--u)); display: flex; flex-direction: column; align-items: flex-end; gap: calc(6 * var(--u)); }
-.kill { display: flex; align-items: center; gap: calc(12 * var(--u)); height: calc(42 * var(--u)); padding: 0 calc(12 * var(--u)); background: var(--k); color: var(--c); font-size: calc(34 * var(--u)); line-height: 1; animation: tvIn .15s steps(3); }
+.tvFeed { position: absolute; right: calc(24 * var(--u)); top: calc(108 * var(--u)); max-width: calc(1000 * var(--u)); display: flex; flex-direction: column; align-items: flex-end; gap: calc(6 * var(--u)); }
+.kill { display: flex; align-items: center; gap: calc(12 * var(--u)); height: calc(42 * var(--u)); padding: 0 calc(12 * var(--u)); background: var(--k); color: var(--c); font-size: calc(34 * var(--u)); line-height: 1; white-space: nowrap; animation: tvFeed .15s steps(3); }
+@keyframes tvFeed { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
 @keyframes tvIn { from { transform: translateX(40%); } }
 /* a strip of taped paper with the story */
 .tvLow { position: absolute; left: calc(480 * var(--u)); bottom: calc(60 * var(--u)); display: grid; grid-template-columns: auto auto; align-items: center; column-gap: calc(18 * var(--u)); padding: calc(18 * var(--u)) calc(30 * var(--u)) calc(14 * var(--u)) calc(24 * var(--u)); background: var(--c); color: var(--k); box-shadow: 0 calc(6 * var(--u)) 0 var(--B), 0 0 0 calc(3 * var(--u)) var(--k); animation: tvUp .2s steps(4); line-height: 1; white-space: nowrap; }
