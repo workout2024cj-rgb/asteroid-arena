@@ -468,21 +468,21 @@ body.pc #emotes { top: 130px; right: calc(var(--sar) + 12px); }
 /* --u is one pixel of a 1920 x 1080 picture. Nothing below 28 of them: it is read from a sofa. */
 :root { --u: min(calc(100vh / 1080), calc(100vw / 1920)); }
 #tvBtn { display: none; }
-@media (min-height: 500px) and (min-width: 500px) { #tvBtn { display: none; grid-column: 1 / -1; min-height: 0; padding: 14px 12px 8px; } #tvBtn small { display: inline; margin-left: 10px; } }
+@media (min-height: 500px) and (min-width: 500px) { #tvBtn { display: block; grid-column: 1 / -1; min-height: 0; padding: 14px 12px 8px; } #tvBtn small { display: block; } }
 .cork.invited .note { margin-bottom: 14px; } .cork.invited .row { align-items: center; } .cork.invited #joinBtn { min-height: 52px; font-size: 28px; padding: 6px 10px; text-align: center; }
 #volParty { font-size: 18px; margin-top: 6px; }
 body.tvIdle, body.tvIdle #game, body.tvIdle button { cursor: none; }
-body.tv #muteBtn { left: calc(24 * var(--u)); right: auto; top: auto; bottom: calc(24 * var(--u)); z-index: 60; }
+body.tv #muteBtn { right: 16px; top: 16px; z-index: 60; }
 #tvMenuBtn { display: none; }
-body.tv #tvMenuBtn { display: block; position: fixed; z-index: 60; width: auto; margin: 0; left: calc(24 * var(--u) + 64px); bottom: calc(24 * var(--u)); }
+body.tv #tvMenuBtn { display: block; position: fixed; z-index: 60; width: auto; margin: 0; right: 68px; top: 12px; }
 body.tv.tvIdle #muteBtn, body.tv.tvIdle #tvMenuBtn { display: none; }
-body.tv #volPanel { left: 24px; right: auto; top: auto; bottom: 90px; z-index: 61; }
+body.tv #volPanel { right: 16px; top: 64px; z-index: 61; }
 #tvLobby, #tvEnd { position: fixed; inset: 0; z-index: 20; background: var(--k); overflow: hidden; }
 #tvAir, #tvIntro { position: fixed; inset: 0; z-index: 10; pointer-events: none; overflow: hidden; }
-#tvAir i.pic { display: inline-block; line-height: 0; } #tvAir i.pic svg { height: calc(28 * var(--u)); width: auto; }
+#tvAir i.pic { display: inline-block; line-height: 0; } #tvAir i.pic svg { width: calc(28 * var(--u)); height: auto; }
 #tvAir .chip, #tvLobby .chip, #tvEnd .chip, #tvIntro .chip { flex: none; display: block; width: calc(22 * var(--u)); height: calc(22 * var(--u)); box-shadow: 0 0 0 calc(3 * var(--u)) var(--k); }
 
-.tvAskBox { position: absolute; right: 7vw; top: 50%; transform: translateY(-50%); width: min(460px, 60vw); }
+.tvAskBox { position: absolute; right: 7vw; top: 50%; transform: translateY(-50%); width: min(460px, 60vw); padding: 18px 20px 20px; background: var(--B); border: 6px solid var(--r); box-shadow: 0 0 0 4px var(--k); }
 .tvAskBox h1 { text-align: left; font-size: 44px; margin-bottom: 14px; }
 .tvAskBox p { font-size: 20px; margin: 14px 0 26px; text-shadow: 2px 2px 0 var(--k); }
 .tvAskBox .plate { min-height: 70px; margin: 0; }
@@ -508,17 +508,18 @@ body.tv #volPanel { left: 24px; right: auto; top: auto; bottom: 90px; z-index: 6
 .tvLogo .on i { width: calc(14 * var(--u)); height: calc(14 * var(--u)); background: var(--R); animation: tvLamp 1.6s steps(1) infinite; }
 @keyframes tvLamp { 60% { background: var(--d); } }
 .tvBoard { position: absolute; left: calc(24 * var(--u)); top: calc(106 * var(--u)); }
-.tvRow { position: absolute; display: flex; align-items: center; gap: calc(11 * var(--u)); width: calc(400 * var(--u)); height: calc(60 * var(--u)); padding: 0 calc(12 * var(--u)); background: var(--c); color: var(--k); font-size: calc(34 * var(--u)); line-height: 1; white-space: nowrap; box-shadow: 0 calc(5 * var(--u)) 0 var(--B), 0 0 0 calc(2 * var(--u)) var(--k); transition: transform .4s steps(8); }
+.tvRow { position: absolute; display: flex; align-items: center; gap: calc(11 * var(--u)); width: calc(450 * var(--u)); height: calc(60 * var(--u)); padding: 0 calc(12 * var(--u)); background: var(--c); color: var(--k); font-size: calc(34 * var(--u)); line-height: 1; white-space: nowrap; box-shadow: 0 calc(5 * var(--u)) 0 var(--B), 0 0 0 calc(2 * var(--u)) var(--k); transition: transform .4s steps(8); }
 .tvRow .rk { font-weight: 400; width: calc(18 * var(--u)); color: var(--B); }
-.tvRow .nm { flex: 1; overflow: hidden; }
+.tvRow .nm { flex: 1; overflow: hidden; } .tvRow .nm.long { font-size: calc(28 * var(--u)); }
 .tvRow .pts { font-size: calc(36 * var(--u)); }
 .tvRow em { position: absolute; left: 100%; top: calc(14 * var(--u)); font-style: normal; font-size: calc(30 * var(--u)); background: var(--g); color: var(--k); padding: calc(2 * var(--u)) calc(8 * var(--u)); } .tvRow em:empty { display: none; }
 .tvRow .up { color: var(--m); } .tvRow .down, .tvRow .wanted { color: var(--R); } .tvRow .fire, .tvRow .crown { color: var(--o); } .tvRow .skull, .tvRow .away { color: var(--S); }
 .tvRow.air { background: var(--w); box-shadow: calc(-10 * var(--u)) 0 0 var(--o), 0 calc(5 * var(--u)) 0 var(--B), 0 0 0 calc(2 * var(--u)) var(--k); }
 .tvRow.dead { background: var(--b); }
 /* kill feed */
-.tvFeed { position: absolute; right: calc(24 * var(--u)); top: calc(20 * var(--u)); display: flex; flex-direction: column; align-items: flex-end; gap: calc(6 * var(--u)); }
-.kill { display: flex; align-items: center; gap: calc(12 * var(--u)); height: calc(42 * var(--u)); padding: 0 calc(12 * var(--u)); background: var(--k); color: var(--c); font-size: calc(34 * var(--u)); line-height: 1; animation: tvIn .15s steps(3); }
+.tvFeed { position: absolute; right: calc(24 * var(--u)); top: calc(108 * var(--u)); max-width: calc(1000 * var(--u)); display: flex; flex-direction: column; align-items: flex-end; gap: calc(6 * var(--u)); }
+.kill { display: flex; align-items: center; gap: calc(12 * var(--u)); height: calc(42 * var(--u)); padding: 0 calc(12 * var(--u)); background: var(--k); color: var(--c); font-size: calc(34 * var(--u)); line-height: 1; white-space: nowrap; animation: tvFeed .15s steps(3); }
+@keyframes tvFeed { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
 @keyframes tvIn { from { transform: translateX(40%); } }
 /* a strip of taped paper with the story */
 .tvLow { position: absolute; left: calc(480 * var(--u)); bottom: calc(60 * var(--u)); display: grid; grid-template-columns: auto auto; align-items: center; column-gap: calc(18 * var(--u)); padding: calc(18 * var(--u)) calc(30 * var(--u)) calc(14 * var(--u)) calc(24 * var(--u)); background: var(--c); color: var(--k); box-shadow: 0 calc(6 * var(--u)) 0 var(--B), 0 0 0 calc(3 * var(--u)) var(--k); animation: tvUp .2s steps(4); line-height: 1; white-space: nowrap; }
@@ -534,7 +535,7 @@ body.tv #volPanel { left: 24px; right: auto; top: auto; bottom: 90px; z-index: 6
 .tvCard .ship { width: calc(120 * var(--u)); }
 .tvCard .top, .tvCard .bot { display: flex; align-items: center; gap: calc(14 * var(--u)); font-size: calc(30 * var(--u)); white-space: nowrap; }
 .tvCard .top b { flex: 1; font-weight: 400; font-size: calc(42 * var(--u)); }
-.tvCard .bot { justify-content: space-between; min-width: calc(430 * var(--u)); color: var(--b); } .tvCard .sub { color: var(--y); }
+.tvCard .bot { justify-content: space-between; min-width: calc(430 * var(--u)); color: var(--b); } .tvCard .cv { color: var(--y); }
 .tvCard .bars { display: grid; grid-template-columns: 1fr 1fr; gap: calc(6 * var(--u)); margin: calc(8 * var(--u)) 0; }
 .tvCard .bar { height: calc(14 * var(--u)); background: var(--k); } .tvCard .bar i { display: block; height: 100%; background: var(--c); }
 .tvCard .hu i { background: var(--g); } .tvCard .hu i.low { background: var(--R); }
@@ -542,7 +543,7 @@ body.tv #volPanel { left: 24px; right: auto; top: auto; bottom: 90px; z-index: 6
 /* Tera at her desk */
 .tvTera { position: absolute; right: calc(24 * var(--u)); bottom: 0; animation: tvUp .25s steps(4); }
 .tvTera .desk { position: relative; width: calc(300 * var(--u)); height: calc(300 * var(--u)); margin-left: auto; }
-.tvTera p { position: absolute; right: calc(290 * var(--u)); bottom: calc(170 * var(--u)); width: max-content; max-width: calc(520 * var(--u)); background: var(--w); color: var(--k); font-size: calc(38 * var(--u)); line-height: 1; padding: calc(16 * var(--u)) calc(20 * var(--u)) calc(14 * var(--u)); box-shadow: 0 0 0 calc(5 * var(--u)) var(--k); }
+.tvTera p { position: absolute; right: calc(290 * var(--u)); bottom: calc(196 * var(--u)); width: max-content; max-width: calc(480 * var(--u)); background: var(--w); color: var(--k); font-size: calc(38 * var(--u)); line-height: 1; padding: calc(16 * var(--u)) calc(20 * var(--u)) calc(14 * var(--u)); box-shadow: 0 0 0 calc(5 * var(--u)) var(--k); }
 .tvTera p::after { content: ''; position: absolute; left: 100%; bottom: calc(20 * var(--u)); border: calc(14 * var(--u)) solid transparent; border-left-color: var(--k); }
 /* vote */
 .tvVote { position: absolute; left: 50%; bottom: calc(60 * var(--u)); transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, calc(330 * var(--u))); gap: calc(24 * var(--u)); color: var(--k); line-height: 1; }
@@ -553,16 +554,17 @@ body.tv #volPanel { left: 24px; right: auto; top: auto; bottom: 90px; z-index: 6
 /* replay */
 .tvReplay { position: absolute; left: 50%; top: calc(130 * var(--u)); transform: translateX(-50%); background: var(--o); color: var(--w); font-size: calc(56 * var(--u)); line-height: 1; padding: calc(8 * var(--u)) calc(26 * var(--u)); text-shadow: calc(4 * var(--u)) calc(4 * var(--u)) 0 var(--r); box-shadow: 0 0 0 calc(5 * var(--u)) var(--k); }
 #tvAir.replaying .tvFeed, #tvAir.replaying .tvBoard, #tvAir.replaying .tvCard, #tvAir.replaying .tvTera, #tvAir.voting .tvLow, #tvAir.voting .tvCard, #tvAir.voting .tvTera, #tvAir.bare > * { display: none; }
-.tvWipe { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: repeating-linear-gradient(0deg, var(--S) 0 calc(80 * var(--u)), var(--s) calc(80 * var(--u)) calc(90 * var(--u))); transform: translateY(-101%); }
+.tvWipe { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: repeating-linear-gradient(0deg, var(--S) 0 calc(80 * var(--u)), var(--s) calc(80 * var(--u)) calc(90 * var(--u))); visibility: hidden; }
 .tvWipe b { font-weight: 400; font-size: calc(140 * var(--u)); color: var(--c); background: var(--k); padding: calc(10 * var(--u)) calc(50 * var(--u)); }
 .tvWipe.go { animation: tvWipe .6s steps(10); }
-@keyframes tvWipe { 0% { transform: translateY(-101%); } 40%, 60% { transform: none; } 100% { transform: translateY(101%); } }
+@keyframes tvWipe { 0% { visibility: visible; transform: translateY(-101%); } 40%, 60% { transform: none; } 100% { visibility: visible; transform: translateY(101%); } }
 .tvKeys { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); display: flex; gap: calc(28 * var(--u)); background: var(--k); color: var(--c); font-size: calc(28 * var(--u)); line-height: 1; padding: calc(10 * var(--u)) calc(20 * var(--u)); white-space: nowrap; } .tvKeys b { font-weight: 400; color: var(--y); margin-right: calc(8 * var(--u)); }
 /* TV lobby */
 .tvTicket { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: space-between; color: var(--k); line-height: 1; text-align: center; padding: calc(10 * var(--u)) 0; }
 .tvTicket b { font-weight: 400; font-size: calc(64 * var(--u)); } .tvTicket span { font-size: calc(30 * var(--u)); padding: 0 calc(16 * var(--u)); overflow-wrap: anywhere; } .tvTicket .digits { font-size: calc(150 * var(--u)); line-height: .8; color: var(--r); } .qrBox { line-height: 0; }
 .tvName { position: absolute; text-align: center; font-size: calc(38 * var(--u)); line-height: 1; }
 .tvName > div { display: inline-flex; align-items: center; gap: calc(10 * var(--u)); background: var(--c); color: var(--k); padding: calc(6 * var(--u)) calc(12 * var(--u)); white-space: nowrap; }
+.tvName.blue > div { background: #2f6fa8; color: var(--w); } .tvName.red > div { background: var(--R); color: var(--w); }
 .tvName small { display: block; font-size: calc(28 * var(--u)); margin-top: calc(6 * var(--u)); text-shadow: 2px 2px 0 var(--k); }
 .tvEmpty { position: absolute; left: 36%; right: 3%; top: 9%; text-align: center; font-size: calc(54 * var(--u)); line-height: 1; text-shadow: calc(4 * var(--u)) calc(4 * var(--u)) 0 var(--k); }
 .tvStrip { position: absolute; display: flex; align-items: center; justify-content: space-between; gap: calc(20 * var(--u)); padding: 0 calc(22 * var(--u)); font-size: calc(32 * var(--u)); } .tvSeg { display: flex; align-items: center; gap: calc(5 * var(--u)); }
@@ -1359,7 +1361,7 @@ const STRINGS = {
   // ---- "Reconnecting" box and sound menu ----
   misc: {
     reconnTitle: 'Reconnecting…',
-    reconnSub: 'Your ship is waiting with shields up · {s}s',
+    reconnSub: 'Your seat and points are safe · {s}s',
     music: 'Music', effects: 'Effects', scanlines: 'Scanlines',
   },
 };
@@ -3423,7 +3425,7 @@ function drawMine(id, x, y, owner, color) {
 function drawTraps() { // triggered mines: a quick flashing fuse
   mineTrips = mineTrips.filter(m => time < m.until);
   for (const m of mineTrips) {
-    const k = Math.min(1, 1 - (m.until - time) / (m.dur || MINE_FUSE)), on = Math.sin(time * 60) > 0, sx = SX(m.x), sy = SY(m.y), r = (m.r || MINE_BLAST) * scale;
+    const k = Math.max(0, Math.min(1, 1 - (m.until - time) / (m.dur || MINE_FUSE))), on = Math.sin(time * 60) > 0, sx = SX(m.x), sy = SY(m.y), r = (m.r || MINE_BLAST) * scale;
     ctx.fillStyle = on ? 'rgba(255,59,92,0.28)' : 'rgba(255,200,80,0.16)'; circle(sx, sy, r); ctx.fill();
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = PIX * 2; circle(sx, sy, r); ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.3)'; circle(sx, sy, r * k); ctx.fill();
@@ -4439,7 +4441,7 @@ function endCareer(r) {
   if (careerDue && mine >= 0) {
     careerDue = false; fresh = true;
     const s = r.standings[mine], C = STRINGS.career, before = career.xp;
-    const parts = [[C.xpMatch, 10 * (lobbyOpts.len || 15)], [C.xpKills, 20 * s[5]], [C.xpPoints, Math.round(mode === 'gun' ? s[4] * 25 : s[4] / 20)], [C.xpPlace, [150, 90, 50][mine] || 0]];
+    const parts = [[C.xpMatch, Math.round(10 * (lobbyOpts.len || 15))], [C.xpKills, 20 * s[5]], [C.xpPoints, Math.round(mode === 'gun' ? s[4] * 25 : s[4] / 20)], [C.xpPlace, [150, 90, 50][mine] || 0]];
     const gain = parts.reduce((a, p) => a + p[1], 0);
     const best = career.m > 0 && ((mode !== 'gun' && s[4] > career.bp) || s[5] > career.bk);
     career.xp += gain; career.m++; career.k += s[5]; if (mode !== 'gun') career.bp = Math.max(career.bp, s[4]); career.bk = Math.max(career.bk, s[5]);
@@ -4830,6 +4832,7 @@ const tvParty = () => !!(party && party.party && hostId === party.party), // a p
 const tvFly = (cls, ...kids) => { const e = el('div', cls); e.append(...kids); return e; };
 const tvPic = (rows, px) => { const s = el('i', 'pic'); s.innerHTML = bitsSVG(rows, px); return s; };
 const tvInk = p => { const i = el('i', 'chip'); i.style.background = p ? p.color : 'var(--S)'; return i; };
+const tvSay = (line, vals) => say(line, vals).replace(/(^|\s)1 (kill|death|base|respawn|second|point|win)s\b/g, '$11 $2'); // "1 deaths" -> "1 death"
 function tvText(e, text) { if (e.textContent !== text) e.textContent = text; }
 function tvShip(p, big) { // the pilot's own ship, in its own paint
   const pix = (big ? ART.shipSide : ART.shipSmall)(p.color, (p.sk || [0])[0]), c = pix.canvas();
@@ -4837,7 +4840,7 @@ function tvShip(p, big) { // the pilot's own ship, in its own paint
 }
 function castUiStart() {
   const air = $('tvAir'); air.innerHTML = '';
-  const u = castUi = { rows: new Map(), queue: [], kills: [], story: 0, teraAt: -99, teraTill: 0, clock: '', graphics: 1, card: 0, cardAt: 0, vote: '' };
+  const u = castUi = { ev: new Set(), rows: new Map(), queue: [], kills: [], story: 0, teraAt: -99, teraTill: 0, clock: '', graphics: 1, card: 0, cardAt: 0, vote: '' };
   u.clockEl = el('div', 'clock'); u.word = el('div', 'word'); u.blue = el('div', 'ts blue'); u.red = el('div', 'ts red'); u.code = el('div', 'code');
   u.bug = tvFly('tvBug', el('i', 'stripes'), u.blue, tvFly('mid', u.clockEl, u.word), u.red, u.code);
   u.logo = tvFly('tvLogo', el('b', '', castUiT.channel), tvFly('on', el('i'), document.createTextNode(castUiT.live)));
@@ -4864,6 +4867,7 @@ function castUiTick() {
   const room = [...players.values()].filter(p => !p.bot).length < 8 && lobbyCode;
   tvText(u.code, room ? say(S.code, { code: lobbyCode }) : ''); u.code.classList.toggle('hidden', !room);
   castUiBoard(u);
+  if (g) for (const e of g.ev) if (e[6] && !u.ev.has(e[0])) { u.ev.add(e[0]); castUiStory({ key: 'event', n: e[5], type: EVENT_TYPES[e[1]], pri: 2 }); } // announced here, also while the other stories are off
   while (u.kills.length && now - u.kills[0].at > 7) u.kills.shift().e.remove();
   if (u.story && now > u.story) { u.story = 0; u.low.classList.add('hidden'); }
   if (u.teraTill && now > u.teraTill) { u.teraTill = 0; u.tera.classList.add('hidden'); }
@@ -4886,7 +4890,7 @@ function castUiBoard(u) {
     const y = `translate(calc(${castUiOff[p.slot & 7]} * var(--u)),calc(${i * 70} * var(--u)))`;
     if (e.y !== y) e.box.style.transform = e.y = y;
     if (e.ink !== p.color) e.chip.style.background = e.ink = p.color;
-    tvText(e.rank, String(i + 1)); tvText(e.name, p.name);
+    tvText(e.rank, String(i + 1)); tvText(e.name, p.name); e.name.classList.toggle('long', p.name.length > 9);
     tvText(e.pts, mode === 'gun' ? say(castUiT.step, { n: Math.min(12, r.score + 1), total: 12 }) : Math.round(r.score).toLocaleString());
     tvText(e.gain, r.gain > 0 && mode !== 'gun' ? '+' + Math.round(r.gain).toLocaleString() : '');
     const f = r.flags || 0, ic = r.away ? 'away' : r.dead ? 'skull' : r.move > 0 ? 'up' : r.move < 0 ? 'down' : f & 1024 ? 'wanted' : f & 512 ? 'fire' : i === 0 && r.score > 0 ? 'crown' : '';
@@ -4921,14 +4925,14 @@ const castUiWords = s => ({ a: s.name || pname(s.a), b: pname(s.b), n: typeof s.
 function castUiTera(key, s) {
   const u = castUi, now = castUiNow();
   u.teraAt = now; u.teraTill = now + 4.5;
-  tvText(u.say, say(pick(castUiT.tera[key]), castUiWords(s))); u.tera.classList.remove('hidden');
+  tvText(u.say, tvSay(pick(castUiT.tera[key]), castUiWords(s))); u.tera.classList.remove('hidden');
   ART.talk(2600, castUiMood[key] || '');
 }
 function castUiLow(u, s) {
   const [head, sub] = castUiT.stories[s.key], w = castUiWords(s), p = players.get(s.a);
   u.low.innerHTML = '';
   if (p) u.low.append(tvInk(p));
-  u.low.append(el('b', '', say(head, w)), el('span', '', say(sub, w)));
+  u.low.append(el('b', '', tvSay(head, w)), el('span', '', tvSay(sub, w)));
   u.low.classList.remove('hidden'); u.story = castUiNow() + 4;
 }
 // ---- who are we looking at ----
@@ -4940,13 +4944,13 @@ function castUiCard(u, now) {
   if (!show) return;
   if (!u.cardEl.firstChild) {
     const bar = k => { const f = el('i'); u['c_' + k] = f; return tvFly('bar ' + k, f); };
-    u.cWep = el('i', 'pic'); u.cKd = el('span', 'kd'); u.cSub = el('span', 'sub'); u.cW = -1;
+    u.cWep = el('i', 'pic'); u.cKd = el('span', 'kd'); u.cSub = el('span', 'cv'); u.cW = -1;
     u.cardEl.append(tvShip(p), tvFly('txt', tvFly('top', tvInk(p), el('b', '', p.name), u.cWep), tvFly('bars', bar('sh'), bar('hu'), bar('ca')), tvFly('bot', u.cKd, u.cSub)));
   }
   const st = cast.stats.get(id) || {}, row = cast.board.find(r => r.id === id) || { kills: 0, deaths: 0 };
   u.c_sh.style.width = a[11] + '%'; u.c_hu.style.width = Math.min(100, a[10]) + '%'; u.c_hu.classList.toggle('low', a[10] < 40); u.c_ca.style.width = Math.min(100, a[12] * 10) + '%';
   if (u.cW !== a[13]) { u.cW = a[13]; u.cWep.innerHTML = bitsSVG(weaponIcon(a[13]), 5); }
-  tvText(u.cKd, say(castUiT.kd, { k: row.kills, d: row.deaths }));
+  tvText(u.cKd, tvSay(castUiT.kd, { k: row.kills, d: row.deaths }));
   tvText(u.cSub, st.rs > 0 ? say(castUiT.down, { n: st.rs }) : st.dock ? castUiT.docked : st.cv > 0 ? say(castUiT.cargo, { n: st.cv.toLocaleString() }) : '');
 }
 // ---- the room picks the next event ----
@@ -5040,7 +5044,8 @@ function tvLobby() {
   list.forEach((p, i) => {
     const s = art.spots[i]; if (!s) return;
     const e = tvPlace(tvFly('tvName', tvFly('', tvInk(p), el('span', '', p.name))), s);
-    const tag = p.away ? L.away : p.bot ? say(L.botTag, { level: [L.easy, L.normal, L.hard][p.diff] }) : mode === 'team' ? STRINGS.end[p.ti ? 'red' : 'blue'] : '';
+    if (mode === 'team') e.classList.add(p.ti ? 'red' : 'blue');
+    const tag = list.length > 4 ? '' : p.away ? L.away : p.bot ? say(L.botTag, { level: [L.easy, L.normal, L.hard][p.diff] }) : ''; // two rows of ships leave no room for it
     if (tag) e.append(el('small', '', tag));
     box.append(e);
   });
@@ -5109,6 +5114,7 @@ function tvNight(set) { // who won what tonight, forgotten 12 h after the last m
 const tvWon = (r, s) => r.winner !== 'Draw' && (r.teams ? s[3] === (r.teams[0] > r.teams[1] ? 0 : 1) : s === r.standings[0]);
 const tvPts = s => mode === 'gun' ? say(STRINGS.end.step, { n: s[4] }) : s[4].toLocaleString();
 const tvPodium = r => ART.show($('tvEnd'), 'podium', { ships: r.standings.slice(0, 3).map(s => ({ color: s[2], paint: ((players.get(s[0]) || {}).sk || [0])[0] })) });
+const tvPapers = (r, L) => r.standings.slice(0, 3).filter((s, i) => L['p' + (i + 1)]).map((s, i) => tvPlace(tvFly('tvBox b' + (i + 1), el('b', '', s[1]), el('span', '', tvPts(s))), L['p' + (i + 1)]));
 function tvStopShow() { clearInterval(tvTableT); tvTableT = 0; tvHalt(); }
 function tvEnd(r) {
   const sig = lobbyCode + JSON.stringify(r.standings); $('end').classList.add('hidden');
@@ -5132,8 +5138,8 @@ function tvEnd(r) {
   steps.push([8, () => {
     off();
     const L = tvPodium(r);
-    stage(el('div', 'tvHead', who), ...r.standings.slice(0, 3).filter((s, i) => L['p' + (i + 1)]).map((s, i) => tvPlace(tvFly('tvBox b' + (i + 1), el('b', '', s[1]), el('span', '', tvPts(s))), L['p' + (i + 1)])),
-      el('div', 'tvQuote', say(pick(T.tera.podium), { a: r.standings[0] ? r.standings[0][1] : '' })));
+    stage(el('div', 'tvHead', who), ...tvPapers(r, L),
+      ...(r.winner === 'Draw' || r.teams ? [] : [el('div', 'tvQuote', say(pick(T.tera.podium), { a: r.winner }))]));
   }]);
   // awards as [key, pilot id, number]
   const aw = (r.tv ? [['mvp', ...(r.tv.mvp || [])], ...(r.tv.awards || [])] : r.awards.map(([k, name, n]) => [k, (r.standings.find(s => s[1] === name) || [])[0], n])).filter(a => T.awards[a[0]] && row(a[1]));
@@ -5141,8 +5147,8 @@ function tvEnd(r) {
   if (cam && cam[1] > 20) aw.push(['camera', cam[0], cam[1]]);
   const sheet = el('div', 'tvAwards');
   aw.slice(0, 6).forEach(([k, id, n], i, all) => steps.push([i === all.length - 1 ? 3 : 1.5, () => {
-    if (!i) stage(el('div', 'tvHead', T.awardsHead), sheet);
-    const s = row(id), e = tvFly('aw', tvFly('t', el('b', '', T.awards[k][0]), el('span', '', say(T.awards[k][1], { n: Math.round(n || 0).toLocaleString() }))), tvFly('w', tvInk({ color: s[2] }), el('b', '', s[1])));
+    if (!i) stage(...tvPapers(r, tvPodium(r)), el('div', 'tvShade'), el('div', 'tvHead', T.awardsHead), sheet);
+    const s = row(id), e = tvFly('aw', tvFly('t', el('b', '', T.awards[k][0]), el('span', '', tvSay(T.awards[k][1], { n: Math.round(n || 0).toLocaleString() }))), tvFly('w', tvInk({ color: s[2] }), el('b', '', s[1])));
     e.style.marginLeft = `calc(${castUiOff[i] * 3} * var(--u))`; sheet.append(e); SND.play('blip');
   }]));
   const table = () => { off(); tvStopShow(); tvLeft = 25; tvTable(r); tvTableT = setInterval(tvCountdown, 1000); };
@@ -5192,7 +5198,7 @@ $('tvWatch').onclick = () => {
 };
 $('tvCode').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); });
 $('tvCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('tvWatch').click(); });
-// TV mode opens here once it is released
+if (new URLSearchParams(location.search).has('tv')) tvAsk(true);
 // ---------- Drawing helpers ----------
 // Pixel starfield: 3 parallax layers; the nearest layer has some twinkling "+" stars
 const STAR_COLORS = ['#f5e6c4', '#c9ad84', '#8a6a7c', '#a5a2ad'];
@@ -6202,6 +6208,7 @@ function drawStickGhosts() {
 // The TV plays everything 1.4 s late. This file has already read what is waiting, so the camera can be there first.
 // Contract: .team/PARTY_MODE.md sections 2 and 4. Every name here starts with "cast".
 const CAST_DELAY = 1400, CAST_REC_MS = 10000;
+const CAST_REPLAYS = 1, CAST_STORIES = 0, CAST_BEST = 0; // 0 = switched off (stories and Play of the match come in version 2)
 let castQ = [], castOff = null, castPrevDue = 0, castTick = 0, castStart0 = 0, castUiAt = 0;
 let castNow = null;                 // newest state received: what the director knows
 let castRec = [], castMoments = [], castBest = null, castLastClip = null, castClip = null, castClipAt = -99, castClipWait = null;
@@ -6322,7 +6329,7 @@ function castTell(key, cool, d, who = '') {
   const A = castAirState, k = key + who;
   if (A.cool.has(k) && castTick - A.cool.get(k) < cool) return false;
   A.cool.set(k, castTick); A.said = castTick;
-  castTellUi({ key, a: 0, b: 0, n: 0, pri: 1, tera: 0, ...d });
+  if (CAST_STORIES) castTellUi({ key, a: 0, b: 0, n: 0, pri: 1, tera: 0, ...d });
   castLog('story', key, d.a || 0, d.b || 0, d.n || 0);
   if (key === 'lead') SND.play('tvLead');
   return true;
@@ -6412,7 +6419,7 @@ function castStories(m, snap) {
     const old = A.hist[0];
     if (old && st - castStart0 > 150) for (let i = 0; i < lb.length; i++) if (lb[i][1] > 0 && old.r.get(lb[i][0]) - (i + 1) >= 3) castTell('comeback', 60, { a: lb[i][0], n: i + 1, pri: 2, tera: 1 });
   }
-  for (const e of G.ev) if (e[6] && !A.ev.has(e[0])) { A.ev.add(e[0]); castTell('event', 0, { n: e[5], type: EVENT_TYPES[e[1]] }); }
+  for (const e of G.ev) if (e[6] && !A.ev.has(e[0])) { A.ev.add(e[0]); castTell('event', 0, { n: e[5], type: EVENT_TYPES[e[1]] }); } // UI's cast-ui.js announces events itself: drop this line when CAST_STORIES goes on
   if (G.sp && G.sp[3] > 0 && castNear(G.sp[0], G.sp[1], G.sp[2] * 1.5, snap.ships) >= 2) castTell('supply', 60, { pri: 2 });
   if (!A.fin && G.tl <= G.fin) { A.fin = 1; castTell('final', 0, { pri: 3, tera: 1 }); }
   if (!A.closing && G.tl <= 60 && G.tl > 50 && G.fin > 70 && lb[1]) { A.closing = 1; castTell('closing', 0, { a: top[0], b: lb[1][0], n: lead - lb[1][1], pri: 3 }); }
@@ -6452,7 +6459,7 @@ function castCandidates() {
       add('f' + id, e ? 'duel' : 'follow', e ? [id, e[0]] : [id], 30 + 30 * Math.min(1, s.cv / (0.3 * rich)) + (e ? 15 : 0));
     }
     let q = a[7] & 1024 ? 30 : a[7] & 512 ? 20 : id === leader ? 18 : 0;
-    if (p && !p.bot && !(a[7] & 64)) q = Math.max(q, 10 + Math.min(45, (castTick - (castSeenAt.has(id) ? castSeenAt.get(id) : castStart0)) / 3)); // everybody gets on TV
+    if (p && !p.bot && !(a[7] & 64)) q = Math.max(q, 10 + Math.min(74, (castTick - (castSeenAt.has(id) ? castSeenAt.get(id) : castStart0)) / 1.5)); // everybody gets on TV
     if (q) add('f' + id, 'follow', [id], q);
   });
   if (G.sp && G.sp[3] > 0) add('supply', 'event', [], 45 + 0.3 * G.sp[3] + (castNear(G.sp[0], G.sp[1], G.sp[2] * 1.6, S.ships) > 1 ? 20 : 0), { x: G.sp[0], y: G.sp[1], view: 950 });
@@ -6517,7 +6524,8 @@ function castTarget() {
   if (s.kind === 'event') { const f = s.fr && snaps.length ? snaps[snaps.length - 1].fr : 0; return { x: f ? f[0] : s.x, y: f ? f[1] : s.y, view: s.base || 1200 }; }
   if (!a) return { x: s.x, y: s.y, view: 900 };
   if (s.kind === 'base') return castFit(a, s, 900, 1100, 1.1);
-  if (s.kind === 'duel' && b) { const weak = b.dead || (!a.dead && b.hp < a.hp) ? b : a; return castFit(weak, weak === a ? b : a, 620, s.wide ? 1900 : 1500, 1.25); }
+  if (s.kind === 'duel' && b && !b.dead && !s.wide && Math.hypot(a.x - b.x, a.y - b.y) > 900) return { x: a.x, y: a.y, view: 850, lead: 1 }; // the other one is long gone
+  if (s.kind === 'duel' && b) { const weak = b.dead || (!a.dead && b.hp < a.hp) ? b : a; return castFit(weak, weak === a ? b : a, 620, s.wide ? 1500 : 1250, 1.2); }
   return { x: a.x, y: a.y, view: 850, lead: 1 };
 }
 function castMoveCam(dt) {
@@ -6570,11 +6578,11 @@ function castClips(top) { // keep clips once they are complete, start a replay w
   if (!o || air < o.t + 1200) return;
   if (!o.cut) { o.cut = 1; castLastClip = castCutClip(o); }
   if (air > o.t + 5000) castClipWait = null;
-  else if (castTick - castClipAt >= 25 && global && global.tl > 20 && !(top && top.score >= 60) && !castManual) castPlay(castLastClip, 0);
+  else if (castTick - castClipAt >= 25 && global && global.tl > 20 && !castNow.kills.length && !(top && top.score >= 80) && !castManual) castPlay(castLastClip, 0);
 }
 const castRate = d => d < -600 || d > 200 ? 0.6 : 0.3; // slow, and slower around the hit (d = ms after it)
 function castPlay(clip, best) { // returns how many seconds it takes
-  if (!clip || clip.rec.length < 3 || castClip) return 0;
+  if (!clip || clip.rec.length < 3 || castClip || (!best && !CAST_REPLAYS)) return 0;
   const ids = [clip.k, clip.v].filter(Boolean), from = Math.max(clip.t - 2000, clip.rec[0].t + 1), to = Math.min(clip.t + 700, clip.rec[clip.rec.length - 1].t);
   castClip = { clip, best, t: from, to, i: clip.rec.findIndex(r => r.t >= from), keepCam: castCam, keepShot: cast.shot, keepDrawn: castDrawn };
   castClipAt = castTick; castClipWait = null;
@@ -6594,7 +6602,7 @@ function castEndClip() {
   castLog('replay end');
 }
 const castClock = () => castClip ? castClip.t : 0;
-const castPlayBest = () => castPlay(castBest, 1);
+const castPlayBest = () => CAST_BEST ? castPlay(castBest, 1) : 0;
 function castReplayFrame(dt) {
   const c = castClip, rec = c.clip.rec, real = performance.now(), live = { snaps, loot, pickups, bases, meteors, global, srvClock };
   cast.rate = castRate(c.t - c.clip.t);
@@ -6617,6 +6625,7 @@ function castReplayFrame(dt) {
 
 // ---------- One frame of television ----------
 function castDraw(dt, fxDt) {
+  syncHudScale(); // names over the ships in TV size
   const ip = interpPair(), list = shipsNow(ip);
   renderMe = null;
   castNote(list, dt);
@@ -6624,9 +6633,17 @@ function castDraw(dt, fxDt) {
   loopSounds(list); SND.tvShips(list);
   shake = Math.min(shake, 4); punch = hitStop = 0;
   drawWorld(list, ip, dt, fxDt);
-  if (typeof drawTvRadar === 'function' && phase === 'playing' && !cast.replay && cast.shot.kind !== 'map') { const u = H / 1080; drawTvRadar(list, W - 139 * u, 330 * u, 115 * u); }
+  if (typeof drawTvRadar === 'function' && phase === 'playing' && !cast.replay && cast.shot.kind !== 'map') { const u = H / 1080; drawTvRadar(list, W - 139 * u, 440 * u, 115 * u); }
 }
-function castFrame(dt) {
+let castFails = 0;
+function castFrame(dt) { // whatever goes wrong, the picture stays on
+  try { castAirFrame(dt); } catch (e) {
+    if (castFails++ < 5) console.error('broadcast', e);
+    fxBank(0); castClip = null; cast.replay = 0; cast.rate = 1; castManual = null; castCam = null; castStay = 0;
+    cast.shot = { kind: 'map', ids: [], x: 0, y: 0, view: 4300, at: castTick, key: 'map' };
+  }
+}
+function castAirFrame(dt) {
   const now = performance.now();
   castPump(now);
   if (!cast.on) return; // a message sent us back to the menu
@@ -6635,7 +6652,6 @@ function castFrame(dt) {
     castUiAt = now;
     const top = castDirect();
     if (!castClip) castClips(top);
-    else if (!castClip.best && top && top.score >= 85) castEndClip(); // something bigger is about to happen live
     if (typeof castUiTick === 'function') castUiTick();
   }
   if (!castClip || !castReplayFrame(dt)) castDraw(dt, dt);
@@ -6722,6 +6738,7 @@ function drawWorld(list, ip, dt, fxDt) {
   endWorld();
 }
 function frame(now) {
+  requestAnimationFrame(frame); // first, so one drawing error can never freeze the picture
   const dt = Math.min(0.1, (now - last) / 1000);
   if (phase === 'playing') watchFrameRate((now - last) / 1000);
   else if (lowQ) setLowQ(false);
@@ -6774,7 +6791,6 @@ function frame(now) {
     drawBackground();
     endWorld();
   }
-  requestAnimationFrame(frame);
 }
 setInputMode(inputMode);
 requestAnimationFrame(frame);

@@ -27,6 +27,7 @@ function damage(l, v, amt, att, opts = {}) {
     const by = v.dmgBy || (v.dmgBy = {}), e = by[att.id], did = Math.min(amt, v.shield + v.hull);
     by[att.id] = [did + (e && l.t - e[1] < 10 ? e[0] : 0), l.t];
   }
+  if (l.party && typeof statsHit === 'function') statsHit(att, v, Math.min(amt, opts.hullOnly ? v.hull : v.shield + v.hull), opts.w); // TV numbers
   let rest = amt;
   if (!opts.hullOnly && v.shield > 0) { const s = Math.min(v.shield, rest); v.shield -= s; rest -= s; }
   if (rest > 0) v.hull -= rest;
@@ -166,7 +167,7 @@ function bossDown(l, f, att) {
     if (!p || share < BOSS_PRIZE.minShare) continue;
     const pts = Math.round(BOSS_PRIZE.points * share);
     p.score += pts; p.cash += Math.round(BOSS_PRIZE.cash * share * (l.cashMul || 1));
-    l.fx.push(['d', Math.round(p.x), Math.round(p.y), pts, p.id]);
+    l.fx.push(['d', Math.round(p.x), Math.round(p.y), pts, p.id, ...(l.party ? [1] : [])]); // 1 = a prize, not a delivery (stats.js)
   }
   if (att && att.alive) { att.bub = 1; att.oc = SUPPLY.overchargeS; att.en = 1; att.bl = 0; }
 }

@@ -216,7 +216,7 @@ function startMatch(l) {
   l.proj = []; l.loot = []; l.events = []; l.fx = []; l.astChanged = new Set(); l.astMined = new Set();
   l.lastEvent = null; l.goldenStarted = false; l.finalGiant = false; l.freighter = null;
   l.decoys = []; l.pickups = []; l.fdId = 0; l.fdVal = 0; l.fdStarted = false; l.phase = 0; l.rocks = [];
-  l.results = null; l.re = new Set(); l.gunWinner = 0;
+  l.results = null; l.re = new Set(); l.gunWinner = 0; l.soon = 0; l.aloneAt = 0; l.hadHumans = humans(l).length > 0;
   // length, final phase (last 3 minutes, or the last fifth of a short match), head start for short matches, twist
   l.dur = l.dur || MATCH_SECONDS;
   l.fin = Math.min(FINAL_SECONDS, l.dur * 0.2);
@@ -228,17 +228,19 @@ function startMatch(l) {
     .map(([type, at]) => ({ type, at: l.dur * at - 10, done: false }));
   l.bubbleAt = 0;
   recolor(l);
-  for (const p of l.players.values()) { resetForMatch(p); p.cash = l.startCash; }
+  for (const p of l.players.values()) { resetForMatch(p); p.cash = l.startCash; p.parked = false; }
   makeBases(l);
   makeWorld(l);
   for (const t of ORE_TYPES) for (let i = 0; i < ORE[t].count; i++) spawnAsteroid(l, t);
   for (const p of l.players.values()) { spawnAtBase(l, p); if (l.mode === 'gun' && typeof gunSetup === 'function') gunSetup(l, p); }
+  if (l.party && typeof statsStart === 'function') statsStart(l);
   broadcastLobby(l);
-  for (const p of l.players.values()) sendWorld(l, p);
+  for (const p of everyone(l)) sendWorld(l, p);
 }
 function sendWorld(l, p) {
   if (!p.ws) return;
   p.sent = null; // next snapshot is a full one
+  if (p.tv) { p.fx = []; p.ad = []; p.g = ''; }
   const w = l.world;
   send(p.ws, {
     t: 'world', mode: l.mode, mapR: MAP_R, dur: l.dur, fin: l.fin, tw: l.twist,

@@ -11,7 +11,7 @@ function tickMatch(l, quiet) { // quiet: a catch-up tick, its news goes out with
 
   for (const p of l.players.values()) {
     if (!p.alive) { if (l.t >= p.respawnAt) respawn(l, p); continue; }
-    if (p.bot) { const inp = botThink(l, p); step(p, inp, DT, walls, rocks); p.lastInput = inp; }
+    if (p.bot) { const inp = botThink(l, p); if (p.bl) inp.b = 0; step(p, inp, DT, walls, rocks); p.lastInput = inp; }
     else {
       let n = 0;
       // one input per tick on average (bursts after a network hiccup are fine), so nobody can fly faster by sending more
@@ -181,6 +181,7 @@ function tickMatch(l, quiet) { // quiet: a catch-up tick, its news goes out with
   // asteroid respawns
   for (const a of l.world.asteroids.values()) if (a.dead && !a.event && l.t >= a.respawnAt) respawnAsteroid(l, a);
 
+  if (l.party && typeof statsTick === 'function') statsTick(l);
   if (l.t >= l.dur || l.gunWinner) endMatch(l);
   else if (!quiet) sendSnapshots(l);
 }
@@ -207,7 +208,9 @@ function endMatch(l) {
       ['survivor', surv ? surv.name : '-', surv ? surv.deaths : null],
     ],
   };
-  l.state = 'ended';
+  if (l.party && typeof statsEnd === 'function') l.results.tv = statsEnd(l);
+  flushViewers(l); // the last blow of the match still reaches the TV
+  l.state = 'ended'; l.endedAt = Date.now(); l.soon = 0;
   l.proj = []; l.loot = []; l.decoys = []; l.pickups = [];
   broadcastLobby(l);
 }
@@ -230,12 +233,17 @@ setInterval(() => { for (const ws of wss.clients) ws.msgs = 0; }, 1000);
 setInterval(() => { // players who did not come back in time are removed
   const now = Date.now();
   for (const l of lobbies.values()) {
-    for (const p of [...l.players.values()]) if (!p.bot && !p.ws && p.awayAt && now - p.awayAt > REJOIN_MS) removePlayer(l, p);
+    for (const p of [...l.players.values()]) {
+      if (p.bot || p.ws || !p.awayAt) continue;
+      if (now - p.awayAt > SEAT_MS) removePlayer(l, p);
+      else if (now - p.awayAt > REJOIN_MS && l.state === 'playing' && !p.parked) parkShip(l, p);
+    }
+    if (l.viewers && l.viewers.size) try { tvTimers(l, now); } catch (e) { console.error('tv timer error', e); }
   }
 }, 1000);
 setInterval(() => {
   const now = Date.now();
-  for (const [code, l] of lobbies) if (humans(l).length === 0 && l.emptySince && now - l.emptySince > 60000) lobbies.delete(code);
+  for (const [code, l] of lobbies) if (humans(l).length === 0 && !viewers(l).length && l.emptySince && now - l.emptySince > 60000) lobbies.delete(code);
 }, 10000);
 setInterval(() => {
   for (const ws of wss.clients) {

@@ -54,6 +54,7 @@ const ICONS = {
   crown: ['#..#..#', '##.#.##', '#######', '#######'],
   swords: ['#.....#', '.#...#.', '..#.#..', '...#...', '..#.#..', '##...##', '##...##'],
   skull: ['.#####.', '#######', '#..#..#', '#######', '.##.##.', '.#.#.#.'],
+  bubble: ['..#####..', '.#.....#.', '#...#...#', '#..###..#', '#..###..#', '#.#####.#', '#.#.#.#.#', '.#.....#.', '..#####..'], // you, in a bubble
   up: ['...#...', '..###..', '.#.#.#.', '...#...', '...#...', '...#...'],
 };
 function iconSVG(name, px = 3) {
@@ -204,12 +205,27 @@ function endWorld() {
   mainCtx.clearRect(0, 0, W, H);
   flushWorldText();
 }
+// ---------- TV mode (party) ----------
+let tv = 0;            // 1 = this screen is a TV: it watches, it has no ship (info and me stay null)
+let party = null;      // { party, tv, soon } from the lobby message, null when no TV is involved
+const cast = {         // written by cast.js, read by cast-ui.js / fx.js / audio.js / render-hud.js
+  on: 0,               // 1 while the broadcast runs
+  replay: 0,           // 1 while a replay is on screen
+  rate: 1,             // speed of what is on screen (replay < 1)
+  auto: 1,             // 0 = the host steers the camera
+  shot: { kind: 'map', ids: [], x: 0, y: 0, view: 4300, at: 0 },
+  board: [],           // rows, best first: { id, rank, move, score, gain, kills, deaths, flags, dead, away }  move = +2 up two, -1 down one, 0
+  stats: new Map(),    // id -> { cv, heist, dock, rs, rv, ud, slots: [a, b], upg, dealt, trip, streak }
+  vote: null,          // { left, types: [typeIdx, ...], picked: -1 }
+  seen: new Map(),     // id -> seconds on camera
+};
+function tvMode(on) { tv = on ? 1 : 0; document.body.classList.toggle('tv', !!tv); resize(); }
 let W = 0, H = 0, DPR = 1, SAL = 0, SAR = 0;
 function resize() {
   DPR = Math.min(2, window.devicePixelRatio || 1);
   W = window.innerWidth; H = window.innerHeight;
   canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
-  PIX = Math.max(2, Math.round(Math.min(W, H) / 190)); // medium pixels: ~190 game pixels top to bottom
+  PIX = Math.max(2, Math.round(tv ? H / 360 : Math.min(W, H) / 190)); // medium pixels: ~190 game pixels top to bottom, a TV shows more of the map
   pixCanvas.width = Math.ceil(W / PIX); pixCanvas.height = Math.ceil(H / PIX);
   pixCanvas.style.width = pixCanvas.width * PIX + 'px'; pixCanvas.style.height = pixCanvas.height * PIX + 'px';
   const cs = getComputedStyle(document.documentElement);
@@ -241,7 +257,7 @@ let lastKillAt = 0, multi = 0, forceTut = false;
 // phones shake less, and nothing shakes past the cap. hitStop slows the effects for a moment (never input or physics).
 const addShake = a => { shake = Math.max(shake, Math.min(11, a) * (matchMedia('(pointer: coarse)').matches ? 0.65 : 1)); };
 let hitStop = 0, punch = 0;
-const pjSeen = new Set();
+let pjSeen = new Set(); // a replay swaps in its own
 const seenEvents = new Set();
 let botDiff = 1;
 let lastCam = { x: 0, y: 0 };

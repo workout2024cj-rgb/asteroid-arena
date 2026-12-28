@@ -20,7 +20,7 @@ const boostPtrs = new Set();
 let lastLeftTap = -1000;
 const boostHeld = () => boostPtrs.size > 0 || (sticks.L.id !== null && sticks.L.boost) || !!(keys[' '] || keys.shift);
 canvas.addEventListener('pointerdown', e => {
-  if (phase !== 'playing') return;
+  if (phase !== 'playing' || tv) return;
   e.preventDefault();
   taps.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 });
   setInputMode(e.pointerType === 'mouse' ? 'pc' : 'touch');
@@ -55,7 +55,7 @@ function endPointer(e) {
   const tp = taps.get(e.pointerId);
   taps.delete(e.pointerId);
   if (e.pointerType === 'mouse' && e.button === 0) mouse.down = false;
-  if (tp && e.type === 'pointerup' && sticks.L.id === e.pointerId && tp.moved < 14 && performance.now() - tp.t < 220) lastLeftTap = performance.now();
+  if (tp && e.type === 'pointerup' && sticks.L.id === e.pointerId && tp.moved < 20 && performance.now() - tp.t < 220) lastLeftTap = performance.now();
   for (const s of [sticks.L, sticks.R]) if (s.id === e.pointerId) { s.id = null; s.x = 0; s.y = 0; s.boost = false; }
   if (tp && e.pointerType !== 'mouse' && e.type === 'pointerup' && tp.moved < 14 && performance.now() - tp.t < 300) handleTap(e.clientX, e.clientY);
 }
@@ -64,6 +64,7 @@ canvas.addEventListener('pointercancel', endPointer);
 window.addEventListener('contextmenu', e => e.preventDefault());
 window.addEventListener('keydown', e => {
   if (e.target && e.target.tagName === 'INPUT') return;
+  if (tv) { if (tvKey(e)) e.preventDefault(); return; } // a TV has no ship: keys steer the show (cast-ui.js)
   const k = e.key.toLowerCase();
   keys[k] = true;
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) setInputMode('pc');
@@ -85,7 +86,7 @@ window.addEventListener('keydown', e => {
 let lastWheel = 0;
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
-  if (phase !== 'playing' || performance.now() - lastWheel < 250) return;
+  if (phase !== 'playing' || tv || performance.now() - lastWheel < 250) return;
   lastWheel = performance.now();
   sendMsg({ t: 'sw' });
 }, { passive: false });
@@ -172,5 +173,6 @@ function fixedTick() {
   if (pending.length > 60) pending.shift();
   mePrev = { ...me };
   step(me, inp, DT, world.walls, rockList());
+  if (me.bl) sticks.L.boost = false; // ran dry: the steering thumb lets go of boost, so the bar can refill
 }
 

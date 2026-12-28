@@ -55,7 +55,8 @@
     <div id="boardContract"></div>
     <div id="boardTeams" class="teams hidden"></div>
     <div id="boardRows" style="margin-top:6px"></div>
-    <div class="split"><button class="ghost" id="howBtn" data-s="board.howTo"></button><button class="ghost" id="quitBtn" data-s="board.leave"></button></div>
+    <div class="split" id="boardBtns"><button class="ghost" id="howBtn" data-s="board.howTo"></button><button class="ghost" id="quitBtn" data-s="board.leave"></button></div>
+    <div class="split hidden" id="boardAsk"><button class="ghost" id="quitYes" data-s="board.leaveYes"></button><button class="ghost" id="quitNo" data-s="board.leaveNo"></button></div>
   </div>
 </div>
 
@@ -65,6 +66,7 @@
   <label><b data-s="misc.music"></b> <span id="volMv"></span><input id="volM" type="range" min="0" max="100" step="5"></label>
   <label><b data-s="misc.effects"></b> <span id="volSv"></span><input id="volS" type="range" min="0" max="100" step="5"></label>
   <label class="chk"><input id="crtChk" type="checkbox"> <b data-s="misc.scanlines"></b></label>
+  <div id="volParty" class="hidden" data-s="tv.phoneMusic"></div>
 </div>
 <div id="reconn" class="hidden"><div data-s="misc.reconnTitle"></div><div class="t2" id="reconnT"></div></div>
 <div id="menu" class="screen">
@@ -90,6 +92,7 @@
         <button id="practiceBtn" class="pin" disabled><span data-s="menu.practice"></span><small data-s="menu.practiceSub"></small></button>
         <button id="menuHowBtn" class="pin" data-s="menu.howTo"></button>
         <button id="looksBtn" class="own tape" data-s="looks.button"></button>
+        <button id="tvBtn" class="pin"><span data-s="tv.menu"></span><small data-s="tv.menuSub"></small></button>
       </div>
       <div class="status" id="menuStatus"></div>
       <div class="iosTip hidden" id="iosTip"></div>
@@ -170,6 +173,26 @@
     <div class="split"><button id="toLobbyBtn" class="hidden" data-s="end.toLobby"></button><button id="endLeaveBtn" data-s="end.leave"></button></div>
   </div>
 </div>
+
+<div id="tvAsk" class="screen hidden">
+  <div class="tvAskBox">
+    <h1 data-s="tv.ask"></h1>
+    <button id="tvStart" class="plate" data-s="tv.party" disabled></button>
+    <p data-s="tv.partySub"></p>
+    <div class="note tape">
+      <div data-s="tv.watch"></div>
+      <div class="row"><input id="tvCode" maxlength="6" inputmode="numeric" data-ph="menu.codePlaceholder" autocomplete="off"><button id="tvWatch" class="own" data-s="tv.watchGo" disabled></button></div>
+    </div>
+    <div class="status" id="tvStatus"></div>
+    <button id="tvBack" data-s="tv.back"></button>
+  </div>
+</div>
+<div id="tvLobby" class="hidden"></div>
+<div id="tvAir" class="hidden"></div>
+<div id="tvEnd" class="hidden"></div>
+<div id="tvIntro" class="hidden"></div>
+<div id="tvMenu" class="hidden"><div><h2 data-s="tv.paused"></h2><button id="tvResume" data-s="tv.resume"></button><button id="tvStop"></button><button id="tvQuit"></button></div></div>
+<button id="tvMenuBtn" data-s="tv.paused"></button>
 
 <div id="rotate" data-s="menu.rotate"></div>
 

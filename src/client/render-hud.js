@@ -3,7 +3,7 @@
 // Phones and tablets stay at 1. HZ also drives the CSS var --h for the HUD's buttons and alerts.
 let HZ = 1;
 function syncHudScale() {
-  const z = inputMode !== 'pc' || W < 1000 || H < 600 ? 1 : H >= 950 && W >= 1500 ? 1.9 : 1.45;
+  const z = tv ? H / 450 : inputMode !== 'pc' || W < 1000 || H < 600 ? 1 : H >= 950 && W >= 1500 ? 1.9 : 1.45;
   if (z !== HZ) { HZ = z; document.documentElement.style.setProperty('--h', z); }
 }
 function fmtTime(s) { s = Math.max(0, s | 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
@@ -23,35 +23,50 @@ function pixBar(x, y, w, h, frac, color, segs) {
   }
 }
 function shadowText(t, x, y, color) { ctx.fillStyle = '#191320'; ctx.fillText(t, x + 2, y + 2); ctx.fillStyle = color; ctx.fillText(t, x, y); }
-// ---------- Boost bar: the button fills and drains; a small bar under your ship shows it where you're looking ----------
-let boostLook = '';
-function drawBoost() {
-  const s = me || {}, en = s.en === undefined ? (info.en === undefined ? 1 : info.en) : s.en;
-  const locked = !!s.bl, oc = info.oc > 0, pct = Math.round(en * 50) * 2;
-  const color = oc ? '#efb144' : locked ? '#c9333d' : '#86c9a4';
-  const look = pct + color;
+// ---------- Boost: a row of arrows that burns down under your ship, and the button drains with it ----------
+const CHEV = [0, 1, 2, 1, 0], BOOST_COL = '#d9692f';
+function arrowBar(x, y, n, frac, color, locked) { // n arrows of 2 px pixels, 8 px apart
+  x = Math.round(x); y = Math.round(y);
+  const cut = x + frac * (n * 8 + 4), left = x;
+  ctx.fillStyle = locked === 2 ? '#fffaf0' : locked ? '#c9333d' : '#191320'; ctx.fillRect(x - 4, y - 4, n * 8 + 10, 18); // locked: red rim (2 = blink)
+  if (locked) { ctx.fillStyle = '#191320'; ctx.fillRect(x - 2, y - 2, n * 8 + 6, 14); }
+  for (let i = 0; i < n; i++) CHEV.forEach((o, r) => {
+    const px = left + i * 8 + o * 2, w = Math.max(0, Math.min(6, Math.round(cut - px)));
+    if (w < 6) { ctx.fillStyle = locked === 2 ? '#c9333d' : locked ? '#69677c' : '#43314d'; ctx.fillRect(px, y + r * 2, 6, 2); }
+    if (w) { ctx.fillStyle = color; ctx.fillRect(px, y + r * 2, w, 2); }
+  });
+  if (locked) { ctx.fillStyle = '#efb144'; ctx.fillRect(x + Math.round((n * 8 + 4) * BOOST_UNLOCK) - 1, y - 4, 2, 18); } // boost comes back at this post
+}
+let boostLook = '', boostWas = 0, boostReadyAt = -9;
+function boostState() {
+  const s = me || {}, locked = !!s.bl, oc = info.oc > 0;
+  let en = s.en === undefined ? (info.en === undefined ? 1 : info.en) : s.en;
+  if (mePrev && mePrev.en !== undefined && s.en !== undefined) en = mePrev.en + (en - mePrev.en) * Math.min(1, acc / DT); // smooth between ticks
+  if (boostWas && !locked) boostReadyAt = time;
+  boostWas = locked;
+  const ready = time - boostReadyAt < 0.3, held = locked && boostHeld(), blink = held && time * 5 % 1 < 0.5; // still pressing an empty bar: everything blinks until you let go
+  return { en, locked: blink ? 2 : locked ? 1 : 0, held, oc, ready, color: oc ? '#efb144' : locked ? '#fffaf0' : ready ? '#fffaf0' : BOOST_COL };
+}
+function drawBoost(b) {
+  const pct = Math.round(b.en * 50) * 2, look = pct + b.color + b.locked + b.held;
   if (look !== boostLook) {
     boostLook = look;
-    const b = $('boostBtn');
-    // a solid key that empties from the top: a hard edge, no gradient fade
-    b.style.background = `linear-gradient(to top, ${oc ? '#d9692f' : locked ? '#94402f' : '#2f6f73'} ${pct}%, #2a2036 ${pct}%)`;
-    $('boostLabel').textContent = locked ? STRINGS.hud.boostEmpty : STRINGS.hud.boost;
+    const fill = b.oc ? '#efb144' : b.locked ? '#a5a2ad' : b.ready ? '#efb144' : '#d9692f', mark = Math.round(BOOST_UNLOCK * 100);
+    // a solid key that empties from the top with a hard edge. Locked: grey, with a line where boost comes back
+    $('boostBtn').style.background = (b.locked ? `linear-gradient(to top, transparent ${mark}%, #efb144 ${mark}% ${mark + 4}%, transparent ${mark + 4}%), ` : '') + `linear-gradient(to top, ${fill} ${pct}%, ${b.locked === 2 ? '#c9333d' : b.locked ? '#94402f' : '#2a2036'} ${pct}%)`;
+    $('boostLabel').textContent = b.held ? STRINGS.hud.boostLetGo : b.locked ? STRINGS.hud.boostEmpty : STRINGS.hud.boost;
   }
-  if (renderMe && (en < 0.995 || oc)) {
-    const w = 40, x = Math.round(SX(renderMe.x) / HZ - w / 2), y = Math.round((SY(renderMe.y) + 24 * scale) / HZ + 10);
-    ctx.fillStyle = '#191320'; ctx.fillRect(x - 2, y - 2, w + 4, 8);
-    ctx.fillStyle = color; ctx.fillRect(x, y, Math.round(w * en), 4);
-    if (locked) ctx.fillRect(x + Math.round(w * BOOST_UNLOCK), y - 3, 2, 10); // boost comes back at this mark
+  if (renderMe && (b.en < 0.995 || b.oc)) {
+    const x = Math.round(SX(renderMe.x) / HZ - 22), fd = global && global.fd && global.fd[0] === myId ? 22 : 0; // below the Final Delivery line
+    const y = Math.round((SY(renderMe.y) + 24 * scale) / HZ + 13 + fd);
+    arrowBar(x, y, 5, b.en, b.color, b.locked);
   }
 }
 // Computer: nobody clicks a boost button there, so it is a small bar with its key beside the health bars
-function drawBoostKey(x, y) {
-  const s = me || {}, en = s.en === undefined ? (info.en === undefined ? 1 : info.en) : s.en, locked = !!s.bl;
-  const color = info.oc > 0 ? '#efb144' : locked ? '#c9333d' : '#86c9a4';
-  pixBar(x, y, 74, 8, en, color, 5);
-  if (locked) { ctx.fillStyle = color; ctx.fillRect(Math.round(x + 74 * BOOST_UNLOCK), y - 3, 2, 14); }
+function drawBoostKey(x, y, b) {
+  arrowBar(x, y - 2, 9, b.en, b.color, b.locked);
   ctx.font = '400 15px "Jersey 10", monospace'; ctx.textAlign = 'left';
-  shadowText(`${locked ? STRINGS.hud.boostEmpty : STRINGS.hud.boost} · ${STRINGS.hud.boostKey}`, x, y - 7, locked ? color : '#f5e6c4');
+  shadowText(`${b.held ? STRINGS.hud.boostLetGo : b.locked ? STRINGS.hud.boostEmpty : STRINGS.hud.boost} · ${STRINGS.hud.boostKey}`, x, y - 9, b.locked ? '#c9333d' : '#f5e6c4');
 }
 // 9x7 pixel icon for each weapon, used in the shop, on the swap button and in the kill feed
 const WEAPON_ICONS = {
@@ -74,27 +89,59 @@ function bitsSVG(rows, px) {
   rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '#') r += `<rect x="${x}" y="${y}" width="1" height="1"/>`; });
   return `<svg class="pxi" viewBox="0 0 ${rows[0].length} ${rows.length}" width="${rows[0].length * px}" height="${rows.length * px}" fill="currentColor" shape-rendering="crispEdges">${r}</svg>`;
 }
-const BUBBLE_BITS = ['..###..', '.#...#.', '#.....#', '#.....#', '#.....#', '.#...#.', '..###..'];
+const BUBBLE_BITS = ICONS.bubble; // Art's icon, also on the How to Play page
 function drawBits(rows, x, y, px, color) {
   ctx.fillStyle = color;
   rows.forEach((row, iy) => { for (let ix = 0; ix < row.length; ix++) if (row[ix] === '#') ctx.fillRect(x + ix * px, y + iy * px, px, px); });
 }
-// ---------- Sniper charge bar: around the right stick on phones, under the crosshair on computers ----------
-let chargeShown = 0, snipeShots = 0;
+// ---------- Sniper charge: a dial of ten pips, around your ship on phones, around the crosshair on computers ----------
+let chargeShown = 0, snipeShots = 0, spillFrom = 0, spillAt = -9;
 try { snipeShots = Number(localStorage.getItem('aa_snipes')) || 0; } catch (_) {}
 function myCharging() {
   const mine = info && info.al && info.w === W_SNIPER ? myShipArr() : null, target = mine ? mine[14] / 10 : 0;
   if (!target) {
     if (chargeShown >= 0.99 && snipeShots < 3) { snipeShots++; try { localStorage.setItem('aa_snipes', snipeShots); } catch (_) {} }
     chargeShown = 0;
-  } else chargeShown = target >= 1 ? 1 : Math.max(chargeShown + (target - chargeShown) * 0.3, target - 0.1);
+    spillAt = -9;
+  } else if (target < chargeShown - 0.05) { spillFrom = chargeShown; spillAt = time; chargeShown = target; } // swung the aim too fast: it drops at once
+  else chargeShown = target >= 1 ? 1 : Math.max(chargeShown + (target - chargeShown) * 0.3, target - 0.1);
   return chargeShown;
 }
-function drawChargeBar(cx, y, c) {
-  const full = c >= 0.99, flash = full && Math.sin(time * 22) > 0;
-  pixBar(cx - 60, y, 120, 10, c, full ? (flash ? '#ffffff' : '#c9333d') : '#efb144', 10);
-  if (full) stickLabel(STRINGS.hud.release, cx, y - 9, flash ? '#ffffff' : '#c9333d', 15);
-  else if (snipeShots < 3) stickLabel(STRINGS.hud.charging, cx, y - 9, '#efb144', 11);
+let fullAt = -9;
+function drawChargeDial(cx, cy, r, c) {
+  const full = c >= 0.99;
+  if (!full) fullAt = -9; else if (fullAt < 0) fullAt = time;
+  const on = full && (time - fullAt < 0.12 || Math.sin(time * 22) > 0), R = full ? r + (time - fullAt < 0.12 ? 8 : 3) : r;
+  for (let i = 0; i < 10; i++) { // open at the bottom, where the boost arrows are
+    const a = Math.PI * (0.8 + 1.4 * i / 9), lit = c * 10 > i + 0.5, lost = !lit && time - spillAt < 0.3 && spillFrom * 10 > i + 0.5, z = lit || lost ? 8 : 4;
+    const x = Math.round((cx + Math.cos(a) * R) / 2) * 2 - z / 2, y = Math.round((cy + Math.sin(a) * R) / 2) * 2 - z / 2;
+    ctx.fillStyle = '#191320'; ctx.fillRect(x - 2, y - 2, z + 4, z + 4);
+    ctx.fillStyle = lost ? '#c9333d' : lit ? full ? on ? '#fffaf0' : '#c9333d' : '#efb144' : '#a5a2ad'; ctx.fillRect(x, y, z, z);
+  }
+  if (full) stickLabel(STRINGS.hud.release, cx, cy - r - 13, on ? '#fffaf0' : '#efb144', 15);
+  else if (snipeShots < 3) stickLabel(STRINGS.hud.charging, cx, cy - r - 11, '#efb144', 11);
+}
+// ---------- Bubble shield: jumps in when you get one, breaks into pieces when it is gone ----------
+let bubHad = 0, bubAt = -9;
+function drawBubbleIcon(x, y) { // x, y = middle
+  const bb = info.bb ? 1 : 0, t = time - bubAt;
+  if (bb !== bubHad) { bubHad = bb; bubAt = time; return; }
+  const n = BUBBLE_BITS.length;
+  if (bb) {
+    const px = t < 0.12 ? 5 : t < 0.24 ? 4 : 3, half = Math.round(n * px / 2);
+    ctx.fillStyle = '#191320'; // a dark round backing keeps it readable over rocks and fire
+    ctx.fillRect(x - half - 2, y - half + 2 * px, n * px + 4, (n - 4) * px); ctx.fillRect(x - half + 2 * px, y - half - 2, (n - 4) * px, n * px + 4);
+    ctx.fillRect(x - half + px - 2, y - half + px - 2, (n - 2) * px + 4, (n - 2) * px + 4);
+    drawBits(BUBBLE_BITS, x - half, y - half, px, t < 0.5 && Math.sin(t * 40) > 0 ? '#fffaf0' : '#86c9a4');
+    ctx.fillStyle = '#fffaf0'; ctx.fillRect(x - half + 2 * px, y - half + 2 * px, px, px);
+  } else if (t < 0.7) {
+    const out = 1 + Math.floor(t * 12) / 5;
+    BUBBLE_BITS.forEach((row, iy) => { for (let ix = 0; ix < n; ix++) if (row[ix] === '#' && (t < 0.35 || (ix + iy) % 2)) {
+      const px = Math.round(x + (ix - n / 2) * 3 * out), py = Math.round(y + (iy - n / 2) * 3 * out);
+      ctx.fillStyle = '#191320'; ctx.fillRect(px - 1, py - 1, 5, 5);
+      ctx.fillStyle = t < 0.15 ? '#fffaf0' : '#c9333d'; ctx.fillRect(px, py, 3, 3);
+    } });
+  }
 }
 
 // ---------- Contract: shown for a few seconds when it is new or moves on (always in the leaderboard) ----------
@@ -205,7 +252,7 @@ function hudSheet(shipList) {
     drawBits(weaponIcon(k.w === undefined ? 0 : k.w), x + 6, y - 11, 2, '#f5e6c4'); x += mw;
     shadowText(vn, x, y, pcolor(k.v));
   });
-  if (!info || !info.al) return;
+  if (!info || !info.al) { bubHad = boostWas = 0; bubAt = -9; return; }
   // bottom bars
   const bw = 220, bx = W / 2 - bw / 2, by = H - 20;
   const cf = Math.min(1, info.cu / info.cap), hf = info.h / info.mh;
@@ -214,13 +261,12 @@ function hudSheet(shipList) {
   pixBar(bx + bw / 2 + 5, by - 17, bw / 2 - 5, 8, Math.min(1, hf), hf > 0.4 ? '#86c9a4' : '#c9333d', 6); // hull
   ctx.font = '400 15px "Jersey 10", monospace'; ctx.textAlign = 'center';
   if (mode !== 'gun') shadowText(say(cf >= 0.999 ? STRINGS.hud.cargoFull : STRINGS.hud.cargo, { units: Math.floor(info.cu), cap: info.cap, value: info.cv }), W / 2, by - 27, '#f5e6c4');
-  drawBoost();
-  if (inputMode === 'pc') drawBoostKey(bx + bw + 16, by);
+  const boost = boostState();
+  drawBoost(boost);
+  if (inputMode === 'pc') drawBoostKey(bx + bw + 16, by, boost);
+  else if (renderMe) { const c = myCharging(); if (c > 0) drawChargeDial(SX(renderMe.x), SY(renderMe.y), 24 * scale + 24, c); }
   drawStatus(bx, by);
-  if (info.bb) { // bubble shield is up: it takes the next hit for you
-    drawBits(BUBBLE_BITS, bx - 40, by - 22, 4, '#86c9a4');
-    ctx.fillStyle = '#fffaf0'; ctx.fillRect(bx - 32, by - 14, 4, 4);
-  }
+  drawBubbleIcon(bx - 26, by - 8);
   // edge arrows
   const targets = [];
   const home = bases.find(b => b[0] === info.tm);
@@ -238,7 +284,7 @@ function hudSheet(shipList) {
     const t = Math.min(hw / Math.abs(Math.cos(ang) || 1e-6), hh / Math.abs(Math.sin(ang) || 1e-6));
     const ay = Math.max(70, Math.min(H - 84, H / 2 + Math.sin(ang) * t));
     let ax = W / 2 + Math.cos(ang) * t;
-    if (ay > H - 250) ax = Math.min(ax, W - SAR - 175); // keep clear of the BOOST / DECOY / swap buttons
+    if (ay > H - 250) ax = Math.min(ax, W - SAR - (info.wh ? 236 : 172)); // keep clear of the BOOST / DECOY / swap buttons
     ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang);
     ctx.fillStyle = color; ctx.globalAlpha = 0.9;
     ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-6, 8); ctx.lineTo(-6, -8); ctx.closePath(); ctx.fill();
@@ -284,29 +330,46 @@ function minimapSheet(shipList) {
   if (renderMe) { ctx.fillStyle = '#fff'; circle(cx + renderMe.x * f, cy + renderMe.y * f, 3); ctx.fill(); }
   ctx.restore();
 }
+// The TV's radar: where everybody is, and the piece of it that is on screen
+function drawTvRadar(list, x, y, r) {
+  if (!castUi || !castUi.graphics || cast.vote) return;
+  const f = (r - 6) / MAP_R, k = r / 115, dot = (px, py, d) => ctx.fillRect(Math.round(x + px * f - d * k / 2), Math.round(y + py * f - d * k / 2), Math.round(d * k), Math.round(d * k));
+  ctx.save();
+  ctx.fillStyle = '#191320'; circle(x, y, r); ctx.fill();
+  ctx.fillStyle = '#2a2036'; circle(x, y, r - 5 * k); ctx.fill();
+  ctx.fillStyle = '#43314d'; for (const n of world.neb) { circle(x + n[0] * f, y + n[1] * f, n[2] * f); ctx.fill(); }
+  if (global) { ctx.strokeStyle = '#efb144'; ctx.lineWidth = 3 * k; for (const e of global.ev) if (e[4] && time * 2 % 1 < 0.7) { circle(x + e[2] * f, y + e[3] * f, Math.max(8 * k, Math.min(e[4], 300) * f)); ctx.stroke(); } }
+  for (const b of bases) { ctx.fillStyle = b[5]; dot(b[1], b[2], 12); ctx.fillStyle = '#2a2036'; dot(b[1], b[2], 6); }
+  const on = cast.shot.ids || [];
+  for (const s of list) {
+    if (!(s.flags & 1) || s.owner) continue;
+    const p = players.get(s.id);
+    if (on.includes(s.id)) { ctx.fillStyle = '#fffaf0'; dot(s.x, s.y, 16); }
+    ctx.fillStyle = p ? p.color : '#f5e6c4'; dot(s.x, s.y, 10);
+  }
+  circle(x, y, r - 5 * k); ctx.clip(); // the camera's frame
+  const w = W / scale * f, h = H / scale * f;
+  ctx.strokeStyle = '#f5e6c4'; ctx.lineWidth = 2 * k; ctx.strokeRect(x + cam.x * f - w / 2, y + cam.y * f - h / 2, w, h);
+  ctx.restore();
+}
 function stickLabel(text, x, y, color, size = 12) {
   ctx.font = `400 ${size + 3}px "Jersey 10", monospace`; ctx.textAlign = 'center';
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(25,19,32,0.85)'; ctx.lineJoin = 'round';
   ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
 }
 function drawStick(s) {
-  const right = s === sticks.R, charge = right ? myCharging() : 0;
   if (s.id === null) return;
-  const mag = Math.hypot(s.x, s.y), firing = right && mag >= 0.7;
-  ctx.strokeStyle = firing ? 'rgba(217,105,47,0.7)' : 'rgba(245,230,196,0.28)'; ctx.lineWidth = 2;
+  const right = s === sticks.R, mag = Math.hypot(s.x, s.y), firing = right && mag >= 0.7, boosting = !right && s.boost;
+  ctx.strokeStyle = firing || boosting ? 'rgba(217,105,47,0.7)' : 'rgba(245,230,196,0.28)'; ctx.lineWidth = 2;
   circle(s.ox, s.oy, STICK_R); ctx.stroke();
   if (right) { // fire threshold ring
     ctx.strokeStyle = firing ? 'rgba(217,105,47,0.6)' : 'rgba(217,105,47,0.35)'; ctx.setLineDash([4, 5]);
     circle(s.ox, s.oy, STICK_R * 0.7); ctx.stroke(); ctx.setLineDash([]);
   }
-  ctx.fillStyle = firing ? 'rgba(217,105,47,0.6)' : 'rgba(245,230,196,0.35)';
+  ctx.fillStyle = firing || boosting ? 'rgba(217,105,47,0.6)' : 'rgba(245,230,196,0.35)';
   circle(s.ox + s.x * STICK_R, s.oy + s.y * STICK_R, 22); ctx.fill();
-  if (charge > 0 && inputMode === 'touch') {
-    ctx.strokeStyle = charge >= 0.99 ? '#c9333d' : '#efb144'; ctx.lineWidth = 7;
-    ctx.beginPath(); ctx.arc(s.ox, s.oy, STICK_R + 9, -Math.PI / 2, -Math.PI / 2 + charge * Math.PI * 2); ctx.stroke();
-    drawChargeBar(Math.max(70, Math.min(W - SAR - 70, s.ox)), Math.max(80, s.oy - STICK_R - 34), charge);
-  } else if (firing) stickLabel(STRINGS.hud.fire, s.ox, s.oy - STICK_R - 10, '#d9692f', 13);
-  else if (right && aimHold > 0.8 && !usedStick.R && inputMode === 'touch') stickLabel(STRINGS.hud.pushFurther, s.ox, s.oy - STICK_R - 10, '#efb144');
+  if (firing && info && info.w !== W_SNIPER) stickLabel(STRINGS.hud.fire, s.ox, s.oy - STICK_R - 10, '#d9692f', 13); // a sniper fires when you let go
+  else if (right && !firing && aimHold > 0.8 && !usedStick.R && inputMode === 'touch') stickLabel(STRINGS.hud.pushFurther, s.ox, s.oy - STICK_R - 10, '#efb144');
 }
 // Computer: a small key legend until you've moved and fired a bit
 function drawKeyLegend() {
@@ -329,7 +392,7 @@ function drawCrosshair() {
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) strokeLine(x + dx * 13, y + dy * 13, x + dx * 19, y + dy * 19);
   ctx.fillStyle = c; ctx.fillRect(x - 1, y - 1, 2, 2);
   const charge = myCharging();
-  if (charge > 0) drawChargeBar(x, y + 40, charge);
+  if (charge > 0) drawChargeDial(x, y, 32, charge);
   ctx.restore();
 }
 // Ghost sticks that show where to put your thumbs until you've used them

@@ -6,9 +6,9 @@ document.title = STRINGS.gameName;
 $('iosTip').innerHTML = say(STRINGS.menu.iosTip, { share: '<span id="shareIcon"></span>' });
 
 // ---------- Screens ----------
-function setMenuStatus(t) { $('menuStatus').textContent = t; }
-function updateButtons() { $('createBtn').disabled = !connected; $('joinBtn').disabled = !connected; $('practiceBtn').disabled = !connected; $('howPractice').disabled = !connected; }
-function hideAll() { for (const id of ['menu', 'lobby', 'end', 'howto']) $(id).classList.add('hidden'); $('ui').classList.add('hidden'); document.body.classList.remove('playing'); }
+function setMenuStatus(t) { $('menuStatus').textContent = $('tvStatus').textContent = t; }
+function updateButtons() { for (const id of ['createBtn', 'joinBtn', 'practiceBtn', 'howPractice', 'tvStart', 'tvWatch']) $(id).disabled = !connected; }
+function hideAll() { for (const id of ['menu', 'lobby', 'end', 'howto', 'tvAsk', 'tvLobby', 'tvEnd', 'tvMenu']) $(id).classList.add('hidden'); $('ui').classList.add('hidden'); document.body.classList.remove('playing'); }
 function resetGame() {
   me = null; mePrev = null; info = null; global = null; pending = []; snaps = [];
   bases = []; loot = []; particles = []; floaters = []; killfeed = []; shots = []; pjSeen.clear();
@@ -16,8 +16,13 @@ function resetGame() {
   world = { ast: new Map(), walls: [], neb: [], gates: [] };
   seenEvents.clear(); boardOpen = false; shopDismissed = false;
 }
+function tvOff() { if (typeof castStop === 'function') castStop(); castUiStop(); tvStopShow(); } // the broadcast and its shows end
 function showMenu(msg) {
   phase = 'menu';
+  if (tv) tvMode(0);
+  tvOff();
+  if (party && party.party && lobbyCode) inviteMenu(lobbyCode); // the party goes on: one tap brings you back
+  party = null;
   myId = null; lobbyCode = null; hostId = null; players = new Map();
   resetGame(); hideAll();
   $('menu').classList.remove('hidden');
@@ -27,11 +32,13 @@ function showMenu(msg) {
 }
 function showLobby() {
   phase = 'lobby'; resetGame(); hideAll();
+  if (tv) { tvOff(); tvShown = ''; if (tvRestarted) { tvRestarted = 0; tvNotice(STRINGS.tv.restarted); } return; }
   $('lobby').classList.remove('hidden');
   $('lobbyStatus').textContent = '';
 }
 function enterGame() {
   phase = 'playing'; resetGame(); hideAll();
+  if (tv) { tvStopShow(); tvShown = ''; if (typeof castStart === 'function') castStart(); else castUiStart(); return; }
   careerDue = true; careerGain = null;
   gameStartAt = performance.now(); twistShown = false; ctSeen = ''; ctAt = 0;
   $('emotes').classList.add('hidden');
@@ -45,6 +52,7 @@ function enterGame() {
 }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 function renderLobby() {
+  if (tv) return tvLobby();
   $('lobbyCode').textContent = lobbyCode || '------';
   const list = [...players.values()].sort((a, b) => (mode === 'team' ? a.ti - b.ti : 0) || a.slot - b.slot);
   const isHost = hostId === myId;
@@ -84,6 +92,7 @@ function renderLobby() {
   $('addBotBtn').disabled = list.length >= 8;
   $('startBtn').classList.toggle('hidden', !isHost);
   $('waitMsg').classList.toggle('hidden', isHost);
+  $('waitMsg').textContent = tvParty() ? STRINGS.tv[party.soon ? 'phoneSoon' : 'phoneWait'] : STRINGS.lobby.waiting;
   renderPickers(isHost);
 }
 // ---------- Match length and twist: the host picks, everyone sees ----------
@@ -118,7 +127,8 @@ function showEnd() {
   $('end').classList.remove('hidden');
   const r = results;
   if (!r) return;
-  $('endTitle').textContent = r.winner === 'Draw' ? STRINGS.end.draw : say(STRINGS.end.wins, { name: r.teams ? (r.winner === 'Blue' ? STRINGS.end.blue : STRINGS.end.red) : r.winner });
+  if (tv) return tvEnd(r);
+  $('endTitle').textContent = r.winner === 'Draw' ? STRINGS.end.draw : say(STRINGS.end.wins, { name: r.teams ? (r.teams[0] > r.teams[1] ? STRINGS.end.blue : STRINGS.end.red) : r.winner });
   const teams = $('endTeams');
   teams.classList.toggle('hidden', !r.teams);
   teams.innerHTML = '';
@@ -159,6 +169,8 @@ function renderRematch() {
   $('againBtn').disabled = !isHost && ready;
   $('toLobbyBtn').classList.toggle('hidden', !isHost);
   $('endWait').textContent = re.length ? say(STRINGS.end.wantRematch, { n: re.length, total: humans }) : ready ? STRINGS.end.ready : '';
+  $('againBtn').classList.toggle('hidden', tvParty());
+  if (tvParty()) $('endWait').textContent = STRINGS.tv[party.soon ? 'phoneSoon' : 'phoneRematch'];
 }
 
 const IS_IPHONE = /iPhone|iPod/.test(navigator.userAgent);
@@ -295,7 +307,11 @@ $('addBotBtn').onclick = () => sendMsg({ t: 'addbot', d: botDiff });
 $('startBtn').onclick = () => { goFullscreen(); sendMsg({ t: 'start' }); };
 $('leaveBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
 $('endLeaveBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
-$('quitBtn').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
+// Leaving a match asks first, and "Stay" takes the place of the button you just pressed: a double tap never quits
+function askLeave(on) { $('boardBtns').classList.toggle('hidden', on); $('boardAsk').classList.toggle('hidden', !on); }
+$('quitBtn').onclick = () => askLeave(true);
+$('quitNo').onclick = () => askLeave(false);
+$('quitYes').onclick = () => { clearSess(); sendMsg({ t: 'leave' }); showMenu(''); };
 $('againBtn').onclick = () => sendMsg(hostId === myId ? { t: 're', now: 1 } : { t: 're' });
 $('toLobbyBtn').onclick = () => sendMsg({ t: 'again' });
 $('shareBtn').onclick = () => {
@@ -317,7 +333,7 @@ let crtOn = true;
 try { crtOn = localStorage.getItem('aa_crt') !== '0'; } catch (_) {}
 document.body.classList.toggle('nocrt', !crtOn); $('crtChk').checked = crtOn;
 $('crtChk').onchange = () => { crtOn = $('crtChk').checked; document.body.classList.toggle('nocrt', !crtOn); try { localStorage.setItem('aa_crt', crtOn ? '1' : '0'); } catch (_) {} };
-$('muteBtn').onclick = e => { e.stopPropagation(); $('volPanel').classList.toggle('hidden'); };
+$('muteBtn').onclick = e => { e.stopPropagation(); $('volParty').classList.toggle('hidden', tv || !tvParty()); $('volPanel').classList.toggle('hidden'); };
 for (const id of ['volM', 'volS']) {
   $(id).oninput = () => { SND.setVol($('volM').value / 100, $('volS').value / 100); updateMuteBtn(); };
   $(id).onchange = () => { if (id === 'volS') SND.play('coin'); };
@@ -336,7 +352,15 @@ $('tabWp').onclick = () => { shopTab = 'wp'; shopKey = ''; };
 $('tabIt').onclick = () => { shopTab = 'it'; shopKey = ''; };
 try { $('nameInput').value = localStorage.getItem('aa_name') || ''; } catch (_) {}
 const urlCode = new URLSearchParams(location.search).get('code');
-if (urlCode) $('codeInput').value = urlCode.replace(/\D/g, '').slice(0, 6);
+// Invited (a link or a QR code with a lobby code): Join becomes the big button, making your own lobby the small one
+function inviteMenu(code) {
+  $('codeInput').value = code.replace(/\D/g, '').slice(0, 6);
+  const cork = document.querySelector('.cork'), join = $('joinNote');
+  if ($('codeInput').value.length !== 6 || join.parentNode === cork) return;
+  join.replaceWith($('createBtn')); cork.prepend(join); cork.classList.add('invited');
+  $('createBtn').className = 'pin'; $('joinBtn').className = 'plate';
+}
+if (urlCode) inviteMenu(urlCode);
 
 // ---------- Pilot career: XP, rank and personal bests, saved on this device only ----------
 let career = { xp: 0, m: 0, k: 0, bp: 0, bk: 0 }, careerDue = false, careerGain = null;
@@ -364,7 +388,7 @@ function endCareer(r) {
   if (careerDue && mine >= 0) {
     careerDue = false; fresh = true;
     const s = r.standings[mine], C = STRINGS.career, before = career.xp;
-    const parts = [[C.xpMatch, 10 * (lobbyOpts.len || 15)], [C.xpKills, 20 * s[5]], [C.xpPoints, Math.round(mode === 'gun' ? s[4] * 25 : s[4] / 20)], [C.xpPlace, [150, 90, 50][mine] || 0]];
+    const parts = [[C.xpMatch, Math.round(10 * (lobbyOpts.len || 15))], [C.xpKills, 20 * s[5]], [C.xpPoints, Math.round(mode === 'gun' ? s[4] * 25 : s[4] / 20)], [C.xpPlace, [150, 90, 50][mine] || 0]];
     const gain = parts.reduce((a, p) => a + p[1], 0);
     const best = career.m > 0 && ((mode !== 'gun' && s[4] > career.bp) || s[5] > career.bk);
     career.xp += gain; career.m++; career.k += s[5]; if (mode !== 'gun') career.bp = Math.max(career.bp, s[4]); career.bk = Math.max(career.bk, s[5]);
@@ -536,6 +560,7 @@ function updatePanels() {
   $('tabIt').classList.toggle('on', shopTab === 'it');
   // leaderboard
   $('board').classList.toggle('hidden', !boardOpen);
+  if (!boardOpen) askLeave(false);
   $('board').classList.toggle('side', dead);
   if (boardOpen && global) {
     const key = JSON.stringify(global.lb) + JSON.stringify(global.ts) + JSON.stringify(info.ct);

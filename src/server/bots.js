@@ -137,33 +137,36 @@ function steer(p, tx, ty, stop, inp) {
 // Sniper bots hold until their chosen charge and a clear line, then let go (which fires).
 function botSniper(l, p, tg, d, inp) {
   const ai = p.ai, sk = BOT_SKILL[p.diff], clear = lineClear(l, p.x, p.y, tg.x, tg.y);
+  // they aim at where you were a moment ago, flying on straight: a late swerve or boost beats them
+  if (ai.seenOf !== tg) { ai.seenOf = tg; ai.seen = []; }
+  const seen = ai.seen;
+  seen.push([tg.x, tg.y, tg.vx || 0, tg.vy || 0]); if (seen.length > [8, 7, 5][p.diff]) seen.shift();
   if (p.charge <= 0) {
-    ai.want = [rand(0.4, 0.8), rand(0.6, 1), 1][p.diff]; ai.holdT = 0;
+    ai.want = [rand(0.4, 0.8), rand(0.6, 1), 1][p.diff]; ai.holdT = 0; ai.steadyT = rand(0.05, 0.45); ai.err = rand(-sk.err, sk.err) * 0.85;
     // good bots let go early when a part charge is already enough to finish the target off
     const w = WEAPONS.sniper, need = ((tg.hull + tg.shield) / p.dmgMul - w.minDmg) / (w.maxDmg - w.minDmg);
-    if (p.diff >= 1 && need < 0.9 && !tg.bub) ai.want = Math.max(w.minCharge + 0.1, Math.sqrt(Math.max(0, need)) + 0.05);
-    if (p.fireCd > 0 || d > WEAPONS.sniper.range * 0.95 || !clear) { inp.ax *= 0.5; inp.ay *= 0.5; }
-    return;
+    if (p.diff >= 1 && need < 0.9 && !tg.bub) ai.want = Math.max(w.minCharge + 0.1, Math.pow(Math.max(0, need), 2 / 3) + 0.05);
+    if (p.fireCd > 0 || d > WEAPONS.sniper.range * 0.95 || !clear) { inp.ax *= 0.5; inp.ay *= 0.5; return; }
   }
-  if (p.charge > ai.want - 0.3) { // line the shot up carefully just before letting go
-    if (p.charge < 0.7 || ai.err === undefined) ai.err = rand(-sk.err, sk.err) * 0.75;
-    // the shot goes off next tick, so aim where the target will be then
-    const a = Math.atan2(tg.y - p.y + ((tg.vy || 0) - p.vy) * DT, tg.x - p.x + ((tg.vx || 0) - p.vx) * DT) + ai.err;
-    ai.aimX = inp.ax = Math.cos(a); ai.aimY = inp.ay = Math.sin(a);
-  }
+  // the line settles onto the target while the charge builds
+  const s = seen[0], t = seen.length * DT, a = Math.atan2(s[1] + s[3] * t - p.y, s[0] + s[2] * t - p.x) + ai.err * (2 - p.charge);
+  ai.aimX = inp.ax = Math.cos(a); ai.aimY = inp.ay = Math.sin(a);
   if (p.charge >= ai.want - 0.001) {
     ai.holdT += DT;
-    if (clear || ai.holdT > 2) { inp.ax = 0; inp.ay = 0; }
+    if ((clear && ai.holdT > ai.steadyT) || ai.holdT > 2) { inp.ax = 0; inp.ay = 0; }
   }
 }
 // Step out of the way of an enemy's charging sniper laser (easy bots do not notice it)
 function dodgeSniper(l, p, inp) {
   if (p.diff < 1) return;
+  const ai = p.ai, noticed = ai.aimedT || 0; ai.aimedT = 0;
   for (const q of l.players.values()) {
     if (!q.alive || q.team === p.team || q.weapon !== 'sniper' || q.charge < (p.diff === 2 ? 0.45 : 0.65)) continue;
     const a = q.holdAim, dx = Math.cos(a), dy = Math.sin(a), rx = p.x - q.x, ry = p.y - q.y;
     const fwd = rx * dx + ry * dy, side = ry * dx - rx * dy;
     if (fwd < 0 || fwd > WEAPONS.sniper.range || Math.abs(side) > 75) continue;
+    ai.aimedT = noticed + DT;
+    if (ai.aimedT < (p.diff === 2 ? 0.25 : 0.45)) return; // needs a moment to react, like a person
     const s = side >= 0 ? 1 : -1;
     inp.mx = -dy * s; inp.my = dx * s;
     if (q.charge > 0.75) inp.b = 1;

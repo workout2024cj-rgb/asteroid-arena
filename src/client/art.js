@@ -58,18 +58,24 @@ function laugh() { // pointing and crying with laughter: Tera shows it when you 
   for (const [x, y] of [[14, 7], [16, 4], [41, 17], [43, 21]]) p.rect(x, y, 2, 2, T);
   return p;
 }
-function keeper(blink, talk) { // the shopkeeper: a big four-eyed toad mechanic with welding goggles and an apron
-  const p = new Pix(84, 84);
+function keeper(blink, talk, mood) { // the shopkeeper: a big four-eyed toad mechanic with welding goggles and an apron. mood = she is on TV: '', bored, thrilled or unimpressed
+  const p = new Pix(84, 84), air = mood !== undefined, wide = mood === 'thrilled' ? 1 : 0, look = { bored: -3, unimpressed: 3 }[mood] || 0;
   p.ell(42, 74, 36, 28, 'm');                         // body
   p.ell(42, 38, 28, 22, 'm').ell(24, 20, 9, 9, 'm').ell(60, 20, 9, 9, 'm'); // head, eye bumps
   p.shade('m', 'g', 't', 1, 3);
   p.ell(42, 47, 22, 9, 'b').shade('b', 'c', 'B', 1, 2);     // pale mouth area
-  p.line(24, 45, 34, 48, 'k').line(34, 48, 52, 48, 'k').line(52, 48, 62, 43, 'k'); if (talk) p.ell(42, 50, 9, 3, 'k').rect(38, 51, 8, 2, 'R'); // crooked grin
-  p.rect(54, 48, 3, 3, 'y');                           // gold tooth
-  p.line(60, 46, 71, 42, 'c').ell(74, 40, 4, 4, 'R').rect(72, 38, 2, 1, 'w'); // lollipop
-  for (const x of [24, 60]) p.ell(x, 20, 6, 6, 'y').rect(x - 1, 16, 3, 9, 'k').set(x + 2, 17, 'w');
-  p.rect(16, 17, 17, 3, 'm').rect(16, 19, 17, 1, 't');    // one sleepy eyelid
-  if (blink) for (const x of [24, 60]) p.ell(x, 20, 7, 6, 'm').rect(x - 5, 21, 11, 1, 'k');
+  if (air && talk) p.ell(42, 48, 6 + talk * 4, talk * 3, 'k').rect(36, 47 + talk * 2, 12, 2, 'R').rect(48, 48 - talk * 2, 3, 3, 'y');
+  else if (wide) p.poly([[24, 42], [60, 42], [52, 52], [32, 52]], 'k').rect(27, 43, 30, 2, 'w').rect(36, 49, 12, 2, 'R').rect(48, 43, 3, 3, 'y');
+  else if (look) p.line(27, 48 + (look > 0) * 3, 36, 48, 'k').line(36, 48, 50, 48, 'k').line(50, 48, 58, 48 + (look > 0) * 3, 'k').rect(50, 49, 3, 3, 'y');
+  else { p.line(24, 45, 34, 48, 'k').line(34, 48, 52, 48, 'k').line(52, 48, 62, 43, 'k'); if (talk) p.ell(42, 50, 9, 3, 'k').rect(38, 51, 8, 2, 'R'); p.rect(54, 48, 3, 3, 'y'); } // crooked grin, gold tooth
+  if (!air) p.line(60, 46, 71, 42, 'c').ell(74, 40, 4, 4, 'R').rect(72, 38, 2, 1, 'w'); // lollipop
+  for (const x of [24, 60]) {
+    p.ell(x, 20, 6 + wide, 6 + wide, 'y').rect(x - 1 + look - wide, 16, 3 + wide * 2, 9, 'k').rect(x + 2 + look - wide, 17, 1 + wide, 1 + wide, 'w');
+    // one eyelid for every mood: skin over all of the eye above it, never outside the eye, lower at the sides so it follows the eyeball
+    const lid = look > 0 ? x < 30 ? 22 : 18 : look ? 21 : !wide && x < 30 ? 19 : 0;
+    if (lid) for (let i = -6; i < 7; i++) for (let y = 14, l = lid + (Math.abs(i) > 3); y <= l; y++) if ('ykw'.includes(p.get(x + i, y) || '-')) p.set(x + i, y, y < l ? 'm' : 't');
+    if (blink) p.ell(x, 20, 6, 6, 'm').rect(x - 5, 21, 11, 1, 'k');
+  }
   p.rect(20, 28, 44, 4, 'B').ell(33, 30, 7, 6, 's').ell(33, 30, 5, 4, 'o').ell(51, 30, 7, 6, 's').ell(51, 30, 5, 4, 'o').line(30, 29, 33, 27, 'y').line(48, 29, 51, 27, 'y'); // goggles
   p.poly([[26, 60], [58, 60], [66, 84], [18, 84]], 'r').shade('r', 'o', null, 1, 2); // apron
   p.rect(34, 68, 16, 10, 'B').rect(35, 69, 14, 8, 'r').line(38, 64, 38, 72, 'L', 2).rect(36, 62, 6, 3, 'L').line(45, 65, 45, 72, 'y', 2);
@@ -168,6 +174,69 @@ function paintScene(w, h, d) {
   floorShadow(p, x, y + big.h - 6, big.w); p.put(big, x, y); barrel(p, x + big.w - 8, h - 34); p.put(crate(20, 17), 8, h - 24);
   return still(p, { ship: [x, y, big.w, big.h], floorY: fy });
 }
+// ---- Hangar TV: a scrappy station built from what was lying around ----
+function hazard(p, x, y, w, h) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) p.set(x + i, y + j, (i + j) % 10 < 5 ? 'y' : 'k'); return p; }
+function steel(w, h) { const p = new Pix(w, h).rect(1, 1, w - 2, h - 2, 'S').rect(1, 1, w - 2, 1, 'L').rect(1, h - 3, w - 2, 2, 's'); for (const x of [4, w - 6]) p.rect(x, 4, 2, 2, 's').rect(x, h - 6, 2, 2, 's'); return p.outline(); }
+function paper(w, h) { const p = new Pix(w, h).rect(1, 3, w - 2, h - 4, 'c').rect(1, h - 2, w - 2, 1, 'b').outline(); for (const x of [6, w - 18]) p.rect(x, 0, 12, 5, 'b').rect(x, 0, 12, 1, 'y'); return p; } // held up with tape
+// Tera at her commentator desk, 100 x 98 art pixels
+const TALKING = [0, 1, 2, 1, 2, 0, 1, 2, 2, 1];
+function deskScene(w, h) {
+  const heads = {}, x0 = w - 100 >> 1, y0 = h - 98;
+  const head = (mood, blink, mouth) => heads[[mood, blink, mouth]] = heads[[mood, blink, mouth]] || (() => {
+    const p = new Pix(90, 88), cup = new Pix(12, 20).ell(6, 10, 4, 8, 'r').shade('r', 'o', null, 1, 2).rect(5, 6, 2, 7, 'y').outline();
+    for (let a = 3.1; a < 6.3; a += .01) p.rect(45 + Math.cos(a) * 32, 38 + Math.sin(a) * 26, 3, 3, a < 4.7 ? 'L' : 'S'); // headset
+    p.outline().put(keeper(blink, mouth, mood), 3, 4).put(cup, 9, 31).put(cup, 69, 31);
+    return p.line(16, 50, 20, 57, 'k', 3).line(20, 57, 27, 59, 'k', 3).line(17, 50, 21, 58, 'L').line(21, 58, 27, 60, 'L').put(new Pix(9, 8).ell(4, 4, 3, 2, 'R').set(3, 3, 'w').outline(), 27, 56).canvas();
+  })();
+  const front = hazard(new Pix(100, 34).put(crate(98, 25), 1, 9).put(steel(100, 7), 0, 6), 2, 14, 96, 4).rect(37, 17, 26, 15, 'k').rect(38, 18, 24, 13, 'c').rect(44, 22, 12, 7, 'k').rect(45, 23, 8, 5, 't').rect(46, 24, 2, 1, 'w').set(54, 24, 'R').line(47, 19, 49, 21, 'k').line(53, 19, 51, 21, 'k') // the station's sign: a little TV
+    .put(new Pix(22, 7).rect(3, 1, 18, 4, 'c').rect(1, 3, 18, 3, 'w').rect(4, 4, 9, 1, 'B').outline(), 34, 0).canvas();
+  const mug = new Pix(18, 22).line(8, 9, 11, 4, 'c').ell(11, 4, 3, 3, 'R').set(10, 3, 'w').rect(12, 12, 4, 6, 't').rect(12, 14, 2, 2, 'k').rect(3, 10, 9, 10, 'c').rect(3, 13, 9, 3, 'o').outline().canvas(); // her lollipop waits in the mug
+  const hand = new Pix(18, 11).ell(8, 4, 6, 3, 'm').rect(2, 5, 3, 4, 'm').rect(7, 6, 3, 4, 'm').rect(12, 5, 3, 4, 'm').shade('m', 'g', 't', 1, 1).outline().canvas();
+  const now = t => { const left = talkUntil - Date.now(), mood = left > -1500 ? talkMood : '', on = left > 0; return [mood, t % 34 < 2 && mood !== 'thrilled' ? 1 : 0, on ? TALKING[t % 10] : 0, on && t & 2 ? 1 : 0, mood === 'thrilled' ? 1 + (t >> 1 & 1) : 0]; };
+  return {
+    clear: 1, base: new Pix(1, 1), anchors: { tera: [x0 + 8, y0 + 8, 84, 58], desk: [x0, y0 + 64, 100, 34] },
+    frame: t => now(t).join(), draw(g, t) {
+      const [mood, blink, mouth, bob, up] = now(t);
+      g.drawImage(head(mood, blink, mouth), x0 + 5, y0 + 1 + bob + (mood === 'bored' ? 3 : 0));
+      g.drawImage(front, x0, y0 + 64); g.drawImage(mug, x0 + 82, y0 + 50);
+      g.drawImage(hand, x0 + 8, y0 + 62 - (up ? up * 9 - 9 : bob * 2)); g.drawImage(hand, x0 + 62, y0 + 62 - (up ? 18 - up * 9 : 0)); // she taps while she talks and waves when thrilled
+    },
+  };
+}
+// Left the join ticket, right the hangar filling up, four pilots to a row, below a plate for the settings
+let parked = 0; const rolled = [];
+function tvlobbyScene(w, h, d) {
+  seed = 37; const p = new Pix(w, h), by = h - 32, fy = by - 78, tw = Math.min(124, w * .34 | 0), x0 = tw + 14, rw = w - x0 - 6, wx = x0 + 10, ww = rw - 20, wh = fy - 32, cell = rw / 4;
+  wall(p, fy); p.rect(wx - 4, 16, ww + 8, wh + 10, 'k').rect(wx - 3, 17, ww + 6, wh + 6, 'S').rect(wx - 3, 17, ww + 6, 1, 'L'); hazard(p, wx - 3, 20 + wh, ww + 6, 5); space(p, wx, 20, ww, wh); floor(p, fy);
+  for (const u of [1, 3]) lamp(p, x0 + cell * u | 0, 8, .8, 60);
+  hazard(p.put(steel(tw + 4, by - 10), 3, 5), 4, 7, tw + 2, 3); p.put(paper(tw - 8, by - 22), 9, 11); hazard(p.put(steel(w, 32), 0, by), 1, by + 1, 12, 30);
+  const ships = (d.ships || []).slice(0, 8), n = ships.length, at = ships.map((s, i) => [Math.round(x0 + cell * (i & 3)), fy + 9 + (i >> 2) * 37]), pics = ships.map(s => shipSmall(s.color, s.paint).canvas());
+  for (let i = parked; i < n; i++) rolled[i] = calm.matches ? -99 : tick; parked = n; // new pilots roll in from the right
+  const cam = new Pix(44, 50).line(20, 24, 6, 47, 's', 2).line(22, 24, 22, 47, 'S', 2).line(24, 24, 38, 47, 's', 2).put(crate(26, 18), 13, 7).rect(4, 10, 10, 11, 'S').rect(4, 10, 10, 2, 'L').rect(1, 8, 4, 15, 's').rect(1, 11, 2, 8, 't').ell(20, 4, 4, 3, 's').ell(31, 4, 4, 3, 's').outline().canvas();
+  return {
+    base: p, anchors: { ticket: [15, 18, tw - 20, by - 38], strip: [18, by + 4, w - 24, 24], spots: at.map(([x, y]) => [x, y + 22, cell | 0]), floorY: fy },
+    frame: t => t, draw(g, t) {
+      g.save(); g.beginPath(); g.rect(wx, 20, ww, wh); g.clip(); chase(g, t, wx, 20, ww, wh); g.restore();
+      g.fillStyle = PAL.k; for (let i = 1; i < 4; i++) g.fillRect(wx + ww * i / 4 | 0, 20, 2, wh);
+      if (n < 8) { g.drawImage(cam, w - 50, by - 52); if (t & 4) { g.fillStyle = PAL.R; g.fillRect(w - 22, by - 41, 3, 3); } } // the studio camera stands on the last free place
+      pics.forEach((c, i) => { const k = Math.max(0, 14 - t + rolled[i]), x = at[i][0] + (cell - 40 >> 1) + k * k; g.drawImage(c, x, at[i][1] - (k & 1)); });
+    },
+  };
+}
+const NUM = ['.##.###..##..##..##..##.####', '###...##..##.##.##..##..####', '###...##..##.##...##..#####.']; // 1 2 3, four pixels to a row
+function podiumScene(w, h, d) { // first in the middle, on whatever could be stacked
+  seed = 43; const p = new Pix(w, h), fy = h - 34, bw = Math.min(112, (w - 12) / 3 | 0), mid = w >> 1, anchors = { floorY: fy }, sag = x => 13 + Math.sin(x / w * 9.42) ** 2 * 7 | 0; wall(p, fy);
+  for (let x = 0; x < w; x++) p.set(x, sag(x), 'k'); for (let x = 8, i = 0; x < w - 8; x += 15) p.poly([[x, sag(x)], [x + 9, sag(x)], [x + 4, sag(x) + 9]], 'coyRg'[i++ % 5]); // paper scraps on a string
+  floor(p, fy); lamp(p, mid, 18, 1.2, fy - 40);
+  (d.ships || []).slice(0, 3).forEach((s, i) => {
+    const x = mid - (bw >> 1) + [0, -bw, bw][i], bh = [86, 64, 50][i], y = fy + 8 - bh, ph = Math.min(44, bh - 13), sx = x + (bw - 96 >> 1);
+    p.put(crate(bw, bh), x, y).put(steel(bw, 9), x, y); if (!i) hazard(p, x + 1, y + 9, bw - 2, 5);
+    p.put(paper(bw - 10, ph), x + 5, y + bh - ph - 3).put(new Pix(6, 9).str(1, 1, NUM[i].replace(/#/g, i ? 'c' : 'y').match(/.{4}/g)).outline().big(2), x + 2, y - 4).put(shipSide(s.color, s.paint), sx, y - 43);
+    anchors['p' + (i + 1)] = [x + 9, y + bh - ph + 3, bw - 18, ph - 9]; anchors['s' + (i + 1)] = [sx, y - 43, 96, 46];
+  });
+  const bits = Array.from({ length: 60 }, () => [rnd() * w | 0, rnd() * h | 0, 1 + rnd() * 2, 'oyRgc'[rnd() * 5 | 0]]); // confetti
+  return { base: p, anchors, frame: t => t, draw(g, t) { for (const [x, y, v, c] of bits) { const f = t + x & 2 ? 1 : 0; g.fillStyle = PAL[c]; g.fillRect(x + f, (y + t * v | 0) % h, 1 + f, 2 - f); } } };
+}
 // the shop without the toad and the counter, which are drawn on top
 function shopParts(w, h) {
   seed = 5; const p = new Pix(w, h); wall(p, h); lamp(p, 62, 10, 1.1, 90);
@@ -222,12 +291,22 @@ Object.assign(GUNS, {
   hull: p => p.rect(4, 3, 20, 13, 'S').rect(5, 4, 18, 5, 'L').rect(6, 5, 2, 2, 's').rect(20, 5, 2, 2, 's').rect(6, 12, 2, 2, 's').rect(20, 12, 2, 2, 's'),
   dmg: p => p.poly([[14, 1], [17, 6], [24, 4], [20, 10], [25, 15], [17, 13], [13, 17], [11, 12], [3, 14], [8, 9], [5, 3], [12, 6]], 'R').ell(14, 9, 3, 3, 'y'),
   sys: p => p.ell(14, 9, 7, 7, 'L').ell(14, 9, 3, 3, 'k').rect(13, 0, 3, 3, 'L').rect(13, 15, 3, 3, 'L').rect(5, 8, 3, 3, 'L').rect(21, 8, 3, 3, 'L'),
-  bubble: p => p.ell(14, 9, 9, 8, 't').ell(14, 9, 8, 7, 'g').ell(14, 9, 6, 5, 't').rect(9, 4, 4, 2, 'w').rect(9, 6, 2, 2, 'w'),
   decoy: p => p.poly([[6, 9], [12, 4], [22, 9], [12, 14]], 't').rect(9, 8, 8, 2, 'g').rect(2, 5, 3, 1, 'g').rect(1, 9, 4, 1, 'g').rect(2, 13, 3, 1, 'g'),
   insurance: p => p.rect(7, 1, 14, 16, 'c').rect(9, 4, 10, 1, 'B').rect(9, 7, 10, 1, 'B').rect(9, 10, 6, 1, 'B').ell(18, 13, 3, 3, 'R'),
   warp: p => p.ell(14, 9, 10, 8, 'p').ell(14, 9, 7, 6, 'c').ell(14, 9, 5, 4, 'p').ell(14, 9, 2, 2, 'w'),
 });
-const good = id => gun(id);
+// The bubble shield: you, in a bubble. A tiny ship floats in a glass globe on a brass clamp. The same drawing on the shelf and on the map.
+// 4 idle frames: the ship bobs, its engines flicker, the lamp blinks. Glass colors are shared with the bubble around ships (fx.js).
+const MINI = ['.....w.....', '....cwc....', '....ctc....', '...cctcb...', '...ccwcb...', '..cccwcbb..', '.cccLwLbbb.', '.cc.LsL.bb.'];
+function bubbleItem(f = 0) {
+  const p = new Pix(23, 25).ell(11, 10, 9.4, 9.4, 'g').ell(11, 10, 8.4, 8.4, 't');
+  for (let y = 0; y < 12; y++) for (let x = 0; x < 13 - y; x++) if (p.get(x, y) === 'g') p.set(x, y, '#d8fff2'); // lit rim
+  const y = f === 1 || f === 2 ? 5 : 6;
+  p.str(6, y, MINI).rect(10, y + 8, 1, f & 1 ? 1 : 2, 'o').rect(12, y + 8, 1, f & 1 ? 2 : 1, 'y');
+  p.rect(5, 4, 3, 2, 'w').rect(4, 6, 2, 2, 'w').set(4, 10, 'w').line(17, 14, 15, 16, 'g'); // gloss, loose dot, counter-gleam
+  return p.str(2, 14, ['y.................o', 'yy...............oo', 'yy...............oo', '.yy.............oo.', '.yyy...........ooo.', '..yyyyyyyyyyooooo..', '....yyyooooooor....', '.....rrr' + (f & 1 ? 'www' : 'RRR') + 'rrr.....', '....yyyyooooooo....']).outline();
+}
+const good = id => id === 'bubble' ? bubbleItem() : gun(id);
 function paintCan(paint = 0, col = PAL.o) { // the can shows the paint job on its label
   const p = new Pix(20, 22).rect(2, 5, 16, 15, 'L').rect(2, 9, 16, 7, 'S').ell(9.5, 5, 8, 3, 'S').ell(9.5, 5, 6, 2, col).rect(13, 5, 3, 8, col).rect(2, 19, 16, 1, 'S');
   if (paint) for (let y = 10; y < 16; y++) for (let x = 3; x < 17; x++) if (p.get(x, y) === 'S') { const n = paintPixel(paint, y > 12 ? 'M' : 'L', x - 3, y - 5, col); if (n) p.set(x, y, n); }
@@ -252,13 +331,13 @@ function logo(text, maxW = 600) { // a <canvas> at the biggest whole scale that 
   return c;
 }
 // ---- show(host, kind, data): a scene that fills an element, sized and animated by itself ----
-const BUILD = { hangar: hangarScene, lobby: lobbyScene, paint: paintScene, shop: shopLive, end: endScene };
+const BUILD = { hangar: hangarScene, lobby: lobbyScene, paint: paintScene, shop: shopLive, end: endScene, desk: deskScene, tvlobby: tvlobbyScene, podium: podiumScene };
 const calm = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 const shown = new Set(), cache = new Map();
-let timer = 0, tick = 0, talkUntil = 0;
+let timer = 0, tick = 0, talkUntil = 0, talkMood = '';
 function render(a) {
   const host = a.host, cw = host.clientWidth || window.innerWidth, ch = host.clientHeight || window.innerHeight; if (!cw || !ch) return false; // hidden: size for the window, so the anchors always exist
-  const S = Math.max(1, Math.min(Math.round(ch / 200), Math.floor(cw / 330))), w = Math.ceil(cw / S), h = Math.ceil(ch / S);
+  const S = Math.max(1, a.kind === 'desk' ? Math.floor(Math.min(cw / 100, ch / 98)) : Math.min(Math.round(ch / 200), Math.floor(cw / 330))), w = Math.ceil(cw / S), h = Math.ceil(ch / S);
   const key = a.kind + w + 'x' + h + JSON.stringify(a.data);
   if (key === a.key) return false;
   let sc = cache.get(key);
@@ -266,6 +345,7 @@ function render(a) {
   a.key = key; a.scene = sc; a.last = -1;
   const c = a.canvas; c.width = w; c.height = h; c.style.width = w * S + 'px'; c.style.height = h * S + 'px';
   const L = a.L, box = ([x, y, bw, bh]) => ({ x: x * S, y: y * S, w: bw * S, h: bh * S });
+  for (const k in L) if (k !== 'onresize') delete L[k]; // no places left over from another scene
   L.S = S; L.w = w * S; L.h = h * S;
   for (const k in sc.anchors) { const v = sc.anchors[k]; L[k] = k === 'spots' ? v.map(([x, y, sw]) => ({ x: x * S, y: y * S, w: sw * S })) : k === 'shelves' ? v.map(y => y * S) : k === 'bubble' ? { x: v[0] * S, y: v[1] * S } : Array.isArray(v) ? box(v) : v * S; }
   paint(a, true);
@@ -274,7 +354,7 @@ function render(a) {
 function paint(a, force) {
   const t = calm.matches ? 2 : tick, f = a.scene.frame(t);
   if (!force && f === a.last) return;
-  a.last = f; const g = a.canvas.getContext('2d'); g.drawImage(a.scene.base, 0, 0); a.scene.draw(g, t, a.scene.base);
+  a.last = f; const g = a.canvas.getContext('2d'); if (a.scene.clear) g.clearRect(0, 0, a.canvas.width, a.canvas.height); g.drawImage(a.scene.base, 0, 0); a.scene.draw(g, t, a.scene.base);
 }
 function tock() {
   tick++;
@@ -295,6 +375,6 @@ function show(host, kind, data = {}) {
   if (!timer) timer = setInterval(tock, 125);
   return a.L;
 }
-const talk = (ms = 1400) => { talkUntil = Date.now() + ms; };
-return { PAL, Pix, show, talk, hangar: (w, h, d) => hangarScene(w, h, d || {}).base, shopScene, board, shipSide, shipSmall, keeper, laugh, crate, rock, gun, good, paintCan, logo, logoPix, CAT };
+const talk = (ms = 1400, mood = '') => { talkUntil = Date.now() + ms; talkMood = mood; };
+return { PAL, Pix, show, talk, hangar: (w, h, d) => hangarScene(w, h, d || {}).base, shopScene, board, shipSide, shipSmall, keeper, laugh, crate, rock, gun, good, bubbleItem, paintCan, logo, logoPix, CAT };
 })();

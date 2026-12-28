@@ -1,22 +1,48 @@
 // ---------- Networking ----------
-// Session kept for 30 s so a dropped phone (lock screen, app switch, bad signal) can rejoin its own ship
-const REJOIN_MS = 30000;
+// Session kept for 3 minutes, like the seat on the server: a phone that was locked or put down gets its ship, points
+// and cash back by itself (the ship itself waits on the map for 30 s)
+const REJOIN_MS = 180000, TV_REJOIN_MS = 300000; // a TV keeps its place for 5 minutes
+const rejoinMs = () => tv ? TV_REJOIN_MS : REJOIN_MS;
 let droppedAt = 0, lastMsgAt = 0;
 function getSess() {
-  try { const o = JSON.parse(localStorage.getItem('aa_sess') || 'null'); return o && Date.now() - o.at < REJOIN_MS ? o : null; } catch (_) { return null; }
+  try { const o = JSON.parse(localStorage.getItem('aa_sess') || 'null'); return o && Date.now() - o.at < (o.tv ? TV_REJOIN_MS : REJOIN_MS) ? o : null; } catch (_) { return null; }
 }
 function saveSess(tok) {
   try {
     const o = tok ? { code: lobbyCode, tok, at: Date.now() } : getSess();
+    if (o && tv) { o.tv = 1; if (tvSet) o.set = tvSet; }
     if (o && lobbyCode) { o.code = lobbyCode; o.at = Date.now(); localStorage.setItem('aa_sess', JSON.stringify(o)); }
   } catch (_) {}
 }
 function clearSess() { try { localStorage.removeItem('aa_sess'); } catch (_) {} }
 function showReconn(on) {
   $('reconn').classList.toggle('hidden', !on);
-  if (on) $('reconnT').textContent = say(STRINGS.misc.reconnSub, { s: Math.max(0, Math.ceil((REJOIN_MS - (Date.now() - droppedAt)) / 1000)) });
+  if (on) $('reconnT').textContent = say(STRINGS.misc.reconnSub, { s: Math.max(0, Math.ceil((rejoinMs() - (Date.now() - droppedAt)) / 1000)) });
 }
-function giveUp(msg) { droppedAt = 0; showReconn(false); clearSess(); showMenu(msg); }
+// For the menu's Rejoin button: the seat still waiting for this phone, or null
+function lastSeat() { const o = getSess(); return o && !o.tv ? { code: o.code, left: Math.ceil((REJOIN_MS - (Date.now() - o.at)) / 1000) } : null; }
+function rejoinSeat() { const o = getSess(); if (o && connected) sendMsg({ t: 'resume', code: o.code, tok: o.tok }); } // not connected: it happens by itself on connecting
+let joinInstead = null; // typed the code of a lobby we still have a seat in: try the seat first
+// ---------- This screen as a TV (Party Mode) ----------
+// tvSet: the rules of the party this TV owns, kept with the session, so after a server restart it can open the same
+// party again under the same code. null = not our party (a second TV that only watches).
+let tvSet = null, tvRemake = null, tvRestarted = 0;
+function tvCreate() { tvRestarted = 0; sendMsg({ t: 'create', tv: 1 }); }
+function tvJoin(code) { sendMsg({ t: 'join', tv: 1, code }); }
+function tvLeave() { clearSess(); tvSet = tvRemake = null; tvRestarted = 0; sendMsg({ t: 'leave' }); tvMode(0); }
+// what the party looks like now; settings are sent back one by one once the new lobby stands
+function tvRemember(m) {
+  if (!tv) return;
+  if (tvRemake) {
+    const s = tvRemake; tvRemake = null;
+    if (m.party !== myId || m.players.length) return;
+    sendMsg({ t: 'mode', m: s.mode }); sendMsg({ t: 'len', m: s.len }); sendMsg({ t: 'twist', k: s.tw });
+    for (const d of s.bots) sendMsg({ t: 'addbot', d });
+    return;
+  }
+  tvSet = m.party === myId ? { mode: m.mode, len: m.len, tw: m.tw, bots: m.players.filter(p => p.bot).map(p => p.diff) } : null;
+}
+function giveUp(msg) { droppedAt = 0; showReconn(false); clearSess(); tvSet = tvRemake = null; if (tv) tvMode(0); showMenu(msg); }
 // The free server sleeps when unused and can restart at any time, so connecting keeps retrying (1, 2, 3, then every 5 s)
 let tries = 0, notice = '';
 const waking = () => setMenuStatus(notice || (everConnected ? STRINGS.menu.reconnecting : STRINGS.menu.connecting));
@@ -43,7 +69,7 @@ function connect() {
     connected = false; updateButtons();
     if (phase !== 'menu') {
       if (!droppedAt) droppedAt = Date.now();
-      if (Date.now() - droppedAt > REJOIN_MS) giveUp(STRINGS.menu.lostLobby);
+      if (Date.now() - droppedAt > rejoinMs()) giveUp(STRINGS.menu.lostLobby);
       else showReconn(true);
     } else if (was) waking();
     if (was) tries = 0;
@@ -51,7 +77,11 @@ function connect() {
   };
   ws.onerror = () => {};
 }
-function sendMsg(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+function sendMsg(o) {
+  if (o.t === 'join' && !o.tv && !joinInstead) {
+    const s = getSess();
+    if (s && !s.tv && String(s.code) === String(o.code)) { joinInstead = o; o = { t: 'resume', code: s.code, tok: s.tok }; }
+  } if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 // A phone that switched from wifi to mobile keeps a socket that looks open but is dead, and closing it politely can
 // take minutes: walk away from it and start a new one (the ship is kept for 30 s).
 function abandon() {
@@ -66,24 +96,45 @@ setInterval(() => {
   if (connected && document.visibilityState === 'visible' && Date.now() - lastMsgAt > 5000) abandon();
   if (connected) sendMsg({ t: 'p', c: performance.now() });
   if (connected && phase !== 'menu') saveSess();
-  if (droppedAt) { if (Date.now() - droppedAt > REJOIN_MS) giveUp(STRINGS.menu.lostLobby); else showReconn(true); }
+  if (droppedAt) { if (Date.now() - droppedAt > rejoinMs()) giveUp(STRINGS.menu.lostLobby); else showReconn(true); }
 }, 1000);
 // Phones freeze the page in the background; a socket that went quiet is replaced right away on return
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && connected && Date.now() - lastMsgAt > 3000) abandon();
 });
 
+// On a TV the match goes through the broadcast first, which airs it a moment later (castIn, then airMsg)
 function onMsg(m) {
+  if (tv && phase === 'playing' && (m.t === 's' || m.t === 'world' || m.t === 'lobby') && typeof castIn === 'function') castIn(m);
+  else airMsg(m);
+}
+function airMsg(m) {
   switch (m.t) {
     case 'welcome':
-      myId = m.id; lobbyCode = m.code; saveSess(m.tok);
+      if (!!m.tv !== !!tv) tvMode(m.tv);
+      myId = m.id; lobbyCode = m.code;
+      if (m.tv) { // a TV has no ship
+        info = me = null; pending = []; droppedAt = 0; showReconn(false); setMenuStatus('');
+        if (!m.resumed) { tvSet = tvRemake; if (phase !== 'menu') showLobby(); } // opened again after a restart: the old match is gone
+      } else tvSet = tvRemake = null;
+      saveSess(m.tok); joinInstead = null;
       if (m.resumed) { droppedAt = 0; showReconn(false); me = null; pending = []; snaps = []; setMenuStatus(''); }
       break;
-    case 'resumeFail':
+    case 'resumeFail': {
+      const s = getSess();
       clearSess();
-      if (phase !== 'menu') giveUp(STRINGS.menu.rejoinFail); else setMenuStatus('');
+      if (s && s.tv) { // the server restarted (or let go of us): open the party again, or watch the same lobby again
+        if (s.set) { tvRemake = s.set; tvRestarted = 1; sendMsg({ t: 'create', tv: 1, want: s.code }); }
+        else tvJoin(s.code);
+        break;
+      }
+      if (joinInstead) { sendMsg(joinInstead); joinInstead = null; break; }
+      if (phase !== 'menu') giveUp(STRINGS.menu.rejoinFail); else setMenuStatus(STRINGS.menu.rejoinFail);
       break;
+    }
     case 'lobby':
+      party = m.party || m.tv ? { party: m.party || 0, tv: m.tv || 0, soon: m.soon || 0 } : null;
+      tvRemember(m);
       hostId = m.hostId; lobbyCode = m.code; mode = m.mode;
       lobbyOpts = { len: m.len, tw: m.tw, re: m.re || [] };
       players = new Map(m.players.map(p => [p.id, p]));
@@ -92,8 +143,13 @@ function onMsg(m) {
       else { if (phase !== 'lobby') showLobby(); renderLobby(); }
       break;
     case 'world': onWorld(m); break;
-    case 'error': setMenuStatus(serverSay('errors', m.k || m.msg)); break;
+    case 'closed': giveUp(serverSay('errors', m.k)); break; // nobody came for a long time
+    case 'error':
+      if (tv && phase !== 'menu') { giveUp(serverSay('errors', m.k || m.msg)); break; } // the lobby we watched is gone
+      setMenuStatus(serverSay('errors', m.k || m.msg)); break;
     case 'bye': // the server is restarting: every match on it is gone, so go back to the menu right away
+      if (tv && tvSet) break; // a party TV waits for it and opens the same party again
+      if (tv) tvMode(0);
       notice = STRINGS.menu.restarted || 'The server restarted, so that match ended.';
       droppedAt = 0; showReconn(false); clearSess();
       if (phase !== 'menu') showMenu(notice); else setMenuStatus(notice);
@@ -150,6 +206,7 @@ function snapTime(st, now) {
   return (lastSnapT = Math.max(lastSnapT + 1, st * 1000 + clockOff));
 }
 function interpTime() { // the moment to draw the other ships at
+  if (tv) return cast.replay && typeof castClock === 'function' ? castClock() : performance.now() - 160; // snapshots come every 100 ms
   const now = performance.now(), dt = Math.max(0, Math.min(100, now - delayAt));
   delayAt = now;
   interpDelay += Math.max(-0.03 * dt, Math.min(0.1 * dt, interpWant - interpDelay));
@@ -175,6 +232,11 @@ function onSnapshot(m) {
   }
   if (m.bs) bases = m.bs; if (m.lt) loot = m.lt; if (m.pk) pickups = m.pk;
   meteors = (m.mt || []).map(a => ({ x: a[0], y: a[1], t: a[2] / 10, at: now }));
+  if (tv) { // no ship of our own: nothing below this applies
+    if (m.g) onGlobal(m.g);
+    for (const f of m.fx) onFx(f);
+    return;
+  }
   const wasAlive = info && info.al;
   const prevInfo = info;
   info = m.full ? m.me : { ...info, ...m.me };
@@ -186,7 +248,6 @@ function onSnapshot(m) {
       if (hunted) { const name = hunted.name; setTimeout(() => toast(say(STRINGS.toast.revengeHunt, { name })), info.ud ? 2600 : 0); }
     }
     if (info.lk && info.lk !== prevInfo.lk) SND.play('lock');
-    if (info.bt > 0 && !(prevInfo.bt > 0)) SND.play('boost');
     if (info.dc < prevInfo.dc && info.al) SND.play('decoy');
     if (info.c < prevInfo.c - 0.5 && info.al) SND.play('cash');
   }
@@ -214,6 +275,7 @@ function onSnapshot(m) {
   if (wasAlive === 0) boardOpen = false;
   const mine = ships.get(myId);
   if (!mine) return;
+  mine[7] &= ~4; // your own flame follows your thumb (main.js adds it back from `me`), not the server's late answer
   const srv = { x: mine[1], y: mine[2], vx: mine[3], vy: mine[4], angle: mine[5], aim: mine[6],
     boostT: info.bt, boostCd: info.bc || 0, en: info.en, bl: info.bl, bd: info.bd || 0, oc: info.oc || 0, rg: info.rg || 1, hv: info.hv || 0, wt: info.wt || 0, dis: info.dis, acc: info.acc, spd: info.spd };
   pending = pending.filter(p => p.seq > m.a);

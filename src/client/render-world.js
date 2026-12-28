@@ -222,12 +222,18 @@ function drawLoot() {
   }
 }
 
+const bubbleFrames = [];
+function drawBubbleItem(sx, sy, phase) { // the same globe Tera sells, one art pixel = one game pixel
+  if (!bubbleFrames.length) for (let f = 0; f < 4; f++) bubbleFrames.push(ART.bubbleItem(f).canvas());
+  const c = bubbleFrames[Math.floor(time * 5 + phase) & 3], snap = v => Math.round(v / PIX) * PIX;
+  ctx.drawImage(c, snap(sx - c.width * PIX / 2), snap(sy - c.height * PIX / 2), c.width * PIX, c.height * PIX);
+}
 function drawPickups() {
   for (const k of pickups) {
     const [, x, y, kind] = k;
-    if (!onScreen(x, y, 30)) continue;
+    if (!onScreen(x, y, 45)) continue;
     const sx = SX(x), sy = SY(y) + Math.sin(time * 4 + x) * 3, z = 9 * scale + 3;
-    if (kind === 1) { ctx.fillStyle = '#191320'; circle(sx, sy, z * 1.6); ctx.fill(); drawBubble(sx, sy, z * 1.5, x); ctx.fillStyle = '#ffffff'; ctx.fillRect(sx - PIX, sy - PIX * 3, PIX * 2, PIX * 6); ctx.fillRect(sx - PIX * 3, sy - PIX, PIX * 6, PIX * 2); continue; }
+    if (kind === 1) { drawBubbleItem(sx, sy, x); continue; }
     if (kind === 2) { ctx.fillStyle = '#191320'; circle(sx, sy, z * 1.7); ctx.fill(); ctx.strokeStyle = '#efb144'; ctx.lineWidth = PIX; circle(sx, sy, z * (1.7 + 0.25 * (Math.floor(time * 4) % 2))); ctx.stroke(); drawBolt(sx, sy, z * 1.3); continue; }
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(time * 1.2);
     ctx.strokeStyle = '#86c9a4'; ctx.lineWidth = PIX; ctx.fillStyle = '#2f6f73';
@@ -365,9 +371,9 @@ function drawShip(s, isMe) {
   if (s.flags & 512) drawOnFire(s, sx, sy);
   if (s.flags & 1024) drawWanted(sx, sy);
   if (isMe) { // white corner brackets: always find your own ship in a pile-up
-    const r = 24 * k + 5, l = PIX * 3;
+    const r = s.flags & 128 ? 16 * PIX : 24 * k + 5, l = PIX * 3;
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    if (inputMode === 'pc' || s.w !== W_SNIPER || !(s.ch > 0)) for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { // on phones the charge dial sits here instead
       const x = Math.round((sx + dx * r) / PIX) * PIX, y = Math.round((sy + dy * r) / PIX) * PIX;
       ctx.fillRect(dx < 0 ? x : x - l, y, l, PIX); ctx.fillRect(x, dy < 0 ? y : y - l, PIX, l);
     }
@@ -375,14 +381,15 @@ function drawShip(s, isMe) {
   }
   if (!isMe) {
     // name tag, moved up if another ship's tag is already there
-    let ty = sy - 26 * k - 8;
+    const z = typeof HZ === 'number' ? HZ : 1, z2 = tv ? z : 1; // text is drawn z times bigger; on a TV the bar under it grows too
+    let ty = sy - 26 * k - 3 - 5 * z2 - (s.flags & 128 ? 4 * PIX : 0); // clear of the bubble
     ctx.font = '400 12px "Jersey 10", monospace'; ctx.textAlign = 'center';
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,7,13,0.85)'; ctx.lineJoin = 'round';
     const isLeader = pid === leaderId(), bty = global && global.bty;
     const revenge = info && info.rv === pid && pid !== myId;
     const WS = STRINGS.world;
     const label = myDecoy ? WS.decoyTag : (p ? p.name : '?') + (isLeader && bty && pid !== myId && mode !== 'gun' ? ` $${bty}` : '') + (s.flags & 64 ? ' ' + WS.reconnectingTag : '');
-    const z = typeof HZ === 'number' ? HZ : 1, half = (ctx.measureText(label).width / 2 + 3) * z; // the text is drawn z times bigger
+    const half = (ctx.measureText(label).width / 2 + 3) * z;
     for (let n = 0; n < 6; n++) {
       const hitBox = tags.find(t => Math.abs(t.x - sx) < t.w + half && Math.abs(t.y - ty) < 19 * z);
       if (!hitBox) break;
@@ -394,18 +401,18 @@ function drawShip(s, isMe) {
       ctx.strokeStyle = '#ff5c7a'; ctx.lineWidth = PIX; ctx.setLineDash([6, 6]); ctx.lineDashOffset = -time * 20;
       circle(sx, sy, 30 * k + 6); ctx.stroke(); ctx.setLineDash([]);
     }
-    emoteQueue.push([pid, sx, ty - (isLeader || revenge ? 30 : 12)]);
+    emoteQueue.push([pid, sx, ty - (isLeader || revenge ? 30 : 12) * z2]);
     if (!myDecoy && (isLeader || revenge)) { // pixel crown / crossed swords above the name
       const ic = isLeader ? 'crown' : 'swords', rows = ICONS[ic], iw = rows[0].length * PIX;
-      const ix = Math.round((sx - iw / 2) / PIX) * PIX, iy = Math.round((ty - 14 - rows.length * PIX) / PIX) * PIX;
+      const ix = Math.round((sx - iw / 2) / PIX) * PIX, iy = Math.round((ty - 14 * z2 - rows.length * PIX) / PIX) * PIX;
       drawIcon(ic, ix + PIX, iy + PIX, PIX, '#0c0a26');
       drawIcon(ic, ix, iy, PIX, isLeader ? '#ffd166' : '#ff5c7a');
     }
     if (s.hull < 100 || s.shield < 100) {
-      const w = 34, x0 = sx - w / 2, y0 = ty + 4;
-      ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x0, y0, w, 5);
-      ctx.fillStyle = '#7df9ff'; ctx.fillRect(x0, y0, w * s.shield / 100, 2);
-      ctx.fillStyle = s.hull > 40 ? '#06d6a0' : '#ff6b6b'; ctx.fillRect(x0, y0 + 3, w * Math.min(1, s.hull / 100), 2);
+      const w = 34 * z2, x0 = sx - w / 2, y0 = ty + 4;
+      ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x0, y0, w, 5 * z2);
+      ctx.fillStyle = '#7df9ff'; ctx.fillRect(x0, y0, w * s.shield / 100, 2 * z2);
+      ctx.fillStyle = s.hull > 40 ? '#06d6a0' : '#ff6b6b'; ctx.fillRect(x0, y0 + 3 * z2, w * Math.min(1, s.hull / 100), 2 * z2);
     }
   }
 }
