@@ -118,6 +118,12 @@ To do -> In progress -> With Judge -> Done. The owner messages the Judge, the Ju
 As ordered: `team/dashboard/`, port 4000, 127.0.0.1 only, with group chat, pixel office and task board. Built and checked before anyone is spawned.
 **Problem:** this session runs on a cloud computer, so `http://localhost:4000` opens there, not on Christian's. See the question in chat.
 
-### Right after Party Mode is out (Christian asked, in this order)
+### PAUSED: Christian asked to finish Party Mode, upload it and pause all work
+Party Mode version 1 is live (main 04c51ed, same build Judge passed). Nothing starts again until Christian says so. Then, in this order:
+
 1. **Snappier aiming and shooting.** Causes found by the Leader: your gun is only turned in the 20 Hz tick (`renderMe.aim = me.aim` in main.js), so draw it from the live stick or mouse every frame; and your own shots wait for the server and are drawn 100 to 250 ms in the past, so show muzzle flash, sound and shot at once and keep your own shots in the present. Hits stay decided by the server.
 2. **Arcade sounds.** Christian picked version C. Sound makes the rest in that style (charge, full ping, fizzle, big save, the four TV sounds) and puts them in the game.
+3. **Small Party Mode notes from Judge and FX:** "Live" sign stays on during replays; green "+points" often repeats the whole score early on; "Shout it out" should say the host presses 1, 2 or 3; supply drop countdown shows twice; radar covers some action; quiet players get little screen time; vote cards hide the replay caption.
+4. **Party Mode version 2:** Tera's desk, story strips, Play of the match, big Rejoin button, TV sounds.
+5. **Rest of the phone playtest list** (team/BUGS.md): shot while shopping, tutorial shopping with no money, no names in the shop. Holo Decoy never shows its owner's bubble. tests/gameplay-boost.js "full again" is outdated.
+Not tested yet: a real phone scanning the code, a real TV, a full 15 minute party on Render, Gun Game on the TV.
