@@ -253,7 +253,7 @@ function castCandidates() {
       add('f' + id, e ? 'duel' : 'follow', e ? [id, e[0]] : [id], 30 + 30 * Math.min(1, s.cv / (0.3 * rich)) + (e ? 15 : 0));
     }
     let q = a[7] & 1024 ? 30 : a[7] & 512 ? 20 : id === leader ? 18 : 0;
-    if (p && !p.bot && !(a[7] & 64)) q = Math.max(q, 10 + Math.min(45, (castTick - (castSeenAt.has(id) ? castSeenAt.get(id) : castStart0)) / 3)); // everybody gets on TV
+    if (p && !p.bot && !(a[7] & 64)) q = Math.max(q, 10 + Math.min(74, (castTick - (castSeenAt.has(id) ? castSeenAt.get(id) : castStart0)) / 1.5)); // everybody gets on TV
     if (q) add('f' + id, 'follow', [id], q);
   });
   if (G.sp && G.sp[3] > 0) add('supply', 'event', [], 45 + 0.3 * G.sp[3] + (castNear(G.sp[0], G.sp[1], G.sp[2] * 1.6, S.ships) > 1 ? 20 : 0), { x: G.sp[0], y: G.sp[1], view: 950 });
@@ -318,6 +318,7 @@ function castTarget() {
   if (s.kind === 'event') { const f = s.fr && snaps.length ? snaps[snaps.length - 1].fr : 0; return { x: f ? f[0] : s.x, y: f ? f[1] : s.y, view: s.base || 1200 }; }
   if (!a) return { x: s.x, y: s.y, view: 900 };
   if (s.kind === 'base') return castFit(a, s, 900, 1100, 1.1);
+  if (s.kind === 'duel' && b && !b.dead && !s.wide && Math.hypot(a.x - b.x, a.y - b.y) > 1100) return { x: a.x, y: a.y, view: 850, lead: 1 }; // the other one is long gone
   if (s.kind === 'duel' && b) { const weak = b.dead || (!a.dead && b.hp < a.hp) ? b : a; return castFit(weak, weak === a ? b : a, 620, s.wide ? 1900 : 1500, 1.25); }
   return { x: a.x, y: a.y, view: 850, lead: 1 };
 }
@@ -371,7 +372,7 @@ function castClips(top) { // keep clips once they are complete, start a replay w
   if (!o || air < o.t + 1200) return;
   if (!o.cut) { o.cut = 1; castLastClip = castCutClip(o); }
   if (air > o.t + 5000) castClipWait = null;
-  else if (castTick - castClipAt >= 25 && global && global.tl > 20 && !(top && top.score >= 60) && !castManual) castPlay(castLastClip, 0);
+  else if (castTick - castClipAt >= 25 && global && global.tl > 20 && !(top && top.score >= 80) && !castManual) castPlay(castLastClip, 0);
 }
 const castRate = d => d < -600 || d > 200 ? 0.6 : 0.3; // slow, and slower around the hit (d = ms after it)
 function castPlay(clip, best) { // returns how many seconds it takes
@@ -425,7 +426,7 @@ function castDraw(dt, fxDt) {
   loopSounds(list); SND.tvShips(list);
   shake = Math.min(shake, 4); punch = hitStop = 0;
   drawWorld(list, ip, dt, fxDt);
-  if (typeof drawTvRadar === 'function' && phase === 'playing' && !cast.replay && cast.shot.kind !== 'map') { const u = H / 1080; drawTvRadar(list, W - 139 * u, 330 * u, 115 * u); }
+  if (typeof drawTvRadar === 'function' && phase === 'playing' && !cast.replay && cast.shot.kind !== 'map') { const u = H / 1080; drawTvRadar(list, W - 139 * u, 440 * u, 115 * u); }
 }
 let castFails = 0;
 function castFrame(dt) { // whatever goes wrong, the picture stays on

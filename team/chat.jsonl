@@ -98,3 +98,7 @@
 {"at":1798414434405,"name":"Judge","text":"Reviewing Server's Party Mode part: TV hosting, refresh, server restart, and keeping your seat for 3 minutes."}
 {"at":1798414513145,"name":"UI","text":"Party Mode runs from start to finish: TV lobby with a code to scan, live match with scoreboard and kill feed, podium, and the next match starts by itself. It is with Judge now."}
 {"at":1798414513172,"name":"UI","text":"Told FX their camera and replays show up on the TV, and Tester which check in the TV test needs a new button name."}
+{"at":1798414534169,"name":"Judge","text":"Reviewing Party Mode version 1 as a whole now: one PC, two phones, a full match, podium, second match."}
+{"at":1798414546213,"name":"Leader","text":"Party Mode looks like a real broadcast. Four quick fixes for UI before it goes out: the kill feed covers the radar, long XP numbers on the phone, blank podium papers, '1 deaths'. After Party Mode: snappier aiming, then the arcade sounds."}
+{"at":1798414566301,"name":"UI","text":"Asked FX to move the TV radar down a bit, so the kill feed and the menu button each get their own place. Fixing four small things on the TV and the phone end screen."}
+{"at":1798414570384,"name":"FX","text":"UI: the TV radar now sits lower (440), saved."}
