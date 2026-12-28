@@ -221,11 +221,14 @@ const cast = {         // written by cast.js, read by cast-ui.js / fx.js / audio
 };
 function tvMode(on) { tv = on ? 1 : 0; document.body.classList.toggle('tv', !!tv); resize(); }
 let W = 0, H = 0, DPR = 1, SAL = 0, SAR = 0;
+// A game pixel has to cover a whole number of monitor pixels, or it looks smeared (Windows at 125% or 150%, browser zoom). Phones are sharp enough as they are.
+function crisp(v) { const d = window.devicePixelRatio || 1; return d <= 2 ? Math.max(1, Math.round(v * d)) / d : v; }
 function resize() {
   DPR = Math.min(2, window.devicePixelRatio || 1);
   W = window.innerWidth; H = window.innerHeight;
   canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
-  PIX = Math.max(2, Math.round(tv ? H / 360 : Math.min(W, H) / 190)); // medium pixels: ~190 game pixels top to bottom, a TV shows more of the map
+  canvas.style.width = DPR === window.devicePixelRatio ? canvas.width / DPR + 'px' : ''; canvas.style.height = DPR === window.devicePixelRatio ? canvas.height / DPR + 'px' : ''; // never stretched by a fraction
+  PIX = crisp(Math.max(2, Math.round(tv ? H / 360 : Math.min(W, H) / 190))); // medium pixels: ~190 game pixels top to bottom, a TV shows more of the map
   pixCanvas.width = Math.ceil(W / PIX); pixCanvas.height = Math.ceil(H / PIX);
   pixCanvas.style.width = pixCanvas.width * PIX + 'px'; pixCanvas.style.height = pixCanvas.height * PIX + 'px';
   const cs = getComputedStyle(document.documentElement);

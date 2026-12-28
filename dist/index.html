@@ -1604,11 +1604,14 @@ const cast = {         // written by cast.js, read by cast-ui.js / fx.js / audio
 };
 function tvMode(on) { tv = on ? 1 : 0; document.body.classList.toggle('tv', !!tv); resize(); }
 let W = 0, H = 0, DPR = 1, SAL = 0, SAR = 0;
+// A game pixel has to cover a whole number of monitor pixels, or it looks smeared (Windows at 125% or 150%, browser zoom). Phones are sharp enough as they are.
+function crisp(v) { const d = window.devicePixelRatio || 1; return d <= 2 ? Math.max(1, Math.round(v * d)) / d : v; }
 function resize() {
   DPR = Math.min(2, window.devicePixelRatio || 1);
   W = window.innerWidth; H = window.innerHeight;
   canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
-  PIX = Math.max(2, Math.round(tv ? H / 360 : Math.min(W, H) / 190)); // medium pixels: ~190 game pixels top to bottom, a TV shows more of the map
+  canvas.style.width = DPR === window.devicePixelRatio ? canvas.width / DPR + 'px' : ''; canvas.style.height = DPR === window.devicePixelRatio ? canvas.height / DPR + 'px' : ''; // never stretched by a fraction
+  PIX = crisp(Math.max(2, Math.round(tv ? H / 360 : Math.min(W, H) / 190))); // medium pixels: ~190 game pixels top to bottom, a TV shows more of the map
   pixCanvas.width = Math.ceil(W / PIX); pixCanvas.height = Math.ceil(H / PIX);
   pixCanvas.style.width = pixCanvas.width * PIX + 'px'; pixCanvas.style.height = pixCanvas.height * PIX + 'px';
   const cs = getComputedStyle(document.documentElement);
@@ -1984,12 +1987,12 @@ const shown = new Set(), cache = new Map();
 let timer = 0, tick = 0, talkUntil = 0, talkMood = '';
 function render(a) {
   const host = a.host, cw = host.clientWidth || window.innerWidth, ch = host.clientHeight || window.innerHeight; if (!cw || !ch) return false; // hidden: size for the window, so the anchors always exist
-  const S = Math.max(1, a.kind === 'desk' ? Math.floor(Math.min(cw / 100, ch / 98)) : Math.min(Math.round(ch / 200), Math.floor(cw / 330))), w = Math.ceil(cw / S), h = Math.ceil(ch / S);
-  const key = a.kind + w + 'x' + h + JSON.stringify(a.data);
-  if (key === a.key) return false;
+  const S = crisp(Math.max(1, a.kind === 'desk' ? Math.floor(Math.min(cw / 100, ch / 98)) : Math.min(Math.round(ch / 200), Math.floor(cw / 330)))), w = Math.ceil(cw / S), h = Math.ceil(ch / S);
+  const key = a.kind + w + 'x' + h + JSON.stringify(a.data), size = key + S; a.canvas.style.position = getComputedStyle(host).position === 'fixed' ? 'fixed' : 'absolute'; // fixed: the last cut-off pixels must not make the screen scroll
+  if (size === a.key) return false;
   let sc = cache.get(key);
   if (!sc) { sc = BUILD[a.kind](w, h, a.data); sc.base = sc.base.canvas(); cache.set(key, sc); if (cache.size > 8) cache.delete(cache.keys().next().value); }
-  a.key = key; a.scene = sc; a.last = -1;
+  a.key = size; a.scene = sc; a.last = -1;
   const c = a.canvas; c.width = w; c.height = h; c.style.width = w * S + 'px'; c.style.height = h * S + 'px';
   const L = a.L, box = ([x, y, bw, bh]) => ({ x: x * S, y: y * S, w: bw * S, h: bh * S });
   for (const k in L) if (k !== 'onresize') delete L[k]; // no places left over from another scene
@@ -4494,7 +4497,7 @@ function showHangar() {
     // the name is the biggest thing on the left: as wide as the wall allows, without pushing the ship's side of things off
     const box = $('menuTitle'); box.innerHTML = '';
     const logo = ART.logo(STRINGS.gameName, 999), w = Math.min(room, 640, innerHeight * (innerHeight < 500 ? 0.28 : 0.31) * logo.width / logo.height);
-    logo.style.width = Math.round(w) + 'px'; logo.style.height = Math.round(w * logo.height / logo.width) + 'px';
+    const k = crisp(w / logo.width); logo.style.width = logo.width * k + 'px'; logo.style.height = logo.height * k + 'px';
     box.append(logo);
     placeMenuText(l, cork.getBoundingClientRect().left);
   };
@@ -4675,7 +4678,7 @@ function renderShop() {
   shopSel[shopTab] = sel.id;
   const list = $('shopList'); list.innerHTML = '';
   const z = Number(getComputedStyle(document.documentElement).getPropertyValue('--z')) || 1; // words grow on big screens
-  const cell = (Math.min(L.shelfX + L.shelfW, innerWidth - SAR) - L.shelfX) / 4, scale = Math.max(1, Math.floor(Math.min(L.S, cell / 46)));
+  const cell = (Math.min(L.shelfX + L.shelfW, innerWidth - SAR) - L.shelfX) / 4, scale = Math.max(1, Math.floor(Math.min(Math.round(L.S), cell / 46)));
   goods.forEach((g, i) => {
     const b = el('button', 'good ' + g.state + (g === sel ? ' sel' : '') + (cell < 118 || z > 1 ? ' narrow' : ''));
     b.dataset.id = g.id;
