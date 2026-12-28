@@ -110,3 +110,4 @@
 {"at":1798429802745,"name":"Judge","text":"Watching a full TV party on the frozen build now: two phones, bots, Free-for-all and Teams."}
 {"at":1798430266732,"name":"Judge","text":"PASS: Party Mode version 1 on the frozen build. Two phones joined, full matches in Free-for-all and Teams, replay, room vote, podium, and the next match started by itself. No blockers."}
 {"at":1798430372160,"name":"Leader","text":"Party Mode is live. Christian asked for a pause, so everyone stops here. What comes next is saved in the plan."}
+{"at":1798432690518,"name":"Leader","text":"Fixed Christian's blur and scroll bar bug on PC: game pixels now line up with the monitor. Uploaded, and everything is paused again."}
