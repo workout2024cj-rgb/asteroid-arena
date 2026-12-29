@@ -1236,9 +1236,6 @@ function startMatch(l) {
   broadcastLobby(l);
   for (const p of everyone(l)) sendWorld(l, p);
 }
-// what a phone needs to show its own shots at once: [projectile kind or -1, seconds between shots, speed, range, shots at once, spread] per weapon
-const GUN_KINDS = { pulse: 'p', scatter: 's', missiles: 'm', ion: 'i', gravity: 'g', ricochet: 'r' };
-const gunSheet = { r: SUPPLY.fireRate, w: WEAPON_IDS.map(k => { const w = WEAPONS[k]; return [PROJ_KINDS.indexOf(GUN_KINDS[k]), w.cd || 0, w.speed || 0, w.range || 0, w.pellets || w.count || 1, w.spread || (k === 'missiles' ? 0.25 : 0)]; }) };
 function sendWorld(l, p) {
   if (!p.ws) return;
   p.sent = null; // next snapshot is a full one
@@ -1250,7 +1247,6 @@ function sendWorld(l, p) {
     walls: w.walls.map(o => [Math.round(o.x1), Math.round(o.y1), Math.round(o.x2), Math.round(o.y2), o.r]),
     neb: w.nebulae.map(n => [Math.round(n.x), Math.round(n.y), Math.round(n.r)]),
     gates: w.gates.map(g => [Math.round(g.x), Math.round(g.y)]),
-    gun: p.tv ? undefined : gunSheet,
   });
 }
 // ---------- Combat ----------
@@ -2779,8 +2775,6 @@ function tickMatch(l, quiet) { // quiet: a catch-up tick, its news goes out with
         const inp = p.queue.shift();
         step(p, inp, DT, walls, rocks);
         p.lastSeq = inp.seq; p.lastInput = inp; p.lastInputAt = l.t; n++;
-        // a quick tap on fire: press and release can arrive together, and the shot must still count
-        if (p.queue.length && Math.hypot(inp.ax, inp.ay) >= 0.7 && Math.hypot(p.queue[0].ax, p.queue[0].ay) < 0.7) break;
       }
       if (l.t - p.lastInputAt > 0.5) p.lastInput = { mx: 0, my: 0, ax: 0, ay: 0, b: 0 };
     }

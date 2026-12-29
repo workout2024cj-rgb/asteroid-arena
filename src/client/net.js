@@ -177,7 +177,6 @@ function onWorld(m) {
   MAP_R = m.mapR; matchTw = m.tw || 'none';
   world = { ast: new Map(), walls: m.walls.map(w => ({ x1: w[0], y1: w[1], x2: w[2], y2: w[3], r: w[4] })), neb: m.neb, gates: m.gates };
   for (const a of m.ast) setAst(a);
-  gunReset(m.gun);
 }
 const astR = a => a.r * (0.55 + 0.45 * Math.sqrt(Math.max(0, a.amount) / a.max));
 function rockList() {
@@ -268,9 +267,8 @@ function onSnapshot(m) {
   if (m.g) onGlobal(m.g);
   for (const f of m.fx) onFx(f);
 
-  gunSnapshot();
   if (!info.al) {
-    me = null; pending = []; gunCd = 0;
+    me = null; pending = [];
     if (wasAlive) { boardOpen = true; }
     return;
   }

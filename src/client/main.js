@@ -96,7 +96,6 @@ function frame(now) {
         w: info.w, ch: mineArr ? mineArr[14] : 0, dn: mineArr ? mineArr[15] : 0,
       };
       if (me.boostT > 0) renderMe.flags |= 4;
-      liveAim(renderMe);
       cam.x = renderMe.x; cam.y = renderMe.y;
     } else if (info && !info.al) {
       const killer = list.find(s => s.id === info.k && (s.flags & 1));

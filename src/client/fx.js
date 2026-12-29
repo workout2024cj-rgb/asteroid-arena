@@ -948,7 +948,6 @@ function onFx(f) {
     if (size >= 3) addParticle(x, y, 0, 0, 0.35, 'flash', size * 22);
   } else if (type === 'h') {
     const [, x, y, k] = f;
-    if (!tv) gunHit(x, y);
     SND.play('hit', 0.8, x, y);
     const c = k === 3 ? '#7df9ff' : k === 4 ? '#ff4d4d' : k === 7 ? '#ffffff' : '#fff3c4';
     for (let i = 0; i < 6; i++) { const a = Math.random() * Math.PI * 2, s = 60 + Math.random() * 120; addParticle(x, y, Math.cos(a) * s, Math.sin(a) * s, 0.25, c, 2); }

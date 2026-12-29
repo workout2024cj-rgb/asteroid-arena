@@ -23,8 +23,6 @@ function tickMatch(l, quiet) { // quiet: a catch-up tick, its news goes out with
         const inp = p.queue.shift();
         step(p, inp, DT, walls, rocks);
         p.lastSeq = inp.seq; p.lastInput = inp; p.lastInputAt = l.t; n++;
-        // a quick tap on fire: press and release can arrive together, and the shot must still count
-        if (p.queue.length && Math.hypot(inp.ax, inp.ay) >= 0.7 && Math.hypot(p.queue[0].ax, p.queue[0].ay) < 0.7) break;
       }
       if (l.t - p.lastInputAt > 0.5) p.lastInput = { mx: 0, my: 0, ax: 0, ay: 0, b: 0 };
     }
