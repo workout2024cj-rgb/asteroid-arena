@@ -16,7 +16,6 @@ const SERVER = ['server/config.js', 'server/util.js', 'server/assets.js', 'serve
 const optional = (list, f, at) => { if (fs.existsSync(path.join(SRC, 'src', f))) list.splice(at, 0, f); };
 optional(CLIENT, 'client/art.js', 1); // hangar and shop scenes
 optional(CLIENT, 'client/strings.js', 0);
-optional(CLIENT, 'client/feel.js', CLIENT.indexOf('client/input.js')); // your own gun answers at once
 // TV mode (Party Mode)
 optional(CLIENT, 'client/qr.js', CLIENT.indexOf('client/render-world.js'));
 optional(CLIENT, 'client/cast-ui.js', CLIENT.indexOf('client/render-world.js'));

@@ -112,3 +112,4 @@
 {"at":1798430372160,"name":"Leader","text":"Party Mode is live. Christian asked for a pause, so everyone stops here. What comes next is saved in the plan."}
 {"at":1798432690518,"name":"Leader","text":"Fixed Christian's blur and scroll bar bug on PC: game pixels now line up with the monitor. Uploaded, and everything is paused again."}
 {"at":1798523236461,"name":"Leader","text":"Snappier guns: on a phone your shot now shows about 10 ms after your thumb fires instead of about 200, and quick taps are never lost. Everything is paused after the upload."}
+{"at":1798523884372,"name":"Leader","text":"Christian did not like the snappier aiming update, so it is reverted everywhere. The game is back to the version before it."}

@@ -359,17 +359,17 @@ function stickLabel(text, x, y, color, size = 12) {
 }
 function drawStick(s) {
   if (s.id === null) return;
-  const right = s === sticks.R, mag = Math.hypot(s.x, s.y), R = right ? AIM_R : STICK_R, firing = right && mag >= 0.7, boosting = !right && s.boost;
+  const right = s === sticks.R, mag = Math.hypot(s.x, s.y), firing = right && mag >= 0.7, boosting = !right && s.boost;
   ctx.strokeStyle = firing || boosting ? 'rgba(217,105,47,0.7)' : 'rgba(245,230,196,0.28)'; ctx.lineWidth = 2;
-  circle(s.ox, s.oy, R); ctx.stroke();
+  circle(s.ox, s.oy, STICK_R); ctx.stroke();
   if (right) { // fire threshold ring
     ctx.strokeStyle = firing ? 'rgba(217,105,47,0.6)' : 'rgba(217,105,47,0.35)'; ctx.setLineDash([4, 5]);
-    circle(s.ox, s.oy, R * 0.7); ctx.stroke(); ctx.setLineDash([]);
+    circle(s.ox, s.oy, STICK_R * 0.7); ctx.stroke(); ctx.setLineDash([]);
   }
   ctx.fillStyle = firing || boosting ? 'rgba(217,105,47,0.6)' : 'rgba(245,230,196,0.35)';
-  circle(s.ox + s.x * R, s.oy + s.y * R, 22); ctx.fill();
-  if (firing && info && info.w !== W_SNIPER) stickLabel(STRINGS.hud.fire, s.ox, s.oy - R - 10, '#d9692f', 13); // a sniper fires when you let go
-  else if (right && !firing && aimHold > 0.8 && !usedStick.R && inputMode === 'touch') stickLabel(STRINGS.hud.pushFurther, s.ox, s.oy - R - 10, '#efb144');
+  circle(s.ox + s.x * STICK_R, s.oy + s.y * STICK_R, 22); ctx.fill();
+  if (firing && info && info.w !== W_SNIPER) stickLabel(STRINGS.hud.fire, s.ox, s.oy - STICK_R - 10, '#d9692f', 13); // a sniper fires when you let go
+  else if (right && !firing && aimHold > 0.8 && !usedStick.R && inputMode === 'touch') stickLabel(STRINGS.hud.pushFurther, s.ox, s.oy - STICK_R - 10, '#efb144');
 }
 // Computer: a small key legend until you've moved and fired a bit
 function drawKeyLegend() {
@@ -412,13 +412,13 @@ function drawStickGhosts() {
   if (sticks.R.id === null && !usedStick.R) {
     const x = Math.min(W - SAR - 240, W * 0.68); // leaves room for DECOY and WARP
     ctx.globalAlpha = pulse; ctx.strokeStyle = 'rgba(217,105,47,0.6)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
-    circle(x, y, AIM_R); ctx.stroke();
-    ctx.strokeStyle = 'rgba(217,105,47,0.4)'; circle(x, y, AIM_R * 0.7); ctx.stroke(); ctx.setLineDash([]);
+    circle(x, y, STICK_R); ctx.stroke();
+    ctx.strokeStyle = 'rgba(217,105,47,0.4)'; circle(x, y, STICK_R * 0.7); ctx.stroke(); ctx.setLineDash([]);
     const k = (time * 0.8) % 1, a = -Math.PI / 4;
-    ctx.fillStyle = 'rgba(217,105,47,0.4)'; circle(x + Math.cos(a) * AIM_R * k, y + Math.sin(a) * AIM_R * k, 20); ctx.fill();
+    ctx.fillStyle = 'rgba(217,105,47,0.4)'; circle(x + Math.cos(a) * STICK_R * k, y + Math.sin(a) * STICK_R * k, 20); ctx.fill();
     ctx.globalAlpha = 1;
-    stickLabel(STRINGS.hud.aimFire, x, y - AIM_R - 10, '#d9692f', 13);
-    stickLabel(STRINGS.hud.pushEdge, Math.max(x, W / 2 + 126), y + AIM_R * 0.6, '#f5e6c4', 11); // inside the ring: clear of your ship
+    stickLabel(STRINGS.hud.aimFire, x, y - STICK_R - 10, '#d9692f', 13);
+    stickLabel(STRINGS.hud.pushEdge, Math.max(x, W / 2 + 126), y + STICK_R * 0.6, '#f5e6c4', 11); // inside the ring: clear of your ship
   }
 }
 
