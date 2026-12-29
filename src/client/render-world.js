@@ -447,9 +447,13 @@ function drawReticle(list, ip) {
 function drawProjectiles(ip, list) {
   if (!ip) return;
   const { s0, s1, a } = ip;
+  const all = [];
   for (const [id, b] of s1.pj) {
+    if (isOwnShot(b)) continue; // yours are drawn without the delay (feel.js)
     const p = s0.pj.get(id) || b;
-    const x = p[2] + (b[2] - p[2]) * a, y = p[3] + (b[3] - p[3]) * a;
+    all.push([id, b, p[2] + (b[2] - p[2]) * a, p[3] + (b[3] - p[3]) * a, b[2] - p[2], b[3] - p[3]]);
+  }
+  for (let [id, b, x, y, dx, dy] of all.concat(myShotsNow(list))) {
     const kind = b[1];
     if (!pjSeen.has(id)) {
       pjSeen.add(id);
@@ -460,7 +464,7 @@ function drawProjectiles(ip, list) {
     }
     if (!onScreen(x, y, 30)) continue;
     const sx = SX(x), sy = SY(y), color = kind === 3 ? '#7df9ff' : kind === 4 ? '#ff4d4d' : pcolor(b[4]);
-    let dx = b[2] - p[2], dy = b[3] - p[3]; const d = Math.hypot(dx, dy);
+    const d = Math.hypot(dx, dy);
     if (d > 0) { dx /= d; dy /= d; }
     if (kind === 0) {        // Pulse Cannon: glowing orb with a short trail
       if (d) neonLine(sx, sy, sx - dx * 16 * scale, sy - dy * 16 * scale, color, 3 * scale + 1, 0.8);

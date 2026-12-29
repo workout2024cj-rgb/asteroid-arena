@@ -26,7 +26,7 @@ canvas.addEventListener('pointerdown', e => {
   setInputMode(e.pointerType === 'mouse' ? 'pc' : 'touch');
   if (e.pointerType === 'mouse') {
     mouse.active = true; mouse.x = e.clientX; mouse.y = e.clientY;
-    if (e.button === 0) mouse.down = true;
+    if (e.button === 0) { mouse.down = true; tickNow(); }
     if (e.button === 2) handleTap(e.clientX, e.clientY); // right-click an asteroid to mine
     return;
   }
@@ -45,18 +45,24 @@ canvas.addEventListener('pointermove', e => {
   if (e.pointerType === 'mouse') { if (fakeMouse()) return; mouse.active = true; mouse.x = e.clientX; mouse.y = e.clientY; return; }
   for (const s of [sticks.L, sticks.R]) {
     if (s.id !== e.pointerId) continue;
-    let dx = (e.clientX - s.ox) / STICK_R, dy = (e.clientY - s.oy) / STICK_R;
+    const right = s === sticks.R, R = right ? AIM_R : STICK_R;
+    let dx = (e.clientX - s.ox) / R, dy = (e.clientY - s.oy) / R;
     const len = Math.hypot(dx, dy);
+    if (right && len > AIM_SLACK) { const k = (len - AIM_SLACK) * R / len; s.ox += dx * k; s.oy += dy * k; }
     if (len > 1) { dx /= len; dy /= len; }
     s.x = dx; s.y = dy;
+    if (right && !s.fire && len >= 0.7) { s.fire = true; tickNow(); }
+    else if (right && len < 0.6) s.fire = false;
   }
 });
 function endPointer(e) {
   const tp = taps.get(e.pointerId);
   taps.delete(e.pointerId);
+  const letGo = (e.pointerType === 'mouse' && e.button === 0 && mouse.down) || (sticks.R.id === e.pointerId && sticks.R.fire);
   if (e.pointerType === 'mouse' && e.button === 0) mouse.down = false;
   if (tp && e.type === 'pointerup' && sticks.L.id === e.pointerId && tp.moved < 20 && performance.now() - tp.t < 220) lastLeftTap = performance.now();
-  for (const s of [sticks.L, sticks.R]) if (s.id === e.pointerId) { s.id = null; s.x = 0; s.y = 0; s.boost = false; }
+  for (const s of [sticks.L, sticks.R]) if (s.id === e.pointerId) { s.id = null; s.x = 0; s.y = 0; s.boost = s.fire = false; }
+  if (letGo && info && info.w === W_SNIPER) tickNow(); // a sniper fires when you let go
   if (tp && e.pointerType !== 'mouse' && e.type === 'pointerup' && tp.moved < 14 && performance.now() - tp.t < 300) handleTap(e.clientX, e.clientY);
 }
 canvas.addEventListener('pointerup', endPointer);
@@ -173,6 +179,7 @@ function fixedTick() {
   if (pending.length > 60) pending.shift();
   mePrev = { ...me };
   step(me, inp, DT, world.walls, rockList());
+  gunTick(inp);
   if (me.bl) sticks.L.boost = false; // ran dry: the steering thumb lets go of boost, so the bar can refill
 }
 
